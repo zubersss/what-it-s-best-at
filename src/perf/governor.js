@@ -116,10 +116,9 @@ export const FEATURE_STEPS = [
   // coming down from space saw a flat map under a flat picture of clouds.
   // (the layer itself is never switched off: a hurricane with a clear sky is not one, and the
   // layer is one texture on the sky)
-  // (the clouds plan's: the shadows kept, coarser; it takes the place of 'clouds' when its package lands)
+  // (the clouds plan's: the shadows kept, coarser. It took the place of 'clouds', which took every
+  // cloud shadow away, when package C landed (sky C))
   skyStep('cloud-shade-coarse', 0.5, 'coarser cloud shadows'),
-  // (4.0 ms at the opening view)
-  { id: 'clouds', buys: 4.0, label: "the clouds' shadows on the ground", live: (app) => !!app.clouds?.mesh?.visible, apply: (app, off) => { app.sky?.setSaving('clouds', off); } },
   // (3.5 ms at the opening view, 2.1 from the air)
   { id: 'far-relief', buys: 3.5, label: 'relief shading of far ground', live: (app) => (app.terrain?.shared?.uRelief?.value.x ?? 1) > 0, apply: (app, off) => { app.quality.w = off ? 0 : 1; } },
   // (9.4 ms from the air on build 6ac24ff)

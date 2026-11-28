@@ -25,6 +25,16 @@ hand on its names), of the ground's own per-pixel cloud rule, and of the far roc
     cell costs nothing where its shadow cannot fall). Where there is no field yet they are the
     rule the game draws with (the day's cloud map and the heaps carved from the noise), so every
     world looks as it did. One writer either way.
+- **The cloud layer the shade is cast from, held still against the world.** The layer the game
+  draws stands `base` metres over "the country", and the country is the elevation averaged over
+  a few kilometres round *the traveller* (`cloudVolume.setGround`): it moved as the traveller
+  did, by 25 to 51 m per 100 m flown, and every shadow slid over the land with it. The atlas
+  latches that radius at a world's first frame and holds it (`shadeLayer`). Measured in the
+  test: with the layer taken afresh every frame the shade at a fixed ground point moves **0.32**
+  over a 2 km walk (the map as it was moved 0.39; the atlas moves 0.0000). The cost is that
+  where the country is far higher or lower than it is where the world opened, a cloud and its
+  shadow are not over one another; the field's per-place base (package A) ends that, and where
+  there is a field this radius is not used at all.
 - **The lattice.** The two windows lie on one tangent frame, anchored at a fixed world point,
   kept until the traveller is 2 km from it, and each window's first texel snapped to that
   frame's own lattice. A fixed place therefore keeps the very same texel however the traveller
@@ -91,6 +101,12 @@ traveller. `--break nosnap | hold | noband | probe` puts one fault in to see its
 | 5 | the reader's GLSL against its JS twin, 200 places out to 120 km | **5.7e-5** | - |
 | 6 | the ground, the trees' shade and the far rocks | read the one atlas; none works the cloud rule out again | each worked it out itself |
 
+`--break layer` (the cloud layer taken afresh from the country under the traveller every frame,
+as the game's own base was) fails 1a at 0.323 and 1b at 0.059 a step; `--break nosnap` (the
+windows not snapped) fails 1a at 0.006 and the lattice check; `--break hold` (the frame's anchor
+held for 30 km) fails check 2's lattice shift at 0.67 texels; `--break noband` fails 1b at 0.200
+a step; `--break probe` fails check 4 at 0.808.
+
 A crown 30 m up is lit through another part of the cloud (64 m along the Sun's ray at 25
 degrees), so check 4 asks what the brief means rather than what it says: where the true shade at
 two of the four places is the same, no reader may add a disagreement of its own.
@@ -98,6 +114,13 @@ two of the four places is the same, no reader may add a disagreement of its own.
 **Also green**: `./scripts/build-check.sh`, `node scripts/sky-system-test.mjs` (79 ok),
 `sky-steer-test` (34), `sky-format-test` (47), `sky-cell-test` (31), `governor-sim`,
 `far-ground-test`, `shadow-fine-rocks-test`, `far-tree-shade-test`.
+
+**In a real GL** (the first run of any of this through a driver; Haven at a view over open
+country, with no switch and with `debug=sky:storm`, `sky:fog`, `noclouds` and `floor`): every
+program links, none is over a phone's limits, and the console is clean. The ground's program is
+now **15 fragment textures** (of 16) where it was 16, and 13 in its vertex shader; 14 varyings.
+The atlas's own two passes and the probe's are made only on a world with clouds, so `npm run
+smoke` (which runs on Mars) never compiles them: that is why this check exists.
 
 ## Pictures (paths; before and after)
 
@@ -113,6 +136,24 @@ flag that says a cloud casts a shadow at all.
 ## Cost (headless work counts; the phone decides)
 
 *(to follow)*
+
+## Behaviour changes, for the checkpoint message
+
+- Every cloud shadow is worked out once a frame into one map fixed to the world. **Shadows no
+  longer slide over the land as the traveller walks or flies** - that was two faults at once (a
+  map of shade that followed the traveller, and the cloud layer's own height, taken from the
+  country under the traveller), each worth about 0.35 of full shade over a 2 km walk.
+- **The character and the things lit with it - the near rocks, the lander, the leaves, the
+  kicked-up dust and the grass within 30 m - are shaded by the clouds now.** On Haven they
+  never were: they stood in full Sun inside a cloud's shadow.
+- Far ground's cloud shade keeps its shape to the horizon (the old "half the mean cover" blend
+  beyond a few kilometres is gone), and shadow edges stay crisp although the map is coarse.
+- Where a world's weather is made by rule, how wet the ground is now varies by place (it was one
+  number for the whole world, the traveller's own).
+- On Earth the figure's cloud shade now comes from the same map the ground is shaded by, in
+  place of the weather maps' own value at the traveller.
+- Where the country is far higher or lower than it is where the world opened, a cloud and its
+  shadow are not exactly over one another (see above; the field ends it).
 
 ## Open
 
@@ -153,3 +194,8 @@ flag that says a cloud casts a shadow at all.
    79 ok as before. Please keep that shape if you re-touch the file.
 5. **The `shadeedge` bookmark** for `src/worlds/haven.js`: *(to follow with the pictures)*.
 6. The governor's two steps need no wiring: they already go through `treeShade.saving/live/has`.
+   But **`clouds` should now go from the ladder** (`src/perf/governor.js`, the entry after
+   `cloud-shade-coarse`: "the clouds' shadows on the ground", buys 4.0). It takes every cloud
+   shadow away, which the plan says a step may not do, and `cloud-shade-coarse` is there in its
+   place. While it stays, a phone at the floor (and `?debug=floor`) has no cloud shadows at all -
+   that is what the floor picture here shows.

@@ -195,7 +195,7 @@ export class SkySystem {
     this.upper = parts.upper ?? new UpperClouds(renderer);          // (sky B)
     this.fog = parts.fog ?? new FogSheet(renderer);                  // (sky B)
     this.lenses = parts.lenses ?? new Lenticulars(renderer);         // (sky B)
-    this.probe = parts.probe ?? stubPart('probe');
+    this.probe = parts.probe ?? this.treeShade.probe ?? stubPart('probe');    // (sky C: the shade map's own probe)
     this.shared.uCloud.value = this.clouds.shadow;
     // (the far low shell: drawn in the picture after the shells above the camera, in a scene of
     // its own; it was a part of the near scene, drawn last in it)
@@ -558,6 +558,8 @@ export class SkySystem {
     else if (id === 'fog') this.fog.partOut(id, out);
     else if (id === 'lenses') this.lenses.partOut(id, out);
     else if (id === 'cells-far' || id === 'rain-shafts') this.cloudVolume.partOut?.(id, out);
+    // (sky C: no cloud shade anywhere, nor on the figure, with the shade or every cloud left out)
+    if (id === 'cloud-shade' || id === 'clouds-all') this.treeShade.partOut?.(id, out);
   }
 
   // For window.__stats in pictures: the steering at the traveller, and the field's weather there.
