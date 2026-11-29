@@ -266,16 +266,24 @@ export class SkyField {
     if (this._slot(t)) return;
     const { width: W, height: H, cWidth: CW, cHeight: CH } = this.layout;
     if (snap.width !== W || snap.height !== H) return;        // (a snapshot of a world since left)
-    const s = { t, snap, rows: [0, 0, 0], ready: !this.renderer, slot: 0 };
+    const s = { t, snap, rows: [0, 0, 0], ready: !this.renderer, slot: -1 };
     this.slots.push(s);
     this.slots.sort((a, b) => b.t - a.t);
     if (this.slots.length > SLOTS) {
-      const gone = this.slots.pop();
-      if (gone === s) { this.slots.pop(); this.slots.push(s); }   // (never drop the one just asked for)
-      void gone;
+      // the one farthest from the clock goes (never the one just asked for): running backwards
+      // the oldest is the one wanted next. It was always the oldest, and a backwards clock
+      // lost half of its pair at every arrival.
+      const now = this.lastT ?? t;
+      let gone = null;
+      for (const q of this.slots) if (q !== s && (!gone || Math.abs(q.t - now) > Math.abs(gone.t - now))) gone = q;
+      this.slots.splice(this.slots.indexOf(gone), 1);
     }
-    // (the slot's place among the textures: by its position in the list, so a pair never shares one)
-    this.slots.forEach((q, k) => { q.slot = k; });
+    // A texture of its own for the snapshot's whole life: one no kept snapshot holds. (Numbered by
+    // its place in the list, the newest took texture 0 over the bytes of the one before, which was
+    // sent to a texture never written: the GPU blended from zeros, mix(0, t1, f), and the whole
+    // field pulsed from nothing to full every 120 s; sky review, 2026-11-25.)
+    const used = new Set(this.slots.filter((q) => q !== s).map((q) => q.slot));
+    for (let i = 0; i < SLOTS; i++) if (!used.has(i)) { s.slot = i; break; }
     void CW; void CH;
   }
   // ask the worker for a time (one at a time; made here when there is no worker, as in Node)
