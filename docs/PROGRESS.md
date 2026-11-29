@@ -139,8 +139,21 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   over it (`leafCells`) are soft blobs. Not taken up yet (the critic's fifth gap; a picture of
   it takes this machine half an hour): the cures to weigh are patches with a cut edge at a
   leaf's own scale, or the near meshes further out on Sharp.
-- Running here (18:30 UTC): the shadows of the near trees from the air, before and after; the
-  bare grove from above.
+- 84e874b: **the wood helper's third hand-back merged** (746141d: the dark between the crowns
+  taken from the Sun's light on the canopy, not from its colour (in the colour a wood under a
+  cloud was darkened twice); the far pictures take half their neighbours' shadow; the solids'
+  tones matched to the near domes). Its own report's first known problem, "far crowns small
+  and apart", is what the owner sees: it was sent one list in order (the ground under a wood
+  one answer near and far; the roof closed; a stand shows as a stand; tones 2 to 1; the 240 m
+  line's crowns).
+- 8d9fabc: the far shadow of a near tree fades pixel by pixel (the first form, at the quad's
+  corners, doubled long shadows near the eye: seen in the difference of a before and after).
+  eae23ba: **a bare crown top is a lace over the whole crown** (the first form, limbs and
+  drawn twigs alone, was a small pale star: a bare grove from 90 m was a clearing with pale
+  splats, `docs/shots/trees-above/bare_crown_tops_sheet.png` is the picture now).
+- Running here (19:15 UTC): the shadows of the near trees from the air at a higher Sun, before
+  and after; the far land on the join (air1k); the bare grove, the wood from 160 m and from
+  400 m on eae23ba.
 
 ### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 
