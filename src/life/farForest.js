@@ -628,6 +628,9 @@ ${LIGHTING_PARS}
     const def = this.def, t = this.terrain, tr = this.trees;
     const shown = !!def && this.fraction > 0 && tr.atlasReady && !!t.coverSerial && rig.agl < (def.below ?? 6000);
     this.shown = shown;
+    // (the ground's canopy carries the crowns of the trees not drawn: terrainMaterial.js uRoof; where none are drawn, all of them)
+    const roof = t.shared.uRoof?.value;
+    if (roof) { roof.x = 0; roof.y = 0; roof.z = 0; }
     if (!shown) {
       for (const s of this.pool) { s.mesh.visible = false; s.shadow.visible = false; s.solid.visible = false; }
       this.count = 0; this.held = 0; this.missing = 0; this.shadowTiles = 0;
@@ -639,6 +642,7 @@ ${LIGHTING_PARS}
     // (they begin where the trees one walks among end, and at the eye where none are drawn)
     const inner = tr.reach || 0;
     this.shared.uFar.value.set(full, radius, inner, this.fraction);
+    if (roof) { roof.x = full; roof.y = inner; roof.z = this.fraction; }
     const p = this._p.copy(rig.pos), R = this.world.radius, s0 = this._rel;
     const len = p.length(), lat = Math.asin(p.z / len) * 180 / Math.PI, lon = ((Math.atan2(p.y, p.x) * 180 / Math.PI) + 360) % 360;
     // new land cover or new elevation: every tile is worked out again (the ones that stand

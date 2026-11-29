@@ -197,3 +197,65 @@ float crownNeighbour(float depth, float dens, float sunUp) {
   return 1.0 - ${(1 - CROWN_FOOT).toFixed(3)} * closed * smoothstep(0.55 * line, 1.5 * line + 0.5, depth);
 }
 `;
+
+// ---- THE ROOF (docs/briefs/wood-from-above-4.md, 2): the crowns of the trees that are not drawn ----
+// Beyond `full` only keep(d) = (full / d)^2 of the trees are drawn (56 in a hundred at 600 m,
+// 20 at 1 km), and the canopy the ground raises under them was one dark sheet: light crowns
+// standing apart on it. Where trees are left out the canopy carries THEIR crowns: a pattern
+// of crowns at the trees' own spacing (ROOF_CELLS to the ground's 64 m detail tile: sites
+// 7.1 m apart) and sizes, each lit by the rule the drawn crowns are lit by (crownSide: a
+// light side and a shade side by the Sun; crownNeighbour: the Sun reaches down a crown as far
+// as its neighbour's top lets it), each present by a rank of its own against the share of
+// trees not drawn there (`gone`: none at `full`, four in five at 1 km), growing in as that
+// share rises. From 400 m a drawn crown and a patterned one differ in that the drawn one
+// stands up.
+// What the ground's own crowns were when they were tried within 3 km, "bubble wrap"
+// (terrain/terrainMaterial.js crowns(), farCrownShade), and what is done about each:
+// - every dome shaded by its RADIUS, light in the middle and dark all round its rim whatever
+//   the Sun did, and that in its colour: a pale dot in a dark ring, the same on every dome.
+//   Here a dome is lit by the Sun from one side, in the Sun's light, not in its colour;
+// - no dome touched another (radius 0.3 to 0.66 of a cell, the nearest centre's dome alone
+//   drawn to its own rim): discs with dark ground all round each. Here a crown is wide enough
+//   to meet its neighbours (ROOF_R0 to ROOF_R1 of a cell) and the higher of two wins where
+//   they meet: a crack between two crowns, open ground only where a crown is missing;
+// - one crown a cell of a square lattice, bent by one long wave only: rows. Here the lattice
+//   is also pushed about by the detail tile's 13 m blobs (`warp`, which the canopy has read
+//   already), by up to ROOF_WARP of a cell;
+// - seen at a low angle a painted dome is a flat oval: the roof is weighted by how steeply it
+//   is looked down on, as the dark between crowns is.
+// (The block searched is 2 x 2 cells: a centre is at most ROOF_JIT / 2 of a cell from its
+// cell's middle and a radius at most ROOF_R1, and ROOF_R1 <= 1 - ROOF_JIT / 2.)
+export const ROOF_CELLS = 9, ROOF_R0 = 0.42, ROOF_R1 = 0.8, ROOF_JIT = 0.4, ROOF_WARP = 0.22;
+// A crown of rank k is whole when the share of trees not drawn is over ROOF_RANK * k + ROOF_GROW
+// and not there under ROOF_RANK * k: none at all where every tree is drawn.
+export const ROOF_RANK = 0.8, ROOF_GROW = 0.2;
+// roofCrowns: uv: the detail tile's coordinates; warp: two numbers about zero (-0.5 .. 0.5)
+// that vary over some 13 m; gone: the share of trees not drawn here (0 .. 1); period: the
+// crowns repeat every so many tiles (the ground knows its tile modulo that many).
+// Gives xy: where in the crown, outward from its middle, in radii (x * x + y * y = 1 - z);
+// z: how high in the crown (1 its top, 0 its rim and wherever there is no crown); w: a number
+// of the crown's own (0 .. 1).
+// roofSun: what a place on a patterned crown keeps of the Sun. out2: xy of roofCrowns along
+// the tile's two axes e and n (unit vectors on the ground); up; sun: the Sun's direction;
+// deep: the crown's depth from its top to its rim (m); dens: how closed the wood is.
+export const ROOF_GLSL = /* glsl */`
+vec4 roofCrowns(vec2 uv, vec2 warp, float gone, float period) {
+  vec2 p = uv * ${ROOF_CELLS.toFixed(1)} + warp * ${(2 * ROOF_WARP).toFixed(3)};
+  vec2 b = floor(p - 0.5);
+  vec4 best = vec4(0.0); float hb = 0.0;
+  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+    vec2 c = b + vec2(float(i), float(j)), w = mod(c, ${ROOF_CELLS.toFixed(1)} * period);
+    vec3 h = fract(sin(vec3(dot(w, vec2(127.1, 311.7)), dot(w, vec2(269.5, 183.3)), dot(w, vec2(419.2, 371.9)))) * 43758.5453);
+    float rank = fract(h.z * 7.31), g = smoothstep(${ROOF_RANK.toFixed(2)} * rank, ${ROOF_RANK.toFixed(2)} * rank + ${ROOF_GROW.toFixed(2)}, gone);
+    if (g <= 0.0) continue;
+    vec2 d = p - (c + 0.5 + (h.xy - 0.5) * ${ROOF_JIT.toFixed(2)});
+    float r = (${ROOF_R0.toFixed(2)} + ${(ROOF_R1 - ROOF_R0).toFixed(2)} * h.z * h.z) * g, hgt = 1.0 - dot(d, d) / (r * r);
+    if (hgt > hb) { hb = hgt; best = vec4(d / r, hgt, fract(h.z * 3.17)); }
+  }
+  return best;
+}
+float roofSun(vec4 rc, vec3 e, vec3 n, vec3 up, vec3 sun, float deep, float dens) {
+  vec3 nC = normalize(e * rc.x + n * rc.y + up * (0.05 + sqrt(max(rc.z, 0.0))));
+  return crownSide(dot(nC, sun)) * crownNeighbour((1.0 - rc.z) * deep, dens, dot(up, sun));
+}
+`;
