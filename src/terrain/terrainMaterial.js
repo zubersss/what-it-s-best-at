@@ -892,11 +892,13 @@ void main() {
     shellOut = shellW;
     // (the dark between the far trees' crowns: farGapShade, above main)
     {
-      // (looked down on from 17 degrees, all of it by 37, and out to 2 to 3.5 km: at a shallower
+      // (by how steeply the wood is looked down on, from 7 degrees to 44, a long even fade: the
+      // gaps show as far as one looks down into them, and a short fade, 17 to 37 degrees, was a
+      // line across the wood from 400 m, dark on the near side of it; and out to 2 to 3.5 km: at a shallow
       // angle one sees the crowns' sides one before another, not the gaps, and further off the
       // far trees are too thin on the canopy to be its light: the wood from 1 km up, 3 km off
       // at 15 degrees, went to dark teal blotches with no crowns in them)
-      float kGap = uCrownTones * shellW * smoothstep(0.3, 0.6, dot(V, up)) * smoothstep(250.0, 500.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
+      float kGap = uCrownTones * shellW * smoothstep(0.12, 0.7, dot(V, up)) * smoothstep(250.0, 500.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
       if (kGap > 0.0) albedo *= mix(vec3(1.0), farGapShade(vShell, canopyTall, dot(up, uSunDir)), kGap);
     }
     ao *= mix(1.0, 0.72 + 0.5 * clamp(c1.b + c2.b, -0.4, 0.5), vShell * ownC);

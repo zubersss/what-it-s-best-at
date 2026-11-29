@@ -467,14 +467,16 @@ ${LIGHTING_PARS}
         // (the pictures and the crown's top in the two tones, as far as each takes them: an
         // upright picture by the angle it is looked down at, vDome.x, with its neighbours'
         // shadow, vDome.y; the crown's top as far as it is a dome, vDome.z)
-        if (!wood) { float tw = (vDome.z > 0.0 ? vDome.z : vDome.x) * uCrown.x; if (tw > 0.0) { lit = mix(lit, crownSide(nl) * (vDome.z > 0.0 ? 1.0 : vDome.y), tw); through *= 1.0 - tw; } }
+        if (!wood) { float tw = (vDome.z > 0.0 ? vDome.z : vDome.x) * uCrown.x; if (tw > 0.0) { lit = mix(lit, crownSide(nl) * (vDome.z > 0.0 ? 1.0 : vDome.y), tw); through -= tw * max(-nl, 0.0) * 0.28; } }
 #endif
 #ifdef FAR_SOLID
         // A solid crown in two tones (farTreeForm.js): a light side and a shade side by the
         // Sun with a short turn between, and its neighbours' shadow up to the line the Sun
-        // reaches down to. No light wrapped round it and none through it: the shade side is
-        // the sky's light on the leaf, and the green that has come down through the crowns.
-        if (uCrown.x > 0.5) { lit = crownSide(nl) * vDome.y; through = 0.0; }
+        // reaches down to. No light wrapped round it and none through it to its shade side,
+        // which is the sky's light on the leaf and the green that has come down through the
+        // crowns. (The glow of foliage seen toward the Sun stays: without it the crowns of a
+        // wood looked at against the light were as dull as the canopy between them.)
+        if (uCrown.x > 0.5) { lit = crownSide(nl) * vDome.y; through -= max(-nl, 0.0) * 0.28; }
 #endif
         float open = (wood ? 0.45 : mix(0.5, 1.0, smoothstep(-0.6, 0.8, dot(N, up)))) * (uPaint.x > 0.0 && !wood ? 0.8 : 1.0);
         // (the Sun's light and the air come from the picture's corners; at every pixel, as it

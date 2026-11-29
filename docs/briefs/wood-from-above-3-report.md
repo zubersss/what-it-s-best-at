@@ -111,7 +111,7 @@ tones and their neighbours' shadow ride in a slot the pictures left empty, `vDom
    - **the rosette as a dome** (the crown's top from 1 to 1.5 km out, where there are no
      solids): the two tones as far as it is a dome.
 2. **The dark between crowns** (`terrainMaterial.js`, block 1: `farGapShade`): where the far
-   trees stand on the ground's canopy (looked down on from 17 degrees, in by 37; from 250 to
+   trees stand on the ground's canopy (looked down on from 7 degrees, in by 44, a long even fade; from 250 to
    500 m off; out to 2 to 3.5 km) the canopy
    is what shows between them, and it keeps of the Sun what the crowns' own rule gives a
    crown's skirt (`crownNeighbour` by the canopy's cover and the trees' height, never under
@@ -160,5 +160,5 @@ measured apart with `overdraw.mjs`.
   view (3 km off, seen at 15 degrees from 1 km up) lost its crowns and went to dark teal
   blotches: at a shallow angle one sees the crowns' sides one before another, not the gaps,
   and that far off the trees are too thin on the canopy to carry its light. The dark is now
-  only for a wood looked down on from 17 degrees and more, within 2 to 3.5 km; the "after"
+  by how steeply the wood is looked down on (7 to 44 degrees), within 2 to 3.5 km, and the pictures take half their neighbours' shadow; the "after"
   here is of that.
