@@ -87,6 +87,9 @@ puts the fault back and the check fails (each seen to fail once).
 | 11 | 4.5 thunder to the base | a4a6086 | `storm.js` `channelNearest`; `weather.js` `_nearOf` for the thunder, the land's light and the choice of a picture's stroke | 12 (`base`): 1.45 s for a stroke 500 m off (5.04 before, with a base 1 500 m up) |
 | 11 | 4.6 strokes ending in the air | a4a6086 | `weather.js` `_groundOf`: the game's own height at the strike (the sky system hands `terrain.hs`), once a stroke | 12 (`landfoot`) |
 
+| 11 | 1.7, 4.7, 5.7 the model's work a frame | 6c7da0d | `model.js`: the moment cache keeps what was used last; `strikes` takes its bases from the snapshot's moment; the partial snapshots' buffers used again; `fromMaps.js` `at()` reads its one snapshot | 13 (`moments`): 10 moments worked out in 600 frames of play (663 before) |
+| 11 | 1.8 the sea fog's seam | 6c7da0d | `model.js` `fogTopAt`: the banks a pattern on the globe in the low wind's frame, the day's chance a smooth knot | 14 (`seafog`): across longitude 0 the fog's top steps as between any neighbours (4.6 against 3.5 bytes; 9.6 against 0.4 before) |
+| 11 | 5.6 every blade and wave by the wind at the traveller | 6c7da0d | `skySystem.js` `weatherStep`: the wind handed to the shaders follows the traveller's over 4 s (at once in a picture). **In part**: it is still one wind for the whole view | 15 (`gust`): a front of 4 -> 17 m/s moves the shaders' wind 0.17 m/s a frame at most (13 before) |
 
 ### What a player sees differently (every behaviour change)
 
@@ -114,6 +117,9 @@ puts the fault back and the check fails (each seen to fail once).
 - **The governor**: with `clouds` taken (and at `debug=floor`) the land under a storm, a deck
   or fog stays in shade; only the fair-weather heaps' own shadows go. `cloud-shade-rate` no
   longer flicks far shadows sideways. The strokes have a step.
+- **Sea fog**: its banks drift with the low wind and thicken and thin over a day; *which days
+  have sea fog has changed* (the same share of days). No straight edge along longitude 0.
+- **Wind**: the grass, the trees and the waves take a gust front over a few seconds, not in a frame.
 - **Thunder**: a near stroke cracks at once (delay by the channel's distance), and strokes end
   on the ground that is drawn.
 
@@ -124,7 +130,20 @@ puts the fault back and the check fails (each seen to fail once).
 - The towers' shade in the atlas starts at the atlas's sphere (2 500 m): the slab of a tower
   between its base and 2 500 m is not counted for places on low ground (bases at the storm
   hour stand at 3 300 m, so nothing shows today).
-- Not done: 1.7 / 4.7 (a moment worked out a frame for `strikes`, a snapshot allocated a
-  snapshot time, Earth's `at()` copying its snapshot under `sky:model`), 1.8 (the sea fog's
-  seam), 5.6 (the far sea and grass following the wind at the traveller), 3.7
-  (`cloud-shade-test` check 4's stand-in). See part 3 as they land.
+- Not done: 3.7 (`cloud-shade-test` check 4 still compares the probe's JS with the read it is
+  made of; what it was meant to guard is now checked on the real parts, checks 7 to 11 of
+  `sky-review-test`). 1.4's last line: `at()` still blends snapshots `SNAP_STEP` apart while
+  the GPU's maps use a wider step on a fast clock, so at x600 the rain at the traveller and the
+  drawn field can differ by minutes of weather. 5.6 in full: a wind per place for the far sea
+  and grass (the shaders take one uniform). The rainbow still asks `at()` at four places a
+  frame while the Sun is low (cheap now: no moment is worked out for it).
+- Lessons worth lifting into `CLAUDE.md` (the owning session's file to edit):
+  - A threshold worked out from a number that already holds the thing it tests can never fire
+    (the jump test took the rate with the jump in it): test against the value from before.
+  - A rule that asks its neighbours needs THEIR neighbours whole: a list one reach wide judged
+    its end members on half their evidence, and storm cells were there or not by the window.
+  - The game's own sky system builds in Node with one part stood in (the cloud shell: its map
+    is an image). Checks of wiring belong on it, not on a set of stand-ins.
+  - `?t=` 8.25 at the storm bookmark: its hardest cell stands at lat -53.215, lon 26.712
+    (base 3 411 m, top 10 314 m, ground 1 877 m): a view of the land under it is
+    `lat=-50.465&lon=26.712&alt=3200&heading=180&pitch=-8&fov=60&t=8.25`.
