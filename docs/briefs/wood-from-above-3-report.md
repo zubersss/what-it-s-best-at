@@ -212,3 +212,27 @@ stays at 15 of 16); no "OVER" line in any picture run.
 - The far trees' shadow quads on the canopy of a closed wood now lie on ground that is already
   in the crowns' shade (they take half of what light is left there); not retuned.
 - The crown sheet (`far-crown-sheet.mjs`) draws solids only, not pictures or rosettes.
+
+## Last
+
+- **Floor pictures** (`debug=floor`): `wood300_floor.png`, `wood1500_floor.png`, `air1k_floor.png`:
+  each is still a wood, with fewer crowns and the same light; the 1 km view at the floor reads
+  well (lit crowns on a dark canopy).
+- **The motion strip** (`node scripts/stability.mjs --only haven_wood_400`, on the merged
+  build 746141d: level flight 400 m over the wood, heading 150 so that the wood fills the
+  picture, 0.25 m a frame, three stations 50 m apart, three settled frames each):
+
+  | station | pixels changed | flicker | largest change |
+  |---|---|---|---|
+  | 0 | 1.96 % | 0.064 % | 123 / 255 |
+  | 1 | 2.29 % | 0.080 % | 126 / 255 |
+  | 2 | 2.64 % | 0.079 % | 126 / 255 |
+
+  `motion_haven_wood_400_station1.png` (three frames and their difference): what changes is
+  the edges of trees as the eye moves over them; no crown changes tone, the dark between
+  crowns lies still, nothing pops. **What it cannot show**: three frames a quarter of a metre
+  apart say nothing of a tree crossing an angle or a distance over tens of metres (the two
+  tones come in by angle from 9 to 27 degrees and over the 200 m beyond the near trees' line:
+  blends by rule, not seen in motion here), nor of the Sun moving with the clock.
+- The view at heading 150 is a closed fir wood and shows the look at its best: dark spires
+  with a lit side, standing close, dark between.
