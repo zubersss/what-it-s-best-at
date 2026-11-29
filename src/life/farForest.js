@@ -42,7 +42,7 @@ import { ATLAS_W, ATLAS_H } from './treeAtlasLayout.js';
 import { PAINT_LEAF, TREE_WOOD, TREE_THIN, ROSETTE_THIN } from './trees.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
-import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, CROWN_GLSL, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate } from './farTreeForm.js';
+import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, CROWN_GLSL, CROWN_CARD, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate } from './farTreeForm.js';
 
 // Trees one tile may hand the GPU (a fixed pool). A band of ranks of levels 0 to 2 has at
 // most 64 blocks x 256 sites x 3/4 = 12 288 sites, and a traveller in the thick of a wood
@@ -350,7 +350,7 @@ ${LIGHTING_PARS}
         // (an upright picture: how much of the two tones it takes, by the angle it is looked
         // down at, and the Sun its neighbours leave it at this corner's height; farTreeForm.js.
         // Not at the line where the trees one walks among take over: over the 200 m beyond.)
-        if (position.x < 1.5) vDome = vec3(crownAir(down) * smoothstep(uFar.z, uFar.z + 200.0, d) * uCrown.x, crownNeighbour(max(0.0, g.w - l.y / max(iA.w * grow, 1e-3)) * iA.w, dens, dot(uSunDir, uTileUp)), 0.0);
+        if (position.x < 1.5) vDome = vec3(crownAir(down) * smoothstep(uFar.z, uFar.z + 200.0, d) * uCrown.x, mix(1.0, crownNeighbour(max(0.0, g.w - l.y / max(iA.w * grow, 1e-3)) * iA.w, dens, dot(uSunDir, uTileUp)), ${CROWN_CARD.toFixed(2)}), 0.0);
         vUv = solid ? mix(rect.xy, rect.zw, solidUv) : vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.z));
         gl_Position = projectionMatrix * viewMatrix * vec4(vRel, 1.0);
         // The Sun's light on the tree and the air between it and the eye, worked out here, at
@@ -434,8 +434,9 @@ ${LIGHTING_PARS}
         if (uPaint.x > 0.0) leafC = paintLeaf(leafC) * mix(0.5, 1.12, smoothstep(-0.5, 0.6, dot(N, up)));
         leafC *= 0.46 + 0.6 * cut.g;
 #ifdef FAR_SOLID
-        // (with the two tones the Sun does that work: the painted top is only a hint, and the skirt's dark stays)
-        leafC *= uCrown.x > 0.5 ? mix(0.5, 1.0, smoothstep(0.0, 0.7, solidTone)) : mix(0.42, 1.12, solidTone);
+        // (beside the two tones: 1.1 at its top to 0.48 under its skirt, 0.83 at its widest: the tones the near
+        // trees' domes have from their middle to their rim, life/trees.js, so the two agree at the line)
+        leafC *= uCrown.x > 0.5 ? mix(0.38, 1.1, pow(solidTone, 1.3)) : mix(0.42, 1.12, solidTone);
         // (a fir's solid darker than the round crowns about it, as its spire's rosette was: the
         // rule below asks the dome's weight, which a solid does not carry)
         if (uCrown.x > 0.5) leafC *= mix(1.0, 0.66, vTone.y);
