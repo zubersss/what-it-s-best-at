@@ -200,6 +200,9 @@ sheets laid as before), `keep_front_after.png` (now).
 | `shot=ledge` (must keep its look) | `keep_ledge_before.png` | `keep_ledge_after.png` |
 | `shot=air3k&debug=floor` | `air3k_floor_before.png` | `air3k_floor_after.png` |
 
+The "after" pictures (and the "before" of the views that must keep their look) are of the last
+build of this work, 0b1faca, before the owner's branch was merged in again (trees and woods; no
+file of the sky's).
 The three "before" pictures of the first rows are of the march untouched (builds made before
 any tone was changed); the "before" of the others is the same page with
 `__app.cloudVolume.hull = false`.
@@ -267,11 +270,11 @@ The surface reads an eighth more than the mended march and 44 % less than the ma
 
   | station | pixels that change | flicker | largest change |
   |---|---|---|---|
-  | 0, outside: the surface | 0.53 % | 0.006 % | 91/255 |
+  | 0, outside: the surface | 0.51 % | 0.006 % | 92/255 |
   | 1, its face filling the lower view: the march of the first 900 m | 0.18 % | 0 % | 79/255 |
-  | 2, entering it | 0 % | 0 % | 13/255 |
+  | 2, entering it | 0 % | 0 % | 14/255 |
   | 3, inside | 0 % | 0 % | 3/255 |
-  | 4, out through it, heaps ahead | 1.27 % | 0.043 % | 112/255 |
+  | 4, out through it, heaps ahead | 1.29 % | 0.048 % | 110/255 |
 
   Nothing pops where the surface gives way to the march: the face keeps its tone (the march
   takes the hull's), and only its edge goes from cut to soft.
@@ -318,5 +321,7 @@ The surface reads an eighth more than the mended march and 44 % less than the ma
   the rings call empty holds no sheet (`--break rings`).
 - `scripts/heap-sketch.mjs`: the surface from any place in 2 seconds, with the steps and reads a
   line took (`--check`: against a march in 10 m steps).
+- On the last build: `./scripts/all-node-checks.sh` none failed; `npm run smoke -- --no-bench`
+  passed (60 shaders, the most textures in one 15 of 16); `scripts/heap-count.mjs` within its count.
 - `cloud-volume-test` and `fog-sheet-test` were run by nothing: both are in
   `all-node-checks.sh` now.
