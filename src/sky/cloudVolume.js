@@ -75,6 +75,7 @@ import { HULL, HULL_GLSL, hullBoundsJS, SHEET_STAND_GLSL } from './heapHull.js';
 export { CLOUD_LOOK } from './cloudLook.js';
 const K = CLOUD_LOOK;
 const glf = (x) => { const s = String(x); return /[.eE]/.test(s) ? s : s + '.0'; };
+const CELL_WIDE = 6000;     // m: no part of a storm cell, its anvil's foot or its rain is farther than this from its centre
 const PLACE_GO = 300;       // m the traveller goes before place() asks the field about the cloud within reach again
 const SHEET_LOOK = 1500;    // m between the looks that ask the field where the sheets are on a ray, before those slices march them
 
@@ -1315,7 +1316,9 @@ export class CloudVolume {
     if (this.cellsOnly) layer.uniforms.uNearFade.value = 0;
     const slices = this.farOn ? SLICES : NEAR_SLICES;
     u.uSliceCount.value = slices;
-    this.hasCellsNear = cells.some((c) => c.dist < this.reach + 6000);
+    this.hasCellsNear = cells.some((c) => c.dist < this.reach + CELL_WIDE);
+    // (how far each is and how far it reaches from its centre: its tower, its lean and its rain's drift)
+    this.cellSpans = cells.map((c) => [c.dist, (c.radius || 5000) + 3500]);
     // (rain falls out of the cloud above: only a world whose weather says where it rains has it)
     // (0: none; 1: the cells' shafts alone; 2: a deck is raining within reach as well)
     const cellRain = cells.some((c) => c.dist < CELL_FAR && c.rain > 0);
@@ -1431,10 +1434,18 @@ export class CloudVolume {
   // was laid) and depth written where a tower in it is nearly solid, and after each the part of
   // the surface that lies in that slice's own distances: so a heap is behind the rain and the
   // decks that are nearer than its slice, and a heap behind a tower is hidden.
-  // Which of the three slices behind the surface's tile hold anything: all of them while a storm
-  // cell or rain is within reach; else those a sheet can stand in (place()). As a number for the
-  // march (1, 2 and 4 for the three), and slice by slice for the lay.
-  _wetIn(j) { return this.hasCellsNear || this.shafts > 0 || (this.sheetNear && (!this.sheetIn || this.sheetIn[j])); }
+  // Which of the three slices behind the surface's tile hold anything: all of them while a deck
+  // is raining within reach; else those a storm cell or its rain reaches into (its centre
+  // within its own reach of the slice's distances) and those a sheet can stand in (place()). As a
+  // number for the march (1, 2 and 4 for the three), and slice by slice for the lay.
+  // (A raining cell anywhere within 200 km once counted for all three: the noon view, a cell far
+  // off behind the traveller, laid 8 passes over the picture where the march had 6.)
+  _wetIn(j) {
+    if (this.shafts === 2) return true;
+    const cz = this.uniforms.uCellZ.value, a = cz[j], b = cz[j + 1];
+    if (this.cellSpans && this.cellSpans.some((c) => c[0] - c[1] < b && c[0] + c[1] > a)) return true;
+    return this.sheetNear && (!this.sheetIn || this.sheetIn[j]);
+  }
   _wetMask() { let m = 0; for (let j = 0; j < CELL_Z.length; j++) if (this._wetIn(j)) m += 1 << j; return m; }
 
   _layHull(near, far, rig) {
