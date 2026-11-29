@@ -1216,15 +1216,15 @@ void main() {
     // from 600 m to 3 km off, and can be cut clean there. Coming in between 1.2 and 3 km, the
     // shade's nearer end faded out in an arc round the traveller instead of ending at a
     // ridge. Under 200 to 600 m a face no longer fits the picture, and the ground has its
-    // own near light. The face is the land's own, the patch's normal map, before the grain
-    // of the ground near by is added to it.)
+    // own near light. The face is asked of the ground's whole normal, the far relief in it:
+    // of the patch's normal map alone, a face a kilometre across broke into streaks.)
     float kc = paint * landAir * smoothstep(200.0, 600.0, dist) * smoothstep(0.02, 0.08, 1.0 - dot(N, up)) * (1.0 - water) * (1.0 - vShell);
     if (kc > 0.0) {
       vec3 Lc = uSunDir;
       if (kr > 0.0) { vec3 Lh = uSunDir - up * su; float lh = length(Lh); Lc = normalize(mix(uSunDir, normalize((lh > 1e-3 ? Lh / lh : uTanU) * 0.819 + up * 0.574), kr)); }
       // (ONE shade colour: what the land's own shadow and a cloud's fall on is the same shade as
       // a slope turned from the Sun, not a darker one inside it: a hollow in shadow was an ink blot)
-      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(airFace(river > 0.0 ? N : normalize(nt.xyz), up, Lc), shadow), kc);
+      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(airFace(N, up, Lc), shadow), kc);
       shadow = mix(shadow, 1.0, kc);
       kp *= 1.0 - kc;
     }

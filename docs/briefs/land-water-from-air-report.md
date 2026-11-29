@@ -251,3 +251,13 @@ shade is still a string of patches; and where the cut comes in with distance (1.
 the eye) the shade's nearer end fades over that stretch instead of ending at a ridge: seen from
 2 km, a soft arc across the nearest flank. The near ground's own light knows no such faces, so
 the two cannot meet in a line.
+
+**The arc, mended** (`mtn_alone_grey_cut_from_near.jpg`; the owning session's note: let the cut
+come in by a face's size in the picture). The cut now comes in between 200 and 600 m from the
+eye (it was 1.2 to 3 km): from the air a face some hundreds of metres across is a hundred
+pixels and more at every distance between there and 3 km, and under it a face no longer fits
+the picture and the ground keeps its near light. The shade's faces now run to the nearest
+flank and end at ridges. It costs arithmetic on the slopes between 200 m and 1.2 km seen from
+the air (no read; the counts will say). Tried and dropped: asking the face of the patch's
+normal map alone (to keep the near ground's grain out of it): the kilometre-wide face broke
+into streaks; the ground's whole normal, with the far relief in it, is what makes a face.
