@@ -123,7 +123,8 @@ export class Bolt {
     // reaches the ground and is still over two pixels wide.)
     this.uniforms.uBoltGlow.value.set(off ? 2.5 : BOLT.GLOW, off ? 0.3 : BOLT.GLOW_A);
   }
-  live(id) { return id === 'bolt-glow' ? this.saved : false; }
+  // (live while a stroke is drawn: it answered `this.saved`, so the governor would have passed it by for ever)
+  live(id) { return id === 'bolt-glow' && (this.mesh.visible || this.saved); }
   has(id) { return id === 'bolt-glow'; }
 
   // Every frame. weather: the Weather (its flashes, their place and the traveller's); agl: the

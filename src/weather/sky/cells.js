@@ -55,8 +55,9 @@ const u01 = (a, b, ch, seed) => hash3(a, b * 7919 + ch, 0x3ab1, seed) / 42949672
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-// The candidates of the slots [k0 - SLOT_REACH, k1 + SLOT_REACH], each with where it is, when it
-// is born and its priority; then blocked and capped worked out. Everything it needs of the
+// The candidates of the slots [k0 - 2 SLOT_REACH, k1 + 2 SLOT_REACH], each with where it is, when
+// it is born and its priority; then blocked and capped worked out (blocked is whole for the
+// slots within one reach of [k0, k1], capped for [k0, k1] itself: cellRecords keeps only those). Everything it needs of the
 // weather comes through `ask(lat, lon, t)`, which must answer { instab, hum, lift, hour, land,
 // prom, windE, windN } (the model's climate at a place and time).
 // It must also answer `cold` (how near a cold front's line) for the front's own candidates.
@@ -66,7 +67,14 @@ const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t
 export function candidates(cfg, seed, sites, ask, fronts, k0, k1, R, hourOf) {
   const list = [];
   const slot = cfg.slot;
-  for (let k = k0 - SLOT_REACH; k <= k1 + SLOT_REACH; k++) {
+  // (TWICE the reach each way: whether a cell of [k0, k1] is capped hangs on which of its
+  // neighbours within the reach are blocked, and whether one of those is blocked hangs on ITS
+  // neighbours within the reach. With one reach, a neighbour at the end of the list was judged
+  // without half of its own neighbours: the same cell was capped through one window and alive
+  // through another, so that as the clock moved on a slot a mature tower stood where none had
+  // been, or one in mid-life was gone - in one window in eight. cfg.narrow: that fault, for a test.)
+  const reach = cfg.narrow ? SLOT_REACH : 2 * SLOT_REACH;
+  for (let k = k0 - reach; k <= k1 + reach; k++) {
     const t = k * slot;
     // the fixed sites: the afternoon over land
     for (let i = 0; i < sites.length; i++) {
