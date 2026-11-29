@@ -280,7 +280,10 @@ ${LIGHTING_PARS}
           // (painted: light at its top, dark beneath, whatever the Sun does: in flat light a crown is still a dome)
           solidTone = position.y < 0.5 ? 1.0 : position.y < 1.5 ? (fir ? mix(0.8, 0.5, odd) : 0.7) : 0.22;
           // (how much of the Sun its neighbours leave this corner: all of it at the top, less down the crown in a closed wood)
-          solidSun = crownNeighbour((top - ls.y) * iA.w, dens, dot(uSunDir, uTileUp));
+          // (a crown the thinning has spread stands for the wood's top over its neighbours' ground,
+          // and that top is in the light: with its neighbours' shadow at its skirt, a wood 1.5 km off
+          // under a Sun 25 degrees up was dull discs with a lit point in the middle of each)
+          solidSun = mix(crownNeighbour((top - ls.y) * iA.w, dens, dot(uSunDir, uTileUp)), 1.0, smoothstep(1.0, 1.6, wRose));
         } else
         if (position.x > 2.5) {
           // The fourth quad, drawn only from the air and in a draw of its own (the slot's shadow
