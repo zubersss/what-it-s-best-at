@@ -905,6 +905,12 @@ finished benchmark leaves its text in `window.__benchResult`.
   (`docs/briefs/trees-motion-review.md`), after a day of pictures and two motion runs that
   had shown none of them; and make the checks ask the shader's own text
   (`scripts/lib/treesInNode.mjs`), not a copy of it by hand.
+- Two things drawn for one place must agree on where the ground is: beyond 240 m the ground
+  was raised to 0.72 of the trees' height as the wood's canopy, and the far trees stood on
+  the real ground under it. From above a 20 m spire was its top 5 m, a point on a sheet, and
+  a shorter tree was not there at all: "pimples on a lawn" through four rounds of work on
+  the trees' light. A probe at the phone's density, with the solids drawn over the pictures,
+  showed it in one run. When a thing looks too small, ask what hides the rest of it.
 - A helper on a long run reads the notes sent to it only when its turn ends: eleven notes
   sent to the wood helper over three hours (corrections, a new list, a changed rule) reached
   it as one batch after it had declared its brief done. A note that must be read during a run
