@@ -887,3 +887,11 @@ finished benchmark leaves its text in `window.__benchResult`.
   long as only the nearest mesh asked. And a rule's colours must be looked at after
   everything the look does to them (`paintLeaf`, `farGreen` pulled gold toward olive).
 
+- A threshold worked out from a number that already holds the thing it tests can never fire
+  (the sky field's jump test took the clock's rate with the jump in it): test against the
+  value from before. And a rule that asks its neighbours needs THEIR neighbours whole: a list
+  one reach wide judged its end members on half their evidence, and storm cells were there or
+  not by the window they were asked through.
+- The game's own sky system builds in Node with one part stood in (the cloud shell: its map is
+  an image). Checks of wiring belong on it (`scripts/sky-review-test.mjs`), not on a set of
+  stand-ins that pass whatever the game does.

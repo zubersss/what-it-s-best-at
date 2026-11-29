@@ -48,6 +48,19 @@ review's parts 1, 3, 4, 5 against today's code, mended with checks; sky C's 519e
 stay here. Since the join: d9bb64e, **the crown tops drawn from the trees' own meshes** (the
 solid makes' domes carried drawn discs: lily pads; sheets in `docs/shots/trees-above/`).
 
+**The sky's review put right, merged 2026-11-29 11:35 (6d51269)**: the sky-fixes helper went
+through the review's parts 1, 3, 4, 5 against today's code (21 of 30 held, 3 in part, 6 gone)
+and mended them with checks that fail on the fault (`scripts/sky-review-test.mjs`,
+`sky-slots-test.mjs`): `docs/briefs/sky-review-fixes-report.md` has every mend, its commit, its
+check and **every behaviour change** (to list in the checkpoint: trees no longer shaded twice
+under cloud; the traveller's rain and dark from the storm that is drawn; the storm's hold on the
+picture only from under it; Earth's strokes drawn again; cloud shadows under low cloud where
+the cloud is; a fast or backwards clock keeps its clouds; storm cells whole from birth to end;
+the `clouds` step thins and keeps a storm's shade; thunder timed to the stroke's channel).
+Left, small: cloud-shade-test check 4, `at()` on a fast clock, a wind per place far off.
+The heaps from the air (the other helper): two tones and a clean cut by its second pair
+(`docs/shots/heaps-air/v2_air3k_*` on its branch), the review's part 2 mended; not merged yet.
+
 **The trees from above, here, 2026-11-29** (pictures in the scratchpad until the set is whole;
 sheets in `docs/shots/trees-above/`):
 - d9bb64e: the crown tops drawn from the trees' own meshes (eight, `addCrownTops`);
