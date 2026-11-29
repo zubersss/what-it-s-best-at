@@ -64,7 +64,7 @@ let hitN = 0;
 for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
   const c = sight(rayOf(i, j, W, Hh));
   tile.set(c, (j * W + i) * 4);
-  if (c[3] > 0.5) hitN++;
+  if (c[3] > 0.5 * (HULL.CUT0 + HULL.CUT1)) hitN++;        // (over the middle of the clean cut: drawn)
 }
 const stepSum = count.steps, readSum = count.reads;
 // laid over a plain sky as the game lays its small picture: read between its pixels, the edge cut clean
@@ -100,7 +100,7 @@ if (has('check')) {
     let ref = 0, deepest = 0, any = false, well = false;
     const PXs = 2 * Math.tan(fov / 2) / Hh;
     for (let tt = HULL.NEAR; tt < REACH && !well; tt += 10) {
-      const m = low(add(cam, dir, tt), true), g = m.depth > 300 ? m.g : 0;
+      const m = low(add(cam, dir, tt), true), g = m.depth > 300 ? m.heapG : 0;
       if (g > 0) { any = true; if (!ref) ref = tt; if (g > deepest) deepest = g; well = deepest > 0.6 && tt - ref >= 2 * Math.min(Math.max(HULL.RIM_PX * PXs * ref, HULL.RIM_MIN), HULL.RIM_MAX); } else { ref = 0; deepest = 0; }
     }
     if (!well) deepest = 0;

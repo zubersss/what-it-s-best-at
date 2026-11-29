@@ -107,6 +107,33 @@ its colour still baked into the small picture and smoothed: two tones and no wea
 | the lenses asked of the model every frame | **no longer holds**: asked again only when the clock has moved on (`LENS_EVERY`) | nothing (their appearing at full strength is not looked at) | - |
 | Earth: the near volume cuts heaps by another rule than its far shell | **holds, NOT mended** | the volume cuts Earth's heaps at the cover itself with the lobes eating the edge (`skyPlainAt`); the shell and the shade cut at `skyCarve(cover)` with the lobes added to the noise (`cloudHeap`). One of the two must change and either changes how Earth's clouds look: that needs pictures of Earth, and this machine has no mirror of Earth's map tiles. Say which side is to give way and it is an hour's work with a parity check in `sky-system-test` | - |
 
+### Found on the way, by the shader's own count: every ray was marched twice
+
+`scripts/heap-count.mjs` compiles the march to count its steps and texture reads on the real
+rays of a view. Its first run said **14 steps in a slice whose count is 7**. With no storm cell
+on a ray the march's three stretches (the layer up to the cell, the cell, the layer after it)
+had the cell's end at minus infinity, so "the layer after the cell" was the whole ray again:
+every ray that crossed no storm, nearly every ray there is, marched its cloud twice over the
+same places. Twice the march's cost for as long as the cells have been in it, and the layer's
+cloud was twice as solid as on a ray that did cross a cell (a seam round every tower). Mended
+(`heap-hull-test`, `--break twice`): one march, and the cloud keeps the solidity it has been
+seen with (`LAYER_TWICE`). **The review's Part 2 did not have this one.**
+
+### The look: three things beside the surface itself
+
+- **A heap's shade side under a low Sun** gives up the Sun's own colour for its grey before the
+  lilac (`SHADE_COOL`, in the shared tones and the far shell alike): the shade was the Sun's
+  orange dulled to brown. At noon the Sun is white and nothing changes.
+- **A deck's own top is lit.** The opening hour's "dull grey-brown blur" is not a heap: the
+  field holds no heap cover within 30 km at that hour, it is a deck (a sheet). Its tone counted
+  the cloud over a place to the top of the LAYER, of which a sheet fills only its share: so a
+  deck looked down on was as grey on top as underneath. From the upper part of the sheet's own
+  depth the count now goes to nought (`DECK_TOP0/1`); its lower half, and all one sees of it
+  from below, are as they were.
+- **A heap's underside has a light rim** (`HULL.RIM`): a flat base is the darkest tone, and from
+  1 km a deck's edge overhead was one flat plate. Where the hull is low in the heap and near the
+  heap's own outline the tone is lifted: lobes of the Sun's tone round a dark middle.
+
 ### Checks
 
 - `node scripts/heap-hull-test.mjs` (new, in `all-node-checks.sh`; 4 s): the shader's own text

@@ -11,6 +11,7 @@
 //     5 km apart round the traveller) are, and cut the tallest heaps flat (--break looks).
 //  5. The march's step counts are whole (a stretch's steps add up to the stretch, and none lands
 //     beyond its end): --break steps puts the fractional count back.
+//  1b. Under a front's sheets the same, and the surface is the heaps' alone.
 //  6. A rain shaft's streaks hang down the place's own vertical (--break streak).
 //   node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak|twice]
 import fs from 'node:fs';
@@ -53,7 +54,7 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
     let worst = [0, 0, 0, 0], hits = 0, n = 0;
     for (let i = 0; i < 60; i++) {
       const dir = aim(F, rnd() * 2 * Math.PI, (-25 + 22 * rnd()) * D), dQ = skyToLowJS(u.uCloudSteer, dir);
-      const a = g.fn.hullSight(cam, dir, oQ, dQ, sunQ, sun, HULL.NEAR, REACH, PX, HULL.STEPS), b = hullSightJS(ctx, cam, dir, HULL.NEAR, REACH, PX);
+      const a = g.fn.hullSight(cam, dir, oQ, dQ, sunQ, sun, HULL.NEAR, REACH, PX, HULL.STEPS, 0.08), b = hullSightJS(ctx, cam, dir, HULL.NEAR, REACH, PX);
       n++;
       if (b[3] > 0.3) hits++;
       // (compared as the picture is read: the alpha, and what is divided by it where there is any)
@@ -63,6 +64,33 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
     }
     check(hits >= 10 && worst[0] < 0.06 && worst[1] < 0.02 && worst[2] < 25 && worst[3] < 0.06, `the shader's line of sight is its twin's on ${n} lines (${hits} on cloud): the tone within ${worst[0].toFixed(3)}, the height ${worst[1].toFixed(4)}, the distance ${worst[2].toFixed(1)} m, the edge's ramp ${worst[3].toFixed(3)}`);
   }
+}
+
+// ---- 1b. ... and under a front's sheets the surface is the heaps' alone -----------------------
+{
+  const t2 = tWeather(33), snap2 = prod.snapshot(Math.floor(t2 / 120) * 120), maps2 = { A: sampler2D(snap2.A, snap2.width, snap2.height, 4) };
+  const rise2 = skyRiseOf(steer, t2), u2 = { uSkyLow: u.uSkyLow, uCloudSteer: steerQuat(steer.motion('low', t2)), uCloudRise: [rise2[0], rise2[1], rise2[2], 0] };
+  const F2 = frame(-48.51554 * D, 48.64021 * D), cam2 = add([0, 0, 0], F2.up, R + 1500), sun2 = aim(F2, 300 * D, 12 * D), ctx2 = { maps: maps2, noise, u: u2, sun: sun2, reach: REACH };
+  const g = runGlsl('uniform vec4 uCloud;\n' + SKY_FIELD_UNIFORMS_GLSL + SKY_FIELD_GLSL + HULL_GLSL, { uCloud: [0.5, 0, u.uSkyLow[0], REACH], uSkyLow: u2.uSkyLow, uCloudSteer: u2.uCloudSteer, uCloudRise: u2.uCloudRise, tWxA: maps2.A, tWxB: maps2.A, tWxC: maps2.A, tCloudNoise: noise });
+  const oQ = skyToLowJS(u2.uCloudSteer, cam2), sunQ = skyToLowJS(u2.uCloudSteer, sun2);
+  let worst = [0, 0, 0, 0], hits = 0, n = 0, inSheet = 0, onHeap = 0, bare = 0;
+  for (let i = 0; i < 80; i++) {
+    const dir = aim(F2, rnd() * 2 * Math.PI, (2 + 30 * rnd()) * D);
+    const a = g.fn.hullSight(cam2, dir, oQ, skyToLowJS(u2.uCloudSteer, dir), sunQ, sun2, HULL.NEAR, REACH, PX, HULL.STEPS), b = hullSightJS(ctx2, cam2, dir, HULL.NEAR, REACH, PX);
+    n++;
+    const both = a[3] > 0.2 && b[3] > 0.2;
+    worst = [Math.max(worst[0], both ? Math.abs(a[0] / a[3] - b[0] / b[3]) : 0), Math.max(worst[1], both ? Math.abs(a[1] / a[3] - b[1] / b[3]) : 0), Math.max(worst[2], both ? Math.abs(a[2] / a[3] - b[2] / b[3]) : 0), Math.max(worst[3], Math.abs(a[3] - b[3]))];
+    if (b[3] > 0.9) {
+      // (where the hull stands: is there a heap there, and what of a sheet?)
+      hits++;
+      const m = hullLowJS(maps2, noise, u2, add(cam2, dir, b[2] / b[3] + 15), true, REACH, b[2] / b[3]);
+      if (m.heapG > 0) onHeap++; else bare++;
+      if (m.sheet > 0.3) inSheet++;
+    }
+  }
+  check(hits >= 10 && worst[0] < 0.06 && worst[1] < 0.02 && worst[2] < 25 && worst[3] < 0.06, `under a front's sheets the shader's line of sight is its twin's on ${n} lines (${hits} on a heap, ${inSheet} of them in a deck): the tone within ${worst[0].toFixed(3)}, the height ${worst[1].toFixed(4)}, the distance ${worst[2].toFixed(1)} m, the edge's ramp ${worst[3].toFixed(3)}`);
+  // (a line that meets two hulls is held at their mean distance, which may stand between them)
+  check(bare <= 0.1 * hits && !/skySheetAt/.test(HULL_GLSL), `the surface is the heaps' alone: the hulls found stand on heaps (${onHeap} of ${hits}; the rest are two hulls' mean), and its rule asks nothing of a sheet`);
 }
 
 // ---- 2. the search does not step over a heap ------------------------------------------------
@@ -78,8 +106,9 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
     // at that distance without a break, and deep in it somewhere on the way)
     let ref = 0, deepest = 0, any = false, well = false;
     for (let tt = HULL.NEAR; tt < REACH && !well; tt += 10) {
-      const m = hullLowJS(maps, noise, u, add(cam, dir, tt), true, REACH, tt), g = m.depth > 300 ? m.g : 0;     // (a speck some tens of metres deep at the cover's edge is no heap)
-      if (g > 0) { any = true; if (!ref) ref = tt; if (g > deepest) deepest = g; well = deepest > 0.6 && tt - ref >= 2 * Math.min(Math.max(HULL.RIM_PX * PX * ref, HULL.RIM_MIN), HULL.RIM_MAX); } else { ref = 0; deepest = 0; }
+      const m = hullLowJS(maps, noise, u, add(cam, dir, tt), true, REACH, tt), g = m.depth > 300 ? m.heapG : 0;     // (a speck some tens of metres deep at the cover's edge is no heap)
+      if (m.g > 0) any = true;                // (a sheet's slab is cloud too, as far as "meets no cloud" goes)
+      if (g > 0) { if (!ref) ref = tt; if (g > deepest) deepest = g; well = deepest > 0.6 && tt - ref >= 2 * Math.min(Math.max(HULL.RIM_PX * PX * ref, HULL.RIM_MIN), HULL.RIM_MAX); } else { ref = 0; deepest = 0; }
     }
     if (!well) deepest = 0;
     if (deepest > 0.6) { inside++; if (c[3] < HULL.CUT1) miss++; else if (dist > ref + Math.max(80, 0.03 * ref)) late++; }

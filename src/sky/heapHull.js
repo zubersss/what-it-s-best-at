@@ -18,7 +18,7 @@
 // of the distance: many short steps where a line of sight grazes a heap (its outline is found to
 // the pixel, with no grain to hide the steps), few long ones through clear air.
 import { ENC } from '../weather/sky/format.js';
-import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyFormQJS, skyMassLowJS, skyMassOfJS, skyLowNoise2JS, skyCarveJS, skyHeapTopKJS, skySheetAtJS } from './skyGlsl.js';
+import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyFormQJS, skyMassLowJS, skyMassOfJS, skyLowNoise2JS, skyCarveJS, skyHeapTopKJS } from './skyGlsl.js';
 
 
 export const HULL = Object.freeze({
@@ -57,6 +57,13 @@ export const HULL = Object.freeze({
   RIM: 1.5, RIM_IN: 0.45, RIM_Y0: 0.05, RIM_Y1: 0.16,
   INSIDE0: 150, INSIDE1: 400,   // m behind the hull between which a marched ray's tone goes from the hull's to the height's alone
   TURN0: 0.4, TURN1: 0.56,   // the turn from the shade's tone to the Sun's (as the march and the far shell have it)
+  // A DECK IS NOT A HEAP. A sheet's outline is the weather field's (its maps are 1.5 km a texel),
+  // not the noise's: found as a surface and cut clean it was a plate with ruler edges, and rain
+  // has no one depth to be laid at. The surface is the HEAPS' alone; sheets, storm cells and rain
+  // are marched as they were. Where a heap stands in a sheet, the part of it under the sheet's
+  // top is the sheet's to show: the surface is not laid there (DECK_IN0/1: the heights in the
+  // sheet's own depth between which it comes out of the sheet).
+  DECK_IN0: 0.82, DECK_IN1: 1.02,
   CUT0: 0.26, CUT1: 0.4, // the clean edge, cut from the small picture's own ramp when it is laid, at the screen's own pixels
 });
 
@@ -76,7 +83,7 @@ export function hullLowJS(maps, noise, u, p, fine = true, reach = 0, t = 0, held
   let a, L;
   if (held) { a = held.a; L = held.L; } else { a = readMap(maps.A, up); L = skyLowOfJS(a); if (reach > 0) L[0] *= 1 - sstep(0.7 * reach, reach, t); }
   const depth = Math.max(L[3] - L[2], 1), h = r - k[1], y = (h - L[2]) / depth;
-  const o = { d: 0, g: -4, y, cover: L[0], sheet: L[1], depth, base: L[2], none: Math.max(L[0], L[1]) < 0.01, gap: 0, far: 0, inn: 0, reads: held ? 0 : 1, a, L };
+  const o = { d: 0, g: -4, y, cover: L[0], sheet: L[1], depth, base: L[2], none: L[0] < 0.01, gap: 0, far: 0, inn: 0, heapG: -4, share: 0, reads: held ? 0 : 1, a, L };
   if (o.none) return o;
   if (y <= 0 || y >= 1) { o.gap = y <= 0 ? -y * depth : (y - 1) * depth; return o; }
   const share = skyLowShareJS(a, L);
@@ -86,9 +93,9 @@ export function hullLowJS(maps, noise, u, p, fine = true, reach = 0, t = 0, held
   const lowN = skyMassLowJS(noise, q), n = skyMassOfJS(skyLowNoise2JS(noise, q, r, u.uCloudRise?.[0] ?? 0), lowN);
   o.reads += 2;
   const nTop = n[0] + (lowN - n[0]) * C.TOP_LOW, g = hullHeapJS(n[0], nTop, L[0], y, fine ? n[1] : 0);
-  const sh = skySheetAtJS(n[0], L[1], y, share);
-  o.g = sh > 0 ? Math.max(g, sh - (fine ? hullEatAt(n[1]) : 0)) : g;
-  if (o.g <= 0) o.far = hullFarJS(n[0], nTop, L[0], L[1], share, y, depth, sinE);
+  // (the heaps alone: a sheet is not the surface's, HULL's note on the deck)
+  o.heapG = g; o.share = share; o.g = g;
+  if (o.g <= 0) o.far = hullFarJS(n[0], nTop, L[0], y, depth, sinE);
   // (how far inside its heap's outline the place's column stands: the body's own measure, whatever the height; a deck has no outline of its own)
   const kc = skyCarveJS(L[0]);
   o.inn = Math.max((n[0] - (1 - kc) * C.CUT) / Math.max(kc * C.CUT + C.FLOOR, C.FLOOR_MIN) * C.GAIN, 3 * sstep(C.SHEET_BODY0, C.SHEET_BODY1, L[1]));
@@ -116,10 +123,9 @@ export function hullStepJS(a, t, px, sinE) {
   return clamp(a.far, lo, hi);
 }
 // How far (m) a line of sight may go from a place that is not cloud before it can meet any: n the
-// masses' reading there, nTop the dome's, c and sheet the field's covers, share the sheet's part
-// of the layer's depth, y the height in the layer (0..1), depth metres deep, sinE the sine of
-// the line's climb. (HULL's note on the step.)
-export function hullFarJS(n, nTop, c, sheet, share, y, depth, sinE) {
+// masses' reading there, nTop the dome's, c the field's heap cover, y the height in the layer
+// (0..1), depth metres deep, sinE the sine of the line's climb. (HULL's note on the step.)
+export function hullFarJS(n, nTop, c, y, depth, sinE) {
   const k = skyCarveJS(c), cut = (1 - k) * C.CUT, climb = sinE / depth;
   // a heap: could there be cloud d metres on, were both readings to rise as fast as they can?
   // (the height the line of sight has by then counted in). Doubled from FAR0 while there could not.
@@ -129,12 +135,6 @@ export function hullFarJS(n, nTop, c, sheet, share, y, depth, sinE) {
   };
   let far = 0;
   for (let d = HULL.FAR0, i = 0; i < HULL.FAR_TRIES; i++, d *= 2) { if (could(d)) break; far = d; }
-  // a sheet: flat, under its own rolled top
-  if (sstep(C.SHEET_BODY0, C.SHEET_BODY1, sheet) > 0 && share > 0.001) {
-    const top = share * (C.SHEET_TOP + C.SHEET_LUMP), down = Math.max(-climb, 0);
-    const fs = y > top ? (down > 0 ? (y - top) / down : 4 * HULL.STEP_N) : Math.max(0, ((y / share - C.SHEET_TOP) / C.SHEET_LUMP - n) * HULL.STEP_N);
-    far = Math.min(far, fs);
-  }
   return far;
 }
 // The hull's tone at a place BEFORE ITS TURN (under TURN0 the shade's, over TURN1 the
@@ -153,7 +153,7 @@ export const hullSolidJS = (g) => clamp(g * HULL_SOLID, 0, 1);
 export function hullSightJS(c, o, dir, a, b, px, count = null, budget = HULL.STEPS) {
   const pa = [o[0] + dir[0] * a, o[1] + dir[1] * a, o[2] + dir[2] * a], ra = Math.hypot(pa[0], pa[1], pa[2]);
   const sinE = (dir[0] * pa[0] + dir[1] * pa[1] + dir[2] * pa[2]) / ra;
-  const at = (t, fine = true) => { const r = hullLowJS(c.maps, c.noise, c.u, [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t], fine, c.reach, t, null, sinE); if (count) count.reads += r.reads; return r; };
+  const at = (t) => { const r = hullLowJS(c.maps, c.noise, c.u, [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t], true, c.reach, t, null, sinE); if (count) count.reads += r.reads; return r; };
   const out = [0, 0, 0, 0];
   let t = a, prev = a, steps = 0, through = 1;
   for (let hit = 0; hit < HULL.HITS; hit++) {
@@ -167,6 +167,7 @@ export function hullSightJS(c, o, dir, a, b, px, count = null, budget = HULL.STE
     let lo = prev, hi = t;
     for (let k = 0; k < HULL.HALVINGS; k++) { const mid = 0.5 * (lo + hi); if (at(mid).g > 0) hi = mid; else lo = mid; }
     const th = hi, deep = clamp(HULL.RIM_PX * px * th, HULL.RIM_MIN, HULL.RIM_MAX);
+    // how far inside the heap's outline the line passes (HULL's note on the edge)
     let most = 0, tin = th;
     for (let k = 0; k < HULL.RIM_LOOKS; k++) { tin += deep; const g = at(tin).g; if (g <= 0) break; if (g > most) most = g; if (most * HULL.RIM_G >= deep) break; }
     const alpha = sstep(0, 1, most * HULL.RIM_G / deep);
@@ -198,9 +199,10 @@ export const marchStepsJS = (want) => Math.max(2, Math.floor(want + 0.5));
 // shorten a line of sight's search: but a bound taken from a few looks kilometres apart missed
 // the tallest heaps between the looks and cut them flat, at a height that moved as one flew.)
 //   snaps: [{ A (bytes, four a texel: heap, sheet, base, thickness), width, height }, ...]
-// Returns { base, baseHi, top } (m over the sea), or null where no texel holds low cloud.
+// Returns { base, baseHi, top } (m over the sea) and sheet (the most sheet cover any texel holds),
+// or null where no texel holds low cloud.
 export function hullBoundsJS(snaps, lat, lon, span, R) {
-  let lo = 255, hi = 0, heap = 0, thick = 0, any = false;
+  let lo = 255, hi = 0, heap = 0, thick = 0, any = false, sheet = 0;
   for (const sn of snaps) {
     if (!sn?.A) continue;
     const W = sn.width, H = sn.height, v = (0.5 - lat / Math.PI) * H, dv = span / R / Math.PI * H + 1.5;
@@ -224,11 +226,12 @@ export function hullBoundsJS(snaps, lat, lon, span, R) {
       if (b > hi) hi = b;
       if (h > heap) heap = h;
       if (sh >= 2 && sn.A[o + 3] > thick) thick = sn.A[o + 3];
+      if (sh > sheet) sheet = sh;
     }
   }
   if (!any) return null;
   const depth = Math.max(thick * ENC.THICK_STEP, SKY_V0.HEAP_DEPTH + SKY_V0.HEAP_DEPTH_FULL * heap / 255);
-  return { base: lo * ENC.BASE_STEP, baseHi: hi * ENC.BASE_STEP, top: hi * ENC.BASE_STEP + depth };
+  return { base: lo * ENC.BASE_STEP, baseHi: hi * ENC.BASE_STEP, top: hi * ENC.BASE_STEP + depth, sheet: sheet / 255 };
 }
 
 // The stretch of a line of sight (from o along dir, planet axes) between the spheres of the
@@ -272,18 +275,13 @@ float hullHeap(float n, float nTop, float c, float y, float e) {
   return du - e * ${glf(C.EAT)} * (1.0 - min(du, 1.0));
 }
 // how far a line of sight may go from a place that is not cloud before it can meet any (hullFarJS)
-float hullFar(float n, float nTop, float c, float sheet, float share, float y, float depth, float sinE) {
+float hullFar(float n, float nTop, float c, float y, float depth, float sinE) {
   float k = skyCarve(c), cut = (1.0 - k) * ${glf(C.CUT)}, climb = sinE / depth;
   float far = 0.0, d = ${glf(HULL.FAR0)};
   for (int i = 0; i < ${HULL.FAR_TRIES}; i++) {
     float yd = y + climb * d, top = skyHeapTopK(nTop + d * ${glf(1 / HULL.STEP_NT)}, k, c);
     if ((n + d * ${glf(1 / HULL.STEP_N)}) * smoothstep(0.0, ${glf(C.FOOT)}, yd) * (1.0 - smoothstep(top - ${glf(C.CROWN)}, top, yd)) >= cut) break;
     far = d; d *= 2.0;
-  }
-  if (smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, sheet) > 0.0 && share > 0.001) {
-    float top = share * ${glf(C.SHEET_TOP + C.SHEET_LUMP)}, down = max(-climb, 0.0);
-    float fs = y > top ? (down > 0.0 ? (y - top) / down : ${glf(4 * HULL.STEP_N)}) : max(0.0, ((y / share - ${glf(C.SHEET_TOP)}) / ${glf(C.SHEET_LUMP)} - n) * ${glf(HULL.STEP_N)});
-    far = min(far, fs);
   }
   return far;
 }
@@ -296,9 +294,8 @@ float hullG(vec3 q, float r, float y, bool fine) {
   vec2 n = skyMassOf(skyLowNoise2(tCloudNoise, qf, r, uCloudRise.x), low);
   float nTop = mix(n.x, low, ${glf(C.TOP_LOW)});
   float g = hullHeap(n.x, nTop, gHullCover, y, fine ? n.y : 0.0);
-  float sh = skySheetAt(n.x, gHullSheet, y, gHullShare);
-  if (sh > 0.0) g = max(g, sh - (fine ? n.y * ${glf(C.EAT)} / (1.0 + n.y * ${glf(C.EAT)}) : 0.0));
-  gHullFar = g > 0.0 ? 0.0 : hullFar(n.x, nTop, gHullCover, gHullSheet, gHullShare, y, gHullDepth, gHullSinE);
+  // (the heaps alone: a sheet is not the surface's, HULL's note on the deck)
+  gHullFar = g > 0.0 ? 0.0 : hullFar(n.x, nTop, gHullCover, y, gHullDepth, gHullSinE);
   float kc = skyCarve(gHullCover);
   gHullIn = max((n.x - (1.0 - kc) * ${glf(C.CUT)}) / max(kc * ${glf(C.CUT)} + ${glf(C.FLOOR)}, ${glf(C.FLOOR_MIN)}) * ${glf(C.GAIN)}, 3.0 * smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, gHullSheet));
   return g;
@@ -312,7 +309,7 @@ float hullAt(vec3 p, vec3 q, float t, bool fine) {
   gHullSheet = Lf.y; gHullDepth = max(Lf.w - Lf.z, 1.0);
   gHullShare = skyLowShare(A, Lf);
   gHullY = (r - uSkyLow.y - Lf.z) / gHullDepth;
-  gHullNone = max(gHullCover, gHullSheet) < 0.01; gHullGap = 0.0;
+  gHullNone = gHullCover < 0.01; gHullGap = 0.0;
   if (gHullNone) return -4.0;
   if (gHullY <= 0.0 || gHullY >= 1.0) { gHullGap = (gHullY <= 0.0 ? -gHullY : gHullY - 1.0) * gHullDepth; return -4.0; }
   return hullG(q, r, gHullY, fine);
@@ -354,10 +351,9 @@ vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a,
       float mid = 0.5 * (lo + hi);
       if (hullAt(o + dir * mid, (oQ + dQ * mid) * uCloud.z, mid, true) > 0.0) hi = mid; else lo = mid;
     }
-    float th = hi;
+    float th = hi, tin = th;
     // how far inside the heap's outline the line of sight passes (HULL's note on the edge)
     float deep = clamp(${glf(HULL.RIM_PX)} * px * th, ${glf(HULL.RIM_MIN)}, ${glf(HULL.RIM_MAX)}), most = 0.0;
-    float tin = th;
     for (int k = 0; k < ${HULL.RIM_LOOKS}; k++) {
       tin += deep;
       float g = hullAt(o + dir * tin, (oQ + dQ * tin) * uCloud.z, tin, true);
@@ -372,10 +368,11 @@ vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a,
     float inn = gHullIn;
     float r = length(p), mu0 = dot(p, sun) / r, dy = ${glf(HULL.LOOK)} * mu0 / gHullDepth;
     vec3 dq = sunQ * (${glf(HULL.LOOK)} * uCloud.z);
-    float toward = hullSolid(hullG(q + dq, r + ${glf(HULL.LOOK)} * mu0, gHullY + dy, false));
-    float away = hullSolid(hullG(q - dq, r - ${glf(HULL.LOOK)} * mu0, gHullY - dy, false));
+    float yh = gHullY;
+    float toward = hullSolid(hullG(q + dq, r + ${glf(HULL.LOOK)} * mu0, yh + dy, false));
+    float away = hullSolid(hullG(q - dq, r - ${glf(HULL.LOOK)} * mu0, yh - dy, false));
     float w = through * alpha;
-    sumS += w * hullSunward(gHullY, away, toward, inn); sumY += w * gHullY; sumT += w * th;
+    sumS += w * hullSunward(yh, away, toward, inn); sumY += w * yh; sumT += w * th;
     through *= 1.0 - alpha;
     if (through < 0.05) break;
     prev = tin; t = prev;
