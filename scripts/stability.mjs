@@ -81,7 +81,11 @@ const MOVES = [
   // camera creeps, and the world window's rows, which are redrawn a sixteenth at a time, must
   // not show a strip of their own in the distance. The clock is held, as it is in every
   // picture, so the clouds themselves do not move.)
-  { id: 'haven_cloudshade_flight', world: 'haven', shot: 'ledge', query: 'lat=-48.25389&lon=40.80403&alt=3400&heading=250&pitch=-14', step: { fwd: 1 }, stride: 250, slow: true },
+  // (2026-11-27: its first place was inside a cloud at its hour, one grey picture that guarded
+  // nothing. Now 3 km over the opening place at noon, looking down 25 degrees over open ground,
+  // wood and water with the heaps' shadows across them: the shade is asked at the ground's
+  // vertices, and a shadow's edge must not shift when a patch splits under the traveller.)
+  { id: 'haven_cloudshade_flight', world: 'haven', shot: 'ledge', query: 'alt=4500&heading=30&pitch=-25&t=4', step: { fwd: 2 }, stride: 250, slow: true },
   { id: 'haven_shadeedge_walk', world: 'haven', shot: 'ledge', query: 'lat=-47.79320&lon=49.37973&heading=244&pitch=-6', step: { fwd: 0.055 }, stride: 160, slow: true },
   { id: 'haven_climb', world: 'haven', shot: 'ledge', query: 'alt=1663&pitch=-60', step: { up: 2 }, stride: 175, slow: true },      // (stations at 150, 500 and 850 m: from 1.2 km up the opening place is in cloud)
   // (flying level under the heaps with the clock held: no cloud may move between frames, and
@@ -91,6 +95,22 @@ const MOVES = [
   // them looking across that wind. The stub's thin test pattern had nothing in this view: its
   // `t=` is counted from the scene's own moment, not from the weather's epoch.)
   { id: 'haven_cross', world: 'haven', shot: 'ledge', query: 'lat=-41.674&lon=59.442&alt=1800&pitch=8&heading=176&t=32&debug=sky:model', step: { fwd: 1 }, stride: 300, slow: true },
+  // (sky-faults: the redone heaps. From the air among them at noon, toward the Sun: a heap's two
+  // tones, its cut edge and the hand-over to the far shell at 16 km; and from the ground under them)
+  { id: 'haven_heaps_air', world: 'haven', shot: 'ledge', query: 'alt=4500&heading=30&pitch=-12&t=4', step: { fwd: 2 }, stride: 250, slow: true },
+  { id: 'haven_heaps_ground', world: 'haven', shot: 'ledge', query: 't=4&heading=20&pitch=16', step: { fwd: 0.055 }, stride: 160, slow: true },
+  // (the look in motion, second list: flying level at 3 km under the noon heaps, their shade on
+  // the country below redrawn in turns; sinking through the top of the mist on the lake of the
+  // mist view, 6 cm a frame, from over it to 14 m inside it, where the air's veil is all there;
+  // and standing still at the opening view while the clock runs half a second a frame: the
+  // clouds drift, the shade map's windows are redrawn, and nothing else may change)
+  { id: 'haven_heaps_3k', world: 'haven', shot: 'ledge', query: 'alt=3000&heading=30&pitch=-6&t=4', step: { fwd: 2 }, stride: 250, slow: true },
+  { id: 'haven_mist_sink', world: 'haven', shot: 'ledge', query: 'lat=-58.84&lon=26.85&alt=537&heading=268&pitch=-3&fov=60&t=0.75', step: { up: -0.06 }, stride: 130, slow: true },
+  // (docs/briefs/mist-close.md: level flight 90 m over the shore of the mist view's lake at dawn,
+  // along it, looking down 28 degrees: trees going into the mist by their depth, the billows of
+  // its top; nothing may pop or crawl)
+  { id: 'haven_mist_shore', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=580&heading=185&pitch=-28&t=0.75', step: { level: 0.5 }, stride: 200, slow: true },
+  { id: 'haven_drift_still', world: 'haven', shot: 'ledge', query: '', step: { time: 0.5 }, stride: 600, slow: true },
   { id: 'haven_storm_pass', world: 'haven', shot: 'ledge', query: 'alt=2600&pitch=4&heading=45&t=6&debug=storm', step: { fwd: 1 }, stride: 300, slow: true },
   { id: 'earth_forest_flight', world: 'earth', shot: 'ledge', query: 'lat=36.3&lon=247.9&alt=3000&heading=0&pitch=-25&t=5', step: { fwd: 1.5 }, stride: 300, slow: true },
 ];
@@ -156,6 +176,7 @@ const move = (step, times) => page.evaluate(({ step, times }) => {
   // (in flight: straight up, and level along the way the view points whatever its pitch)
   if (step.up) { const l = r.pos.length(); r.pos.multiplyScalar((l + step.up * times) / l); r.agl = 0; }
   if (step.level) { const l = r.pos.length(), f = r.forward, k = (f.x * r.pos.x + f.y * r.pos.y + f.z * r.pos.z) / l, hx = f.x - r.pos.x / l * k, hy = f.y - r.pos.y / l * k, hz = f.z - r.pos.z / l * k, hl = Math.hypot(hx, hy, hz) || 1, d = step.level * times / hl; r.pos.set(r.pos.x + hx * d, r.pos.y + hy * d, r.pos.z + hz * d).setLength(l); r.agl = 0; }
+  if (step.time) a.timeOffsetHours += step.time * times / 3600;          // the clock, in seconds a frame (the camera stays)
   if (step.yaw) r.heading = (r.heading + step.yaw * times + 360) % 360;
   return a.frameCount;
 }, { step, times });

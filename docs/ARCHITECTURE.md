@@ -31,6 +31,14 @@ The animation-frame callback first asks the governor whether to draw at all
 (`governor.shouldRender`): with a 60 fps target on a 120 Hz screen every second refresh is
 skipped, so frames are evenly spaced.
 
+**Shaders are made ahead** (`App.precompile`, on the third frame of loading and after arriving
+at another world): three makes a program at the first draw that uses it, and the trees', the
+far forest's, the leaves' and the shadow casters' first draws come seconds into play, each a
+hitch on a phone. Every scene's materials, visible yet or not, and every caster's depth
+material are asked for with the target they draw into bound (`renderer.compile`; nothing is
+drawn). `node scripts/shader-first-use.mjs --distdir <build>` lists what is still made in
+play, frame by frame. A material in no scene (a pass of its own) is made at its first pass.
+
 0. Classify the frame that just ended (`frameCause`: jump, world switch, new terrain…);
    if a benchmark is running it records the frame and presses the virtual keys.
 1. Time → `ephemeris` → Sun direction (planet-fixed), sky-body positions, star rotation.
@@ -110,6 +118,8 @@ skipped, so frames are evenly spaced.
 | `src/rocks/rocks.js` | Instanced rocks, scattered deterministically near the camera. |
 | `src/ship/lander.js` | Procedural lander geometry, placement, material. |
 | `src/hero/hero.js` / `heroModel.js` / `robe.js` | The character, a robed figure with long hair: how it moves and poses (`hero.js`), how it looks: body parts, colours, materials and shader (`heroModel.js`), and its simulated cloth (`robe.js`: the robe's skirt, the two wide sleeves and the hair, one draw call). |
+| `src/hero/heroSculpt.js` / `heroPalette.js` / `heroFile.js` | The owner's sculpt drawn in place of the figure built in code: `public/data/hero.bin` (made by `scripts/make-hero.mjs`) read into two meshes (`heroFile.js`), each vertex carried by up to two of `Hero`'s rigid parts beside the torso and shifted by up to four of the cloth's particles; the sums are `heroPalette.js` (shared with the Node tools) and are done in the vertex shader from one float texture written once a frame and uploaded before the picture begins (`App.updateHero`). Only the outside is drawn. The shadow map draws the lighter mesh, which is in no scene. Without the file the old figure is drawn. |
+| `src/hero/heroRig.js` / `heroAnim.js` / `heroRigMesh.js` | The owner's rigged character, drawn when its files load (`public/data/hero_rig.bin`, `.jpg`, from `scripts/make-hero-rig.mjs`): the skeleton and its clips as plain numbers (`heroRig.js`: the game and Node alike), which clips play for the figure's state (`heroAnim.js`: gaits in step by the pace, jump, landing, hover, flight), and the skinned, textured mesh with its shadow mesh (`heroRigMesh.js`: 72 uniform vectors, no texture read a vertex). `Hero` still places, faces and tilts the figure; with a rig it neither bends the body itself nor works out the cloth. |
 | `src/fx/dust.js` | Dust thrown up by the character near the ground: a fixed pool of 1024 sprites on ballistic arcs under the world's gravity, slowed by its air, lit through the lighting chunk and tinted like the ground. The governor can halve it. |
 | `src/controls/` | `input.js` (keys, mouse, virtual keys), `touch.js` (phone controls), `cameraRig.js` (walk, fly, zoom, on foot), `speedLaw.js` (flight speed against the nearest surface), `gravity.js` (pull, fly-by limit), `autopilot.js` (GO trips: aim, extra boost, arrival, trip time). |
 | `src/post/post.js` | HDR target, metering, bloom, tone map, dither. |
@@ -467,6 +477,21 @@ as before.
     the 2 560 m line where the anchor's place wraps. Lattices with an odd count of cells are
     offset by whole cells (`HALF`), so no blade's cell is read on its edge.
     `node scripts/grass-place-test.mjs` replays the shader's own lines across steps.
+    A thinned field keeps cells by a rule of the cell's own number (`keptCell`).
+  - *Only what could be drawn is handed over* (`life/grassBlocks.js`): a field is a window
+    of cells round the eye, cut into 12 x 12 blocks; each frame, once the camera is final
+    (`Grass.cull`, called from the frame just before the near scene is drawn), a block is
+    handed to the GPU only if the shader's own early tests (the ring's distances, `outside`
+    with the field's reach, grass or a flower in the ground table) could pass for some foot
+    in it: asked of a box that holds every place the shader could ask them of, so the
+    picture is the same. The blocks' numbers go to the shader as `uBlocks`, the instances
+    are dealt to them in turn. Whoever draws the grass without calling `cull` draws every
+    block. `node scripts/grass-blocks-test.mjs` replays the shader's tests cell by cell.
+    A field of single flowers goes further: of those blocks only the cells that can carry a
+    flower are listed (`flowerCells`: the cell's own number, worked out as the shader's
+    `hash2` works it out, against the most flowers the ground table has round it, with a
+    margin; the shader still decides), as an instanced attribute `aCell`. The choosing is
+    skipped while the eye, the picture and the tables are as they were a frame before.
   - *Flowers* (`KINDS`, `FLORAS` in `grassRules.js`): twenty-six kinds in six habits: turf
     (tiny heads among the blades), cup (petals round a middle: daisies to poppies and the
     big single heads), spike (florets up a tall stem), umbel (a flat-topped spray), globe
@@ -785,9 +810,57 @@ as Earth is; what differs is where the maps come from.
   out of flower its petal texels are leaves, near and far alike. One material:
   the shared lighting, light wrapped round and through crowns, shadows asked for a
   little outside the crown; wind (lean and swing by height and distance from the trunk);
-  the seasons (leaves turn, then draw in to the branches, by the date and hemisphere,
-  away from the tropics). Crowns cast flecked shadows (their depth pass drops four
+  the seasons (each tree its own: see "The year" just below). Crowns cast flecked shadows (their depth pass drops four
   pixels in ten).
+- **The year** (`life/season.js`; `scripts/season-test.mjs` holds it to its promises).
+  One place says what time of year it is and what a tree's leaves are doing, and nothing
+  that draws works any of it out for itself.
+  - *The calendar*: 365.25 life days, counted as in the northern half of a world (day 80
+    the spring equinox, the south half a year on); species say when they flower and what
+    colours they turn (`cover.js`). A world's file says how fast it runs: none (Earth: the
+    date itself), or `year: { days, at: [date, lifeDay] }` (Haven: 48 days; its scene's
+    morning is day 265, the first of spring at the opening place). `app.lifeDay` is the
+    day now; the Sun is not on this year (it stays on its orbit).
+  - *A tree* (`treeSeason(species, day, lat, alt, own)`): buds on day 87 + half its
+    winter's hardness, pale green; turns from day 262 less the hardness, through yellow to
+    its species' two colours (a tree between them by its own number), dulls and drops its
+    leaves over the 16th to 48th day of that; `hardness` is 8 days a kilometre up and one a
+    degree toward the pole from 45; between 25 and 38 degrees the season fades out;
+    evergreens answer their own green.
+  - *Handed over* by `cover.js` `treeLook` (the colour in steps of 0.75 / 255, the leaves
+    gone in 31 steps, how far in flower): the near trees put it in each tree's `iC` and
+    `iB.w`, the far forest packs the same into `iC.y` and beside the tree's own number in
+    `iB.w`; both ask with the whole life day (`trees.seasonDay`), and tiles with such trees
+    are filled again when it changes. Leaves gone: plain leaf masses draw in and vanish
+    past the half, a spray loses leaves one by one, a whole tree's picture (near from 60 m,
+    and the far forest) loses clumps (`TREE_THIN`, blocks of texels that double with the
+    distance). `paintLeaf` and `farGreen` leave a leaf with more red than green alone.
+  - *The ground's far canopy* reads `uCanopyYear` (eight entries by height from
+    `cover.js` `canopyYear`: the mean colour of the leaf-dropping trees of the wood at that
+    height on the day, bare ones as branches, and the noise level that makes their
+    patches their share of the wood), moved by each pixel's own latitude.
+  - *Leaves in the air and on the ground*: `treeSeason` also says how fast a tree's leaves
+    come off (`shed`), how much of them lies under it (`down`) and in what colour.
+    `Trees.shedding` lists the nearest such trees; `leaves.js` `TreeLeaves` (the petals'
+    machine, `Shed`, with other numbers) lets leaves fall from their crowns and lays leaves
+    under and down the wind of them; the ground's `[seasons]` litter block paints the
+    carpet (a wood's by height: `uLitterYear`; a tree's own: `uLeafTree`, the lying leaves'
+    slots from the eye); `Kicked` throws bursts up behind a traveller running or flying low
+    through them (`lyingAt`: the same amounts the ground draws).
+  - *Snow* (`snowYear`, `snowFell`; `render/snowGlsl.js`: one text, `snowSeason`, and two
+    shared uniforms set by `App.updateSnow`): the snow in the land's colour is the land's
+    own, for the first day of spring; the season shifts a line in height (10 degrees C
+    either way at 45 degrees, 161 m a degree): new snow above the land's line + 400 m + the
+    shift, the land's own gone below its line - 450 m + the shift; fresh snow from the
+    day's weather (the last 36 h at the traveller's place, one moment asked a frame) lowers
+    the first. The ground, its far canopy, crowns near and far, boulders and stones call
+    the one text; each half of the world has its own season.
+  - *Grass and flowers*: `grassSeason` (fresh, dry, brown, flat) is inside `grassColour`
+    (`uGrassYear`), so blades, clumps and painted ground agree; each flower kind has its
+    days (`grassRules.js` `DAYS`, `kindsShut` -> `uKindShut`, read by `kindOpen` in the
+    flowers' text); pollen by how much is out. Set by `App.updateGrassYear`.
+  - *Going to a season*: `untilSeason` (whole days forward); the menu's Season row and
+    `?season=`.
 - **Beyond the trees** the ground shader raises the forest as a whole: the vertex shader
   lifts the ground by the canopy's height (uneven as crowns are; not on rock faces or
   water) from 0.8 to 1.25 of the trees' radius outward, or everywhere from above 1 500 m;
@@ -813,6 +886,20 @@ as Earth is; what differs is where the maps come from.
 - **The air of a wood** (`forestAir` in the lighting chunk): trees, the forest's floor and
   the far canopy are mixed toward the sky's light by distance (to 38 % by some hundreds of
   metres): row behind row of trees paler, and the far forest lighter than the near.
+- **A tree's light and air come from its vertices** (near trees and far forest alike): the
+  Sun's unshadowed light where the vertex is (`directSun`) and the air between it and the
+  eye, the wood's own and the froxels' as two numbers (`forestAirParts`, `hazeAffine`: colour
+  x `vAirT` + `vAirL`), are worked out in the vertex shader and handed down, as the ground's
+  are. A pixel keeps its cut-out, its own shadow, the sky's light by its normal and the
+  colour work. (At every pixel they were nine to thirteen looks into the tables on each of
+  the layers a wood is made of: 11 whole pictures of near-tree layers in a wood, 2.5 of far
+  forest at the opening view, `scripts/overdraw.mjs`.) For an eye outside the air, and under
+  `debug=treeairpixel` / `farairpixel`, the old per-pixel path runs: the same picture to
+  two levels of 255. The far forest's vertex shader also throws a tree no part of which can
+  be in the picture out before its heavy work (a ball round its widest forms against the
+  picture's sides, `scripts/far-forest-cull-test.mjs`; `debug=farwhole` switches it off).
+  The varyings of both are declared once for the two shaders and packed (13 and 14 rows of
+  a phone's 15).
 - **The far forest** (`farForest.js`, `life.trees.far: { full, radius, below }`): beyond the
   trees one walks among, **the same trees**, at the same places, thinned with distance, out
   to `radius` (5.6 km on Haven and Earth). Each is the picture of a whole tree on two

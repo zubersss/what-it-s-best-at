@@ -22,8 +22,8 @@ most beautiful [biomes] on earth including this one."** The owner does not care 
 sizes, real maps or the explorer's side of things, and allowed a full restart ("whatever
 gets my idea across").
 
-So the game is: you fly a robed, long-haired character (the owner's own design:
-`docs/PROGRESS.md`, "The owner's character") over **a small made-up world** (`haven`,
+So the game is: you fly a robed, long-haired character (the owner's own design, and since
+2026-11-27 the owner's own model, rigged and animated: `docs/PROGRESS.md`, "The owner's rigged character") over **a small made-up world** (`haven`,
 milestone 12 in `docs/ROADMAP.md`): small enough that the horizon bends from a few
 kilometres up and mountains stand on its edge from space, its land shaped by rule to be
 beautiful (peaks, stepped plateaus, canyons, valleys, a sea), its water following the
@@ -157,6 +157,7 @@ say plainly what is needed and carry on with everything that does not depend on 
 - "continue": a milestone at `checkpoint sent` is accepted (mark it `done` in
   `docs/ROADMAP.md`); start the next unfinished milestone and work through it to its
   checkpoint.
+- **Ask for ONE thing: the big benchmark** (the start screen's button, or `?bench=big`): the owner's word of 2026-11-28, "a benchmark a big one so you dont have to keep asking". Its text holds every run that used to be asked for one by one (`src/perf/bigBench.js` lists them); when a new question needs a new run, add it to that list rather than asking for another link.
 - Pasted benchmark results: tune the governor and resolution range from them first (the
   results name each stop of the route and the page's own work per frame: slow work is
   not cured by fewer pixels), then continue as above.
@@ -195,7 +196,7 @@ npm run shots:all      # the full reference set: both worlds, orbit, character
 npm run stability      # 3 settled frames one camera step apart along scripted moves, with a flicker report (-- --streaming: 3 truly consecutive frames right after a jump)
 npm run flight         # scripted Mars -> orbit -> Moon flight (headless)
 npm run foot           # the character on foot in the real game: walk, jump, super speed, take off, land (headless)
-npm run smoke          # headless check of the start screen, modes, HUD and a full benchmark run
+npm run smoke          # headless check of the start screen, modes, HUD and a full benchmark run (-- --no-bench: four minutes; -- --dsf 0.5 --limit 7000: the benchmark at a quarter of the pixels, which is the only way its cost test ends in time on the cloud machine; a smaller window (--size) hides the start screen's buttons)
 npm run govsim         # the governor against simulated GPUs (no browser)
 npm run transfer       # GO trips flown without a browser: arrival, time against the marker's estimate
 npm run target         # the target list, marker and a GO trip in the real game (headless)
@@ -209,8 +210,10 @@ node scripts/find-tree.mjs --world haven --lat .. --lon .. [--from 4,12] [--spec
 node scripts/overdraw.mjs [--part trees,farForest,grass,leaves] [--view "in the forest" | --query ..] [--distdir build] [--out dir]   # layers of a part drawn over each pixel and triangles handed over, in the real game (a forest is paid for in layers of cut-out pixels); also __app.overdraw('trees') at the console
 node scripts/make-world.mjs [--width 4096] [--seed 7] [--preview dir] [--only-preview]   # makes the small world's land (Haven): elevation with drainage, lakes, rain (a minute; --width 2048 --only-preview: nine seconds, with pictures to judge it by)
 node scripts/make-world-maps.mjs   # ... and from that its colour, slope, water and cloud maps (needs Python's PIL for the JPEGs); prints the albedo map's mean for the world file
+node scripts/land-sketch.mjs --lat .. --lon .. [--zoom 8] [--tiles 3] [--set treeRag=0] [--out file.png]   # a made world's land from straight above as its rule paints it (woods, tree line, meadows), without a browser in seconds; --set: one number of the rule changed, for before against after
+node scripts/lake-shore-test.mjs [--break lattice|leak]   # a made world's lakes end where the ground rises through their level, not on the map's lattice, and no water stands beyond the lip a lake spills over (no browser, seconds)
 node scripts/find-haven-site.mjs [--open] [--lat 28,52]   # places on Haven to begin at: level ground over low ground and water, high ground near by
-node scripts/find-overlook.mjs --world haven --lat .. --lon .. --heading .. [--below 1500]   # the very spot: level underfoot, the ground falling away in front, mountains on the far skyline (then look with peek.mjs)
+node scripts/find-overlook.mjs --world haven --lat .. --lon .. --heading .. [--below 1500] [--sky]   # the very spot: level underfoot, the ground falling away in front, mountains on the far skyline (--sky: a LOW far skyline, for a view of the weather; then look with peek.mjs)
 node scripts/far-trees-test.mjs     # the far forest's trees are the near trees: a thinned tile is a subset of the full one, at the same places (no browser)
 node scripts/far-tree-above.mjs [--old] [--out file.png] [--dist 450,1200,3000] [--down 15,35,60,90] [--sun 25]   # the far trees seen from above, sketched without a browser in seconds: a closed wood and lone trees at three distances and four angles (the rule is life/farTreeForm.js)
 node scripts/far-tree-form-test.mjs  # that rule's promises (nothing changes from the ground, nothing switches, a wood's cover from above, a lone tree's size, shadows); node scripts/far-tree-shade-test.mjs [--was]   # the land's shadow on a far tile's trees against a ray from every tree (15 s)
@@ -232,7 +235,12 @@ python3 scripts/fit-orbits.py      # orbits fitted to JPL Horizons (needs ssd.jp
 npm run assets         # re-download and convert the small NASA/Yale files into public/data/
 python3 scripts/fetch-maps.py   # the rest of public/data/ (needs: pip install rasterio numpy pillow), see docs/ASSETS.md
 node scripts/parts-out.mjs --world haven --shot ledge [--query ..] [--box 0.2,0.6,0.8,1] [--distdir build]   # who draws that? one view taken with one part out at a time (grass, clumps, trees, far forest, rocks, shadow casters), and how much of the picture each changes
-scripts/ground-cost-run.sh <scratch dir> [--only ledge,air3k] [--before old-terrainMaterial.js] [--save dir] [--parts file.mjs] [--size 880x412 --dsf 2.2]   # what the ground's shading costs, as a count of work on software WebGL (never a frame rate): the game's ground alone at ten views, the shader of an earlier commit beside the new one in the same browser session, and how far their pictures are apart (git show <commit>:src/terrain/terrainMaterial.js > old-terrainMaterial.js). Runs scripts/ground-cost.mjs from a copy of the tree: the dev server reloads the page at any source edit
+scripts/ground-cost-run.sh <scratch dir> [--only ledge,air3k] [--before old-terrainMaterial.js] [--save dir] [--compare dir] [--parts file.mjs] [--tiers] [--step ground-far] [--add t=6] [--size 880x412 --dsf 2.2]   # what the ground's shading costs, as a count of work on software WebGL (never a frame rate): the game's ground alone at ten views, the shader of an earlier commit beside the new one in the same browser session, and how far their pictures are apart (git show <commit>:src/terrain/terrainMaterial.js > old-terrainMaterial.js). Runs scripts/ground-cost.mjs from a copy of the tree: the dev server reloads the page at any source edit. --tiers: what a pixel of the ground reads, counted by the shader itself (texture reads by map and kind, noises, loop turns; by distance and by block; why the parent's maps and the strata were asked for): a count true on any device
+node scripts/make-hero.mjs [--tris 120000] [--low 24000] [--stage look]   # the owner's sculpt (assets-src/hero/) into the game's character file (public/data/hero.bin), 25 s: materials and garments by the seeds in scripts/hero/seeds.mjs, colours, two reduced meshes, the binding to the figure's parts and cloth (scripts/hero/heroBind.mjs). Run again after changing a seed, a joint or a cloth sheet
+node scripts/hero-preview.mjs --out f.png [--pose stand|hover|fly|fast|walk|run] [--yaws 0,90,180] [--labels|--garments|--parts|--cloth] [--lod 1] [--twosided]   # that file drawn without a browser in a second, posed by the game's own code
+node scripts/make-hero-rig.mjs [--low 24000] [--texture 2048]   # the owner's rigged character (assets-src/hero-rig/*.glb: skeleton, clips, pictures) into public/data/hero_rig.bin and .jpg, 2 s (needs Python's PIL for the picture)
+node scripts/hero-rig-preview.mjs --clip Run [--frames 6] [--yaw 90] | --state "foot=1,speed=5.5" [--times 0,0.2] [--out f.png]   # the rigged character drawn without a browser: frames of a clip, or the game's own choice of clips for a state (hero/heroAnim.js)
+node scripts/hero-bind-test.mjs [--list]   # the character's binding: standing it gives the sculpt back, in the game's poses the surface is not torn (no browser, 10 s; --list: the worst edges by cause)
 node scripts/hero-cost.mjs   # what the character costs the page each frame, without a browser (seconds): the cloth at 60 and 30 frames a second, the whole figure; fails if the cloth's points have moved from scripts/lib/robe-reference.json
 node scripts/grass-place-test.mjs   # a place's blades and tussocks are the place's, never the anchor's: anchor steps, the 2 560 m wrap, a grass saving on (no browser, seconds)
 node scripts/grass-flowers-pixels-test.mjs   # the far blades' flowers fade in where the single flowers fade out (no circle), pixel sizes by the drawn picture, pollen's clock (no browser)
@@ -242,10 +250,25 @@ node scripts/shadow-fine-rocks-test.mjs   # every rock whose shadow lies in the 
 node scripts/shadow-axes-test.mjs   # a still spot's shadow hardly moves when the light axes are renewed or the anchor resets (no browser)
 node scripts/terrain-bake-sun-test.mjs   # a patch built mid-walk is baked for the same Sun as its neighbours (no browser)
 npm run treeshadows   # the trees' shadows in motion, without a browser (about 40 s): flecks fixed to the ground through tile re-centres and axes renewals, no lurch at a rebuild, the shadow's mesh changing only where the picture does, the fine tile's count
+node scripts/season-test.mjs [--break year|opening|evergreen|far|ground|jump|litter|snow|grass|whole|farwood]   # the season's one rule (life/season.js): Haven's opening morning unchanged (calendar, bare trees, flowering, snow, grass, flowers), evergreens never turn, one answer near, far and in the ground, the leaves on the ground, the snow line, the meadow's kinds through the year, going to a season in whole days (no browser, seconds); node scripts/tree-preview.mjs --year 5 [--alt 1400 --lat 45]   # a species through its year at its three distances
+node scripts/leaf-rest-test.mjs [--break relist]   # the lying leaves and petals replayed at rest (life/leaves.js): while they are laid only that frame's stretch of the buffer goes to the GPU, and nothing once they lie, nor when the same trees are listed again (no browser, seconds)
 node scripts/sky-system-test.mjs [--break <fault>]   # the sky's step 0 (docs/briefs/sky-step0.md): the shared cloud rule's GLSL against its JS, the clouds going with the day's low wind and rising on the game clock, the guards that let a shader take two shared texts, the frame order and the interfaces the sky packages build on, the governor's and the benchmark's hooks, the debug switches (no browser, 10 s; --break puts one fault in to see its check fail)
-node scripts/sky-slots-test.mjs [--break renumber|oldest]   # the field's snapshots on the GPU with a stand-in GL and a worker that answers late: every blend reads the pair's own two textures, forwards, backwards, after a jump, and the field keeps up (no browser, seconds)
 node scripts/sky-list-test.mjs [--break hold|nofast]   # the storm cells and anvils asked every frame from moments 2 s apart and blended: within a few cm of the model's own answer, forwards and backwards, and the model asked about once in 60 frames (no browser, 3 s)
+node scripts/sky-slots-test.mjs [--break reslot]   # the sky field's snapshots on the GPU: every blend of the 'now' maps reads the pair's own two snapshots, forwards, backwards and after jumps (a renderer that only keeps count; no browser, seconds)
+node scripts/sky-scan.mjs [--t 4] [--lat .. --lon ..] [--span 120] [--stub fair]   # the sky field's numbers round a place at an hour of the game (?t=): heap, sheet, base, thickness, country, mid, high (no browser, seconds)
+node scripts/sky-above.mjs [--t 4] [--span 120] [--stub fair] [--out file.png]   # the low cloud from straight above as the game cuts it: the hour's cover (left) and the cloud carved from it (right), with the share of the land under cloud (no browser, 20 s)
+node scripts/sky-probe.mjs --distdir <build> [--shot ledge] --query "alt=2500&heading=243&t=8.25" --out dir/name [--try "upper=__app.sky.partOut('cloud-upper',true);;flat=__app.sky.setSaving('cloud-far',true)"] [--size 440x206]   # one view of the real game loaded once, then pictured again with a switch tried each time (seconds a switch, where a page load is minutes): for telling WHICH part of the sky draws or hides a thing
+node scripts/sky-turns-test.mjs [--break always]   # what the sky draws every frame whatever is on screen: the shade map's windows only when their lattice has stepped, the Sun has moved or the clouds have drifted (a renderer that keeps count; no browser, seconds)
 node scripts/sky-steer-test.mjs · node scripts/sky-format-test.mjs · node scripts/sky-cell-test.mjs   # each cloud layer's wind (closed form against a frame-by-frame sum), the weather field's snapshot format (JS and GLSL decoders), a storm cell's shape (JS against its GLSL) (no browser)
+./scripts/all-node-checks.sh   # every check that needs no browser, one line each (five minutes; exit 1 if any fails): run it before a push
+node scripts/tree-shared-corners-test.mjs [--break merge|order]   # a tree's mesh with its corners shared is the same triangles to the last bit, from half the vertices (no browser, seconds)
+node scripts/grass-cull-pair.mjs --distdir <frozen build> [--query "debug=floor"] [--out dir]   # the grass by blocks and lists against the grass handed over whole, in one browser session at the same moment: pixels that differ, triangles handed over (half an hour at a ground-level view)
+node scripts/gl-count.mjs --distdir <frozen build> [--stops ledge,sun] [--floor] [--out counts.json] [--query "lat=..&lon=.."]   # what the game hands the GPU, counted call by call in the real game at the benchmark's stops (ten minutes a stop): every pass with its draw calls and triangles by material and whether it begins with a whole clear, every upload with its bytes and where in the frame it falls; a frame at rest, one frame against the next, the frames after a jump (counts are true on any device; nothing in it is a frame rate)
+node scripts/big-bench-test.mjs [--break order|build]   # the big benchmark's chain (perf/bigBench.js) replayed with a stand-in store: six runs in their order, every text kept under its name, another build's chain begun again (no browser, a second); node scripts/big-bench-run.mjs --chain | --air [--distdir <build>]   # the chain in the real page (a short one of two runs on Mars, ten minutes), or its route from the air passing its five stops
+node scripts/cost-plan-test.mjs [--break drift|pass|bytes]   # the benchmark's counts (perf/glTally.js) against a made-up context, and the order of its cost test (perf/costPlan.js): every group measured twice between two baselines, a drifting baseline does not move a group's number (no browser, a second)
+node scripts/grass-blocks-test.mjs [--break reach|ring|table|height]   # the grass handed over block by block (life/grassBlocks.js) leaves out nothing the shader would draw: 105 views over a made-up land, the shader's own tests replayed for every cell (no browser, 6 s)
+node scripts/far-forest-cull-test.mjs [--break ball|plane]   # the far trees the vertex shader throws out before its heavy work, for standing outside the picture, could never have been in it: 60 000 made-up trees, eyes and lenses (no browser, seconds); in the game `debug=farwhole` throws none out and `debug=farairpixel` works their Sun light and air out at every pixel as before: the same picture each way (`scripts/grass-cull-pair.mjs --set ..` takes such a pair in one session)
+node scripts/shader-first-use.mjs --distdir <frozen build> [--seconds 540]   # the shaders the game makes during play, frame by frame from the start screen, each by the material it belongs to (ten minutes): one made after the first frames is a hitch on a phone; `App.precompile` makes every scene's ahead while loading
 npm run probe          # top-down shaded relief of the height function (no browser)
 node scripts/sky-table.mjs [--lat .. --lon ..]   # where the sky bodies are from a place over time (no browser)
 node scripts/profile-chunks.mjs --world moon   # chunk build times per level (no browser)
@@ -271,9 +294,9 @@ on the start screen last time, or `haven`; in screenshot mode `mars`), `shot=led
 (a sixth view of the opening site, used for the from-orbit and character reference
 pictures), and the world's landmarks (`olympus`, `gale` on Mars; `tycho`, `taurus` on the
 Moon) (fixed camera bookmark, deterministic screenshot mode, skips the start screen),
-`t=<hours offset>`, `hud=0|1`, `scale=<fixed render scale>`, `dpr=<ratio>` (pretend the
+`t=<hours offset>`, `season=spring|summer|autumn|winter` (the clock moved on by whole days to that season at the place; or a point of the place's year, 0 its spring equinox .. 1), `hud=0|1`, `scale=<fixed render scale>`, `dpr=<ratio>` (pretend the
 screen has this device pixel ratio: sets the canvas's pixel size), `mode=smooth|sharp`,
-`bench=run|soak|earth` (start a benchmark straight away), `fly=1`, `touch=1`, `hero=0|1`, `heropose=fly|fast|bank|climb|hover`
+`bench=run|soak|earth|haven|havenair|big` (start a benchmark straight away; `havenair`: Haven's route from the air, five views from 90 m to 3 km; `big`: the big benchmark, six runs one after another and one text, about half an hour), `cost=0` (a benchmark without its cost test), `fly=1`, `touch=1`, `hero=0|1`, `heropose=fly|fast|bank|climb|hover`
 (cruising, boosting, turning, straight up, hovering), `heropose=stand|walk|run|super|jump|land|launch`
 (with `hero=1`: on foot; `land` is the three-point kneel after a hard landing, `launch` the
 fist-up take-off), `posedir=side` (seen from the side; `front`: a moving on-foot pose coming toward the
@@ -287,7 +310,7 @@ frozen in mid-flight; `dust=run` with an on-foot pose: the puffs of the last foo
 `debug=noclouds` (a clear sky: no cloud layer, no cloud volume and none of their shadows; from 1.2 km over Haven's opening place one is in cloud),
 `debug=treeshade` (the far trees painted by how much of the Sun the land and the clouds leave them: red all, blue none),
 `debug=nofar` (none of the from-space terrain changes; or one at a time: `norelief`,
-`nofarrough`, `noboost`) for before/after pictures, `debug=farrocksoff` (none of the far rocks, for before/after pictures), `debug=floor` (every saving of the
+`nofarrough`, `noboost`) for before/after pictures, `debug=farrocksoff` (none of the far rocks, for before/after pictures), `debug=farwhole` and `debug=farairpixel` (the far forest as before its savings: no tree thrown out by the vertex shader for standing outside the picture; its Sun light and air at every pixel instead of at each picture's corners), `debug=treeairpixel` (the same for the near trees: light and air at every pixel instead of at the vertices), `debug=grasswhole` (every cell of the grass and the flowers handed to the GPU, none chosen by the page: the picture must be the same, three times the triangles), `debug=groundskypixel`, `debug=groundbothmaps` (the ground's shading as before two of its cuts: the sky's light asked at every pixel; a patch's own maps read wherever its parent's are; the benchmark has a row for each), `debug=floor` (every saving of the
 governor on and Smooth's share of the patches: what a phone that has given everything up
 draws).
 
@@ -315,11 +338,11 @@ boost in flight), `▲` jump (tap) / take off (hold, or tap again in the air) / 
 anywhere else = look, buttons `HERO`, `TARGET` (the list of targets with distances), `GO`
 (above `▲`, shown with a target: the hands-off trip), `HOVER`, `ZOOM` (hold), `MAP` (the
 solar system now: tap a body, then Set target or GO), `MENU` (the map and targets; the
-clock: faster, slower, stop, today, a date; the journal, photo mode, sound; free camera,
+clock: faster, slower, stop, today, a date; the season here and four buttons to go to one; the journal, photo mode, sound; free camera,
 read-out, Smooth ↔ Sharp, full screen), `▲` up, `▼` down. The time slider is part of the
 full read-out.
 
-Interactive sessions open on the start screen (Play, Benchmark, Soak test, mode). A
+Interactive sessions open on the start screen (Play, Big benchmark, the single benchmarks, Soak test, mode). A
 finished benchmark leaves its text in `window.__benchResult`.
 
 ## Architecture rules
@@ -738,13 +761,117 @@ finished benchmark leaves its text in `window.__benchResult`.
   finding is about, and land fixes after the checks, or say in the brief which are fixed.
 - Aerial-perspective slices must not change spacing across the horizon (neighbouring
   rays would disagree and draw a band); only the ray-march stops at the ground.
+- A sculpt is a statue: one fused skin, sleeve joined to skirt where they touch, nothing
+  behind what touches. Bound to moving cloth sheet by sheet it tore into shards; cut at the
+  joins it had ragged holes; drawn two-sided its inner face showed through as dark rags.
+  What works: carry by the body's parts, add the cloth's shift, blend garments across their
+  joins, draw the outside only; and the cloth must turn the surface as well as move it (moved
+  alone, every carved fold was sheared into crumpled foil). The game's poses must keep the
+  limbs where the sculpt holds them wherever its clothes hang free (arms brought in to the
+  sides pressed each sleeve through the skirt), and skin belongs to the body alone (hands
+  half given to the sleeve's cloth were drawn out of shape). Look at the game's own standing
+  pose, not only the sculpt's stance and the poses that are fun. And measure a tear before guessing at it: a count of edges
+  drawn out in a pose, by cause (`node scripts/hero-bind-test.mjs --list`), named the fused
+  joins in one run after three guesses had not.
+- When a model has no skeleton, ask its maker for one before binding it by hand. A day went
+  into binding the owner's sculpt to the game's limbs and cloth (tears, a T-pose, a flying
+  gown); the owner's tool rigged and animated it in minutes, and the file read into the game
+  in an hour. Ask what the tool that made an asset can export first.
 - Look at the game as the player gets it, with no switch in the URL. The sky's field fell back
   to a stub's test pattern ("fair") whenever no `sky:` switch was given: four helpers pictured
   their work under `debug=sky:model`, every check asked only "is the field on", and the merged
   build drew no storm of the day. A test of a default asks what the default is.
+- What a test in Node blends as bytes, the page blends from textures, and which texture holds
+  what is a thing of its own that only the page has. The sky field's snapshots were numbered
+  again at every arrival and read from textures never written: the game drew `f x the newer
+  snapshot` (an empty sky at every whole hour, clouds at half height in between) under every
+  Node check passing. A renderer that only keeps count (`scripts/sky-slots-test.mjs`) is
+  enough to test such a thing. And a round hour in `?t=` is a special moment (f = 0 between
+  two snapshots): take a picture at an odd minute as well.
+- On a world 250 km in radius the ground drops 8 km under the horizon's level 64 km away
+  (d x d / 2R): a storm tower 10 km high "64 km off" shows its top third over the far hills,
+  and its air path is 60 km of thick low air. What is meant to be seen whole is seen from
+  30 km (13 degrees of tower) or from the air. And the ground that looks at a thing may all
+  be wood: a bookmark can be a view from the air (`alt`, m over the sea).
+- A part built against a test pattern answers the pattern's question: the fog sheet drew fog
+  standing "over the country" (the stub's fog) and none of the model's, which lies in hollows
+  below it. When the real producer arrives, ask each reader what it reads of it.
+- A noise texture that repeats every few kilometres shows as rows from the air however the
+  cover varies: cut the masses from two readings at scales with no common period (the fine
+  one alone gave crumbs a kilometre wide in rows 4.2 km apart).
+- A heap cover is not a lid. Cut from a 3-D noise at the cover itself, 0.6 was three quarters
+  of the sky from above; the field's heaps are cut at a map of it (`CLOUD_RULE.CARVE*`) so
+  that full cover is half the sky, and a lid is a sheet. `node scripts/sky-above.mjs` prints
+  the share of the land under cloud for the hour: read it before any picture of a sky.
+- The model's land is the elevation map, and that holds lake BEDS: its fog lay under the
+  water of every lake. Anything laid "on the ground" by rule must ask where the water is.
+- "Everything out" in the benchmark must take out every pass into a target of its own, not
+  only the scenes: the sky's eight passes ran under it and the row meant to be the cost of
+  measuring was 13 to 28 ms of sky. When a part is added that draws outside the scenes, add
+  it to that row (`sky-all`).
+- A flat sheet is a plate however it is lit. What lies in hollows (mist) must know the ground
+  under it: its depth there decides how much it hides, and its edge is where the ground rises
+  through it. And a white thing lit by the sky alone is the zenith's deep blue: from its own
+  shore the mist in a mountain's shadow was a sea.
+- A target that keeps its picture from frame to frame (the field's maps, the shade atlas) can
+  be neither cleared whole nor invalidated: on a tile-based GPU every frame it is bound, it is
+  read back first. Bind it less (not at all on a frame with nothing to draw into it); a target
+  that keeps nothing (the march's) is invalidated when bound.
+- Data that streams in after the page begins (a lake's water) changes what "the ground" is: a
+  thing that asked once at the start (the mist's lattice) had the lake's bed for ever. Ask
+  again in strides, and all of it when a stride finds a change.
 - Two clocks: `?t=` (and a bookmark's `timeOffsetHours`) counts hours from the scene's own
   moment; the weather's clock counts seconds from `weather.epoch` (521 hours apart on Haven).
   A Node scan of the model at `t = H * 3600` asks about another day than the game shows at
   `?t=H`: `t_weather = (Date.parse(scene.dateUTC) - Date.parse(weather.epoch)) / 1000 + H * 3600`
   (or `new Steer(weather, R).t(date)`). Views, stability cases and benchmark hours picked from
   the model go through it.
+- A screenshot waits until the picture is still. Anything put in place a few a frame (the
+  lying petals, six a frame; the lying leaves) keeps it changing for as many frames as
+  that takes, at seven seconds a frame here: in screenshot mode lay it all at once
+  (`Shed.update(..., all)`).
+- A picture that is "not ready" in time is not yet a fault. A ground-level Haven picture
+  needs some 150 frames to settle and may not make 1 500 s at the reference size; the
+  picture saved then (coarse green land, no trees) looks like a broken shader and is not.
+  Before debugging, ask the page what it waits for (`window.__stats.wait`, the frame count,
+  `terrain.wanted`, `trees.missing`), and check a new build first at a small size
+  (`--dsf 0.6 --timeout 2400`: about a third of the time), the full size after.
+- A timed browser run shares the machine's four cores with whatever else is started: a loop
+  of Node tests beside a full smoke slowed its benchmark past the time limit, and the seven
+  "FAIL" lines that followed were one time-out. And a test that grows (the cost test went from
+  some 40 steps to 240) outgrows a limit set for the old one without a word: when a run "fails"
+  at its limit, read how far it had got before reading the failures.
+- A thing with depth asked for at one height is a sheet from every side (the anvil), and a
+  march through it shades in bands a step long unless the place the line of sight ENTERS is
+  found (a few halvings between the last clear step and the first in cloud). And a view "from
+  the side, 32 km off" on Haven is from below: at that distance a 9.5 km top stands 2 degrees
+  over the level of an eye at 6.5 km.
+- A rule by height is a contour, and on a flank the maker left at one slope a contour is a
+  ruler line: a wood ended dead straight for four kilometres, seen from 3 km. And it was two
+  rules for one thing (the land's tree line by temperature, the trees' own by height): the
+  first cure, a wiggle in one of them, did nearly nothing because the other still cut. One
+  rule ends a thing, with noise at two scales in it. And a change to where trees stand is
+  looked at from the opening place before anything else: three trees had appeared within
+  15 m of it (`node scripts/find-tree.mjs` on the old checkout and the new says which).
+- A patch of the ground is drawn out to twice the distance at which its blend toward its
+  parent is complete (a patch splits by its nearest point, its pixels reach a patch's width
+  further): on three quarters of the far ground the parent's maps were the whole answer and
+  the patch's own were read and weighted nought. A blend's two ends are each a branch. And a
+  shader's own count of what it reads (`ground-cost --tiers`) found in an hour what reading
+  the shader had not: every pixel made 15 to 20 reads at every distance.
+- A `--before` comparison draws an old shader with today's textures and uniforms: once a
+  cut changes what a texture holds (the relief map's two halves packed into one texel) the
+  old shader reads rubbish and the comparison says 29 % of the picture moved. Compare then
+  against pictures saved by a run of the old tree (`--save`, `--compare`). And a queue of
+  runs that each copy the working tree copies whatever was edited in between: copy once.
+- A mask at the map's resolution cuts on the map's lattice: a lake's cells ended it on ruler
+  lines 200 to 600 m long with square corners wherever the true shore (the ground rising
+  through the lake's level, between the cells) lay past the cell's edge. What a coarse map
+  says "is" a thing, the fine ground decides where it ends; and what is let through must be
+  joined to the thing (the ground under the level all the way to a lake cell: without that
+  test water stood 8 m deep beyond the lip a lake spills over). Seen only from the air.
+- The same thing drawn three ways must take its season from one answer (near meshes, whole
+  tree pictures, the far forest): bare aspens were full green crowns from 60 m on for as
+  long as only the nearest mesh asked. And a rule's colours must be looked at after
+  everything the look does to them (`paintLeaf`, `farGreen` pulled gold toward olive).
+

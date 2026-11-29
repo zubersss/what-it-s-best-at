@@ -27,6 +27,8 @@ uniform sampler2D tFroxelC;         //                      transmittance
 uniform vec2 uFroxelRange;          // x: exponent of the slice distribution, y: far limit (km)
 uniform vec2 uLutScaleInv;          // x: 1 / scale of the irradiance LUT, y: 1 / scale of the froxels
 uniform mat3 uSkyFrame;             // planet-fixed -> local sky frame
+uniform vec4 uMist;                 // mist in a hollow, for an eye above it (globals.js): x its top (m from the world's middle), y 1/m, z m of depth, w m from its top down to the water it lies on
+uniform vec3 uMistAt;               // its middle, from the camera
 uniform vec4 uWeather;              // x: the Sun through the cloud overhead (1: clear), y: sky light left under it, z: how wet the ground is,
                                     // w: rain in the air (how much of the view a metre of it hides; 0: dry)
 uniform vec3 uFlash;                // lightning's light from the whole sky
@@ -73,14 +75,20 @@ vec2 octEncode(vec3 n) {
 // side), so each place gets the sky light of its own Sun height from the level-ground
 // table, over the part of the sky the surface faces (uSkyGainMix fades this in between 3
 // and 30 km of altitude).
-vec3 skyLight(vec3 N, vec3 up) {
+// (in three parts, so that a shader whose vertices can ask for what does not depend on the
+// surface's normal does so: the level-ground table's answer at a place, skyThere, is the same
+// for every surface there. One rule: skyLight(N, up) is skyLight(N, up, skyThere(up)).)
+vec3 skyThere(vec3 up) {
+  float mu = dot(up, uSunDir);
+  float ug = 0.5 + 0.5 * sign(mu) * sqrt(abs(mu));
+  return texture(tIrradiance, vec2((ug * (float(SKYE_W) - 1.0) + 0.5) / float(SKYL_W), (float(IRR) + 1.5) / float(SKYL_H))).rgb;
+}
+vec3 skyLight(vec3 N, vec3 up, vec3 thereRaw) {
   vec2 e = octEncode(uSkyFrame * N);
   vec2 uv = (e * (float(IRR) - 1.0) + 0.5) / vec2(float(SKYL_W), float(SKYL_H));
   vec3 E = texture(tIrradiance, uv).rgb * uLutScaleInv.x;
   if (uSkyGainMix > 0.0) {
-    float mu = dot(up, uSunDir);
-    float ug = 0.5 + 0.5 * sign(mu) * sqrt(abs(mu));
-    vec3 there = texture(tIrradiance, vec2((ug * (float(SKYE_W) - 1.0) + 0.5) / float(SKYL_W), (float(IRR) + 1.5) / float(SKYL_H))).rgb * ((0.5 + 0.5 * dot(N, up)) / SKYE_SCALE);
+    vec3 there = thereRaw * ((0.5 + 0.5 * dot(N, up)) / SKYE_SCALE);
     E = mix(E, there, uSkyGainMix);
   }
   // (the painted look: shade is lit by more of the sky than is physical, and by its colour
@@ -89,6 +97,7 @@ vec3 skyLight(vec3 N, vec3 up) {
   if (uPaint.x > 0.0) { float g = dot(E, vec3(0.3, 0.55, 0.15)); E = max(vec3(0.0), mix(vec3(g), E, 1.0 + 0.3 * uPaint.x)) * mix(vec3(1.0), uPaint.y * mix(vec3(0.88, 1.06, 0.98), vec3(1.04, 0.9, 1.1), uAloft), uPaint.x); }
   return E * uSunIrradiance * uWeather.y + uFlash;
 }
+vec3 skyLight(vec3 N, vec3 up) { return skyLight(N, up, uSkyGainMix > 0.0 ? skyThere(up) : vec3(0.0)); }
 
 // The painted look's light and colour. paintLit: sunlight on a surface in two tones with a
 // soft edge between them, in place of the plain cosine (x: the cosine of the Sun's angle
@@ -242,10 +251,44 @@ vec3 hazeOverGroundFull(vec3 color, vec3 rel, vec3 rho) {
   vec3 hazed = color * T + L0 + Lg * (rhoW - 1.0);
   return mix(hazed, marched, useMarch);
 }
+// Mist lying in a hollow, for an eye ABOVE it: how much of a thing rel from the eye it
+// takes. By the thing's own depth under the mist's top and by the stretch of the line of sight
+// that runs under that top: a tree standing in it goes paler from its crown down to its foot
+// and is gone, with no line where a sheet would cut it; straight down through a few metres of
+// it one sees the water dimly, along it nothing. Thin near its top (it comes on over uMist.z m
+// of depth), and only within its own reach (the low land of another valley is not in it).
+// mistCol: the mist's own light there. Nothing is read where there is no mist or the thing
+// stands over it. (An eye INSIDE the mist has the air's veil instead: uWeather.w.)
+float mistShare(vec3 rel, out vec3 mistCol) {
+  mistCol = vec3(0.0);
+  if (uMist.y <= 0.0) return 0.0;
+  vec3 p = uCamPlanetPos + rel;
+  float hE = length(uCamPlanetPos) - uMist.x, hP = length(p) - uMist.x;      // m over its top (under 0: in it)
+  if (hP >= 0.0 || hE < 0.0) return 0.0;
+  float under = -hP / max(hE - hP, 1e-3);                                     // the share of the line that runs under the top
+  // (the stretch under the top, but never more than two and a half times the thing's own depth: mist that
+  // lies on a lake is not a level sea over the low land round it, and with the whole stretch a
+  // wood a kilometre inland, seen along the top, was row behind row of one pale tone. So a far
+  // tree is pale at its knees and clear at its crown, by its own depth, as a near one is.)
+  float k = 1.0 - exp(-uMist.y * min(length(rel) * under, -2.5 * hP) * clamp(-0.5 * hP / uMist.z, 0.0, 1.0));
+  k *= 1.0 - smoothstep(6300.0, 9000.0, length(rel - uMistAt));
+  // (not the water it lies on, uMist.w m under its top: that is the sheet's to hide and to show
+  // through its thin places. With the water taken here as well the lake was one flat tone.)
+  k *= 1.0 - smoothstep(uMist.w - 8.0, uMist.w - 2.0, -hP);
+  if (k <= 0.002) return 0.0;
+  vec3 up = normalize(p);
+  // (the sky's light alone: the Sun's would need the land's shadow there, which this does not
+  // know, and a wood in a hill's shadow at dawn took a sunlit cream)
+  mistCol = skyLight(up, up) * (1.0 / PI);
+  return k;
+}
 // Rain (or snow) falling in the air between the eye and a thing: a grey veil that thickens
 // with distance, as bright as the sky above lights it (uWeather.w: how much of the view a
 // metre of it takes; 0 in dry air). In a downpour the far shore is gone within a kilometre.
 vec3 rainVeil(vec3 color, vec3 rel) {
+#ifndef NO_MIST
+  if (uMist.y > 0.0) { vec3 mc; float km = mistShare(rel, mc); color = mix(color, mc, km); }
+#endif
   if (uWeather.w <= 0.0) return color;
   vec3 up = normalize(uCamPlanetPos + rel);
   return mix(color, skyLight(up, up) * (0.7 / PI), 1.0 - exp(-length(rel) * uWeather.w));
@@ -273,20 +316,30 @@ void hazeAffine(vec3 rel, vec2 uv, out vec3 T, out vec3 L0, out vec3 Lg) {
     float kv = 1.0 - exp(-dist * uWeather.w);
     T *= 1.0 - kv; Lg *= 1.0 - kv; L0 = L0 * (1.0 - kv) + skyLight(up, up) * (0.7 / PI) * kv;
   }
+  if (uMist.y > 0.0) { vec3 mc; float km = mistShare(rel, mc); T *= 1.0 - km; Lg *= 1.0 - km; L0 = L0 * (1.0 - km) + mc * km; }
 }
 // Small things (rocks, the lander, the character): the haze of mean ground.
 // The air of a wood: a forest breathes a blue haze of its own, and row behind row of trees
 // stands paler in it (the painted look's layers of distance, inside a forest and over one).
 // amount: how much forest this is (1: a tree). Trees, the ground under them and the far
 // canopy all ask here, so that they agree.
-vec3 forestAir(vec3 color, vec3 rel, vec3 up, float amount) {
+// (in two parts, for whoever works the air out at a thing's corners and not at every pixel,
+// as the far forest does: the colour is mix(colour, air, k). skyUp: skyLight(up, up) at the
+// place, for a shader whose vertices have asked for it, as the ground's do.)
+void forestAirParts(vec3 rel, vec3 up, float amount, vec3 skyUp, out vec3 air, out float k) {
   // (the sky's light, a third of the way to grey: with its full blue the far firs were cyan)
-  vec3 air = skyLight(up, up); air = mix(air, vec3(dot(air, vec3(0.3, 0.55, 0.15))), 0.35);
+  air = mix(skyUp, vec3(dot(skyUp, vec3(0.3, 0.55, 0.15))), 0.35) * (0.3 / PI);
   // (not from high above: the air of a wood is a thing of the landscape, and from orbit it
   // turned every forest teal)
   // (and from up in the air, like the haze, less of it over the wood straight below)
-  return mix(color, air * (0.3 / PI), uPaint.x * 0.34 * amount * (1.0 - exp(-length(rel) / 150.0)) * smoothstep(0.5, 1.0, uHaze) * hazeAloft(normalize(rel), up));
+  k = uPaint.x * 0.34 * amount * (1.0 - exp(-length(rel) / 150.0)) * smoothstep(0.5, 1.0, uHaze) * hazeAloft(normalize(rel), up);
 }
+void forestAirParts(vec3 rel, vec3 up, float amount, out vec3 air, out float k) { forestAirParts(rel, up, amount, skyLight(up, up), air, k); }
+vec3 forestAir(vec3 color, vec3 rel, vec3 up, float amount, vec3 skyUp) {
+  vec3 air; float k; forestAirParts(rel, up, amount, skyUp, air, k);
+  return mix(color, air, k);
+}
+vec3 forestAir(vec3 color, vec3 rel, vec3 up, float amount) { return forestAir(color, rel, up, amount, skyLight(up, up)); }
 vec3 aerialPerspective(vec3 color, vec3 rel) { return rainVeil(hazeOverGround(color, rel, vec3(1.0)), rel); }
 // The ground itself, with its own albedo.
 vec3 aerialPerspective(vec3 color, vec3 rel, vec3 albedo) {

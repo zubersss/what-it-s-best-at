@@ -61,7 +61,8 @@ export class SkyField {
     this.renderer = renderer;
     this.producer = null; this.layout = null; this.id = 0; this.opts = null;
     this.worker = null; this.asking = null;
-    this.slots = [];                 // { t, snap, rows: [A, B, C] uploaded so far, ready }
+    this.slots = [];                 // { t, snap, rows: [A, B, C] uploaded so far, ready, slot: its texture }
+    this.held = [];                  // the time of the snapshot each slot's textures were last written with
     this.textures = null;            // the 'now' maps (what the shaders read)
     this.strip = 0;                  // which sixteenth of the rows is blended next
     this.uploaded = false;           // the first 'now' maps are there
@@ -77,7 +78,7 @@ export class SkyField {
 
   setWorld(world, opts) {
     this.id++;
-    this.producer = null; this.opts = null; this.slots = []; this.asking = null; this._listsOf = null;
+    this.producer = null; this.opts = null; this.slots = []; this.held = []; this.asking = null; this._listsOf = null;
     this.uploaded = false; this.strip = 0; this.pair = null; this.fade = 1;
     this.lastT = null; this.bytesThisFrame = 0; this.loading = false;
     SKY_UNIFORMS.uSkyLow.value[3] = 0;
@@ -87,6 +88,8 @@ export class SkyField {
     this.layout = fieldLayout(world);
     const po = {
       preset: opts.preset || null, weather: world.weather || {}, radius: world.radius, dayHours: world.dayHours || 24,
+      // (the world's own year, if it keeps one: the model's season is the life's calendar, life/season.js)
+      year: world.year ? { days: world.year.days, at: [world.year.at[0], world.year.at[1]] } : null,
       origin: opts.origin || world.scene?.start, layout: this.layout, stormAt: opts.stormAt || null,
       land: opts.land || null, wxland: opts.wxland || null, maps: opts.maps || null,
     };
@@ -239,6 +242,11 @@ export class SkyField {
       for (const t of Object.values(s.ex)) { t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; }
     }
     r.state.unbindTexture();
+    this._passMat();
+  }
+  // The blend's own material, made once (and by precompile before any snapshot has arrived).
+  _passMat() {
+    if (this._mat) return;
     this._mat = makePassMaterial(/* glsl */`
       uniform sampler2D t0, t1;
       uniform float uF;
@@ -250,41 +258,51 @@ export class SkyField {
     this._quad.frustumCulled = false;
     this._cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   }
+  // Its shader made while the game loads (App.precompile): made at the first blend, when the
+  // first snapshot arrives some seconds into play, it was a hitch there. Into a target of the
+  // maps' own kind, so that the program made is the one the blend then uses.
+  precompile(r) {
+    this._passMat();
+    const prev = r.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, generateMipmaps: false });
+    try { r.setRenderTarget(rt); r.compile(this._quad, this._cam); } finally { r.setRenderTarget(prev); rt.dispose(); }
+  }
   _free() {
     if (this._rt) for (const t of Object.values(this._rt)) t.dispose();
     if (this._gl && this._tex) for (const s of this._tex) { for (const k of ['A', 'B', 'C']) this._gl.deleteTexture(s[k]); for (const t of Object.values(s.ex)) t.dispose(); }
     this._rt = null; this._tex = null; this.textures = null; this._cpu = null;
-    this._mat?.dispose(); this._mat = null;
+    // (the blend's material is kept: it is no world's, and its program was made while loading)
   }
 
   // ---- the snapshots ---------------------------------------------------------------------------
 
   // the slot of a time, if it is there
   _slot(t) { return this.slots.find((s) => s.t === t) || null; }
-  // keep it, newest first, and let the oldest go
+  // Keep it, newest first, and let go the one farthest in time from it (the pair round the clock
+  // is the newcomer and its neighbour: running forwards the oldest goes, backwards the newest).
+  // A snapshot KEEPS THE TEXTURE it was uploaded to for as long as it is held: `slot` is the
+  // index of a free one, given once. (It was the snapshot's position in the list, numbered again
+  // at every arrival: the second snapshot of the first pair took the first one's number and was
+  // uploaded over it, and the first was then read from a texture nothing had been written to. The
+  // maps the game drew were f x the newer snapshot, f the clock's place between the two: no low
+  // cloud at all at the start of every two minutes, bases at half their height in the middle.)
   _take(t, snap) {
     if (this._slot(t)) return;
-    const { width: W, height: H, cWidth: CW, cHeight: CH } = this.layout;
+    const { width: W, height: H } = this.layout;
     if (snap.width !== W || snap.height !== H) return;        // (a snapshot of a world since left)
     const s = { t, snap, rows: [0, 0, 0], ready: !this.renderer, slot: -1 };
+    while (this.slots.length >= SLOTS) {
+      let far = 0;
+      for (let k = 1; k < this.slots.length; k++) if (Math.abs(this.slots[k].t - t) > Math.abs(this.slots[far].t - t)) far = k;
+      this.slots.splice(far, 1);
+    }
+    s.slot = this._freeSlot();
     this.slots.push(s);
     this.slots.sort((a, b) => b.t - a.t);
-    if (this.slots.length > SLOTS) {
-      // the one farthest from the clock goes (never the one just asked for): running backwards
-      // the oldest is the one wanted next. It was always the oldest, and a backwards clock
-      // lost half of its pair at every arrival.
-      const now = this.lastT ?? t;
-      let gone = null;
-      for (const q of this.slots) if (q !== s && (!gone || Math.abs(q.t - now) > Math.abs(gone.t - now))) gone = q;
-      this.slots.splice(this.slots.indexOf(gone), 1);
-    }
-    // A texture of its own for the snapshot's whole life: one no kept snapshot holds. (Numbered by
-    // its place in the list, the newest took texture 0 over the bytes of the one before, which was
-    // sent to a texture never written: the GPU blended from zeros, mix(0, t1, f), and the whole
-    // field pulsed from nothing to full every 120 s; sky review, 2026-11-25.)
-    const used = new Set(this.slots.filter((q) => q !== s).map((q) => q.slot));
-    for (let i = 0; i < SLOTS; i++) if (!used.has(i)) { s.slot = i; break; }
-    void CW; void CH;
+  }
+  // the index of a texture no held snapshot is in
+  _freeSlot() {
+    for (let k = 0; k < SLOTS; k++) if (!this.slots.some((q) => q.slot === k)) return k;
+    return 0;
   }
   // ask the worker for a time (one at a time; made here when there is no worker, as in Node)
   _ask(t) {
@@ -350,6 +368,7 @@ export class SkyField {
       const [key, w, h, ch] = maps[m];
       if (s.rows[m] >= h) continue;
       const row0 = s.rows[m], rows = Math.min(STRIP_ROWS, h - row0);
+      this.held[s.slot] = s.t;                 // (what this texture holds: scripts/sky-slots-test.mjs)
       if (this.renderer) {
         const gl = this._gl, st = this.renderer.state;
         st.bindTexture(gl.TEXTURE_2D, this._tex[s.slot][key]);
@@ -394,9 +413,15 @@ export class SkyField {
     }
     const maps = [['A', W, H], ['B', W, H], ['C', CW, CH]];
     const n = whole ? STRIPS : 1;
+    // (in turns: one map's strip a frame, the strip moving on when all three have had it. Three
+    // passes into three targets every frame were paid whatever was on screen; the field changes
+    // over two minutes, and a strip that waits 1.6 s instead of 0.5 is one part in 75 of that.)
+    this.turn = whole ? 0 : (this.turn || 0);
     for (let q = 0; q < n; q++) {
       const st = this.strip;
-      for (const [key, w, h] of maps) {
+      for (let m = 0; m < maps.length; m++) {
+        if (!whole && m !== this.turn) continue;
+        const [key, w, h] = maps[m];
         const r0 = Math.floor(st * h / STRIPS), r1 = Math.floor((st + 1) * h / STRIPS);
         if (r1 <= r0) continue;
         mat.uniforms.t0.value = a.ex[key]; mat.uniforms.t1.value = b.ex[key];
@@ -407,6 +432,7 @@ export class SkyField {
         r.render(this._quad, this._cam);
         r.setScissorTest(false);
       }
+      if (!whole) { this.turn = (this.turn + 1) % maps.length; if (this.turn !== 0) continue; }
       this.strip = (st + 1) % STRIPS;
       if (this.strip === 0) this._shown();
     }

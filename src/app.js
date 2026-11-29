@@ -11,12 +11,18 @@ import { Profile, PARTS } from './perf/profile.js';
 import { Look } from './render/look.js';
 import { Grass } from './life/grass.js';
 import { Pollen } from './life/pollen.js';
+import { Falls } from './water/falls.js';
 import { Governor, MODES, FRAME } from './perf/governor.js';
 import { Benchmark } from './perf/benchmark.js';
+import { bigBegin, bigAt, bigDone } from './perf/bigBench.js';
 import { waveHeightAt, waveScale } from './water/waves.js';
 import { Trees } from './life/trees.js';
 import { FarForest } from './life/farForest.js';
-import { Leaves, Petals } from './life/leaves.js';
+import { Leaves, Petals, TreeLeaves, Kicked, SLOTS as LEAF_SLOTS } from './life/leaves.js';
+import { lifeDay, yearAt, seasonLabel, untilSeason, SEASON_NAMES, yearMs, dayMs, snowYear, snowFell, snowLinesAt, snowDrop, grassSeason, SNOW } from './life/season.js';
+import { kindsShut } from './life/grassRules.js';
+import { SNOW_UNIFORMS } from './render/snowGlsl.js';
+import { LAND_DEFAULTS } from './terrain/tiles/madeLand.js';
 import { overdraw } from './perf/overdraw.js';
 import { SkySystem } from './sky/skySystem.js';
 
@@ -49,6 +55,8 @@ import { Rocks } from './rocks/rocks.js';
 import { FarRocks } from './rocks/farRocks.js';
 import { Lander } from './ship/lander.js';
 import { Hero } from './hero/hero.js';
+import { HeroSculpt } from './hero/heroSculpt.js';
+import { HeroRigMesh } from './hero/heroRigMesh.js';
 import { Dust } from './fx/dust.js';
 import { createHeightSource, loadRasters } from './terrain/height/heightSource.js';
 import { Terrain } from './terrain/terrain.js';
@@ -291,6 +299,8 @@ export class App {
     this.nearShadow.addCaster(this.rocks.mesh, this.rocks.depthMaterial, null, () => this.rocks.nearCount);
     // (boulders and outcrops as far as they can be seen: the land's own, in tiles)
     this.farRocks = new FarRocks(world, this.terrain); this.nearScene.add(this.farRocks.group);
+    // (waterfalls from afar and their mist: living water)
+    this.falls = new Falls(this.terrain.shared); this.nearScene.add(this.falls.mesh);
     this.addRockCasters();
     this.farRocks.off = params.debug.includes('farrocksoff');      // ?debug=farrocksoff: none of them, for before/after pictures
     // Trees (worlds that have them): drawn with the ground, and they cast shadows
@@ -301,12 +311,22 @@ export class App {
     // (the far forest: the same trees as those near by, thinned with distance, out to some
     // kilometres; they rise out of the forest the ground shader raises as a whole)
     this.farForest = new FarForest(this.trees, this.terrain); this.nearScene.add(this.farForest.mesh);
+    if (params.debug.includes('farwhole')) this.farForest.shared.uShadow.value.w = 1;      // ?debug=farwhole: no far tree thrown out by the vertex shader for standing outside the picture (the same picture)
+    if (params.debug.includes('treeairpixel') && this.trees) this.trees.shared.uTreeOld.value = 1;      // ?debug=treeairpixel: the near trees' Sun light and air worked out at every pixel, as before they were taken from the vertices (the same picture, for a pair)
+    if (params.debug.includes('groundskypixel')) this.terrain.shared.uGroundOld.value.x = 1;      // ?debug=groundskypixel: the sky's light on the ground asked at every pixel, as before it was taken from the vertices
+    if (params.debug.includes('groundbothmaps')) this.terrain.shared.uGroundOld.value.y = 1;      // ?debug=groundbothmaps: a patch's own normal and shadow read wherever its parent's are, as before
+    if (params.debug.includes('farairpixel')) this.farForest.shared.uShadow.value.z = 1;      // ?debug=farairpixel: the far trees' Sun light and air worked out at every pixel, as before they were taken from each picture's corners (the same picture, for a pair)
     if (params.debug.includes('treeshade')) this.farForest.shared.uShadow.value.y = 1;      // ?debug=treeshade: the far trees painted by how much of the Sun the land and the clouds leave them
     this.grass = new Grass(this.terrain, this.terrain.shared.uWind); this.grass.setWorld(world); this.grass.eager = this.shotMode; this.grass.debugKinds = params.debug.includes('flowers');
+    this.grass.cullOff = params.debug.includes('grasswhole');      // ?debug=grasswhole: every cell of the grass and the flowers handed to the GPU, as before the choosing (life/grassBlocks.js): to see on a device that nothing is missing
     this.nearScene.add(this.grass.mesh);
     this.leaves = new Leaves(this.trees);
     this.nearScene.add(this.leaves.mesh);
     this.petals = new Petals(this.trees); this.nearScene.add(this.petals.mesh);          // (what the trees in flower let go)
+    // (the leaves of the trees that are dropping them, in the air and lying under each; and
+    // the ones a traveller kicks up)
+    this.treeLeaves = new TreeLeaves(this.trees); this.nearScene.add(this.treeLeaves.mesh);
+    this.kicked = new Kicked(this.trees, this.treeLeaves); this.nearScene.add(this.kicked.mesh);
     // The order solid things are drawn in: what stands in front first, the ground last.
     // The ground's pixels are by far the dearest in the picture, and drawn first (as it
     // was, being the oldest object) all of it was shaded and then covered: under a meadow's
@@ -314,7 +334,7 @@ export class App {
     // only the ground that shows is shaded (the depth test throws the rest out unshaded).
     {
       const order = (o, n) => o.traverse((m) => { m.renderOrder = n; });
-      order(this.grass.mesh, -30); order(this.leaves.mesh, -30); order(this.petals.mesh, -30);
+      order(this.grass.mesh, -30); order(this.leaves.mesh, -30); order(this.petals.mesh, -30); order(this.treeLeaves.mesh, -30); order(this.kicked.mesh, -30);
       for (const set of this.trees.sets.flat(2)) order(set.mesh, -20.3 + 0.1 * set.lod);          // (the nearest trees' meshes first: what they hide is not shaded)
       order(this.rocks.mesh, -10);
     }
@@ -335,7 +355,32 @@ export class App {
     // rocks and lander in front of a lingering cloud still hide it)
     this.dustScene = new THREE.Scene();
     this.dustScene.add(this.dust.points);
-    for (const m of this.hero.casters) this.nearShadow.addCaster(m, this.hero.depthMaterial, () => this.hero.group.visible);
+    for (const m of this.hero.casters) this.nearShadow.addCaster(m, this.hero.depthMaterial, () => this.hero.group.visible && !this.hero.sculpt && !this.hero.rigMesh);
+    // The owner's sculpt for the figure (hero/heroSculpt.js). Without the file, or on a
+    // device that cannot make its shaders (asked in updateHero once they have been used),
+    // the figure built in code is drawn (roughly: its joints are the sculpt's now).
+    try {
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);     // (a start that waits for ever on a bad line is worse than the old figure)
+      const res = await fetch('data/hero.bin', { signal: stop.signal });
+      if (!res.ok) throw new Error(`data/hero.bin: ${res.status}`);
+      const sculpt = new HeroSculpt(this.hero, await res.arrayBuffer()); clearTimeout(timer);
+      this.hero.useSculpt(sculpt);
+      this.nearShadow.addCaster(sculpt.shadowMesh, sculpt.depthMaterial, () => this.hero.group.visible && !this.hero.rigMesh);
+    } catch (e) { console.warn('the sculpted character is not used:', e.message); }
+    // The owner's rigged character (hero/heroRigMesh.js): the same figure with a skeleton,
+    // its own clips of motion and its own colours. It is what is drawn when it loads; the
+    // sculpt above stays as the figure for a device or a line that cannot take it.
+    try {
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);
+      const [bin, img] = await Promise.all([fetch('data/hero_rig.bin', { signal: stop.signal }), fetch('data/hero_rig.jpg', { signal: stop.signal })]);
+      if (!bin.ok || !img.ok) throw new Error(`data/hero_rig: ${bin.status}, ${img.status}`);
+      const [buffer, picture] = await Promise.all([bin.arrayBuffer(), img.blob().then((b) => createImageBitmap(b))]);
+      clearTimeout(timer);
+      const rigMesh = new HeroRigMesh(this.hero, buffer, picture);
+      renderer.initTexture(rigMesh.texture);            // (handed to the GPU now, not at its first draw in the middle of a picture)
+      this.hero.useRig(rigMesh);
+      this.nearShadow.addCaster(rigMesh.shadowMesh, rigMesh.depthMaterial, () => this.hero.group.visible);
+    } catch (e) { console.warn('the rigged character is not used:', e.message); }
     await this.terrain.workers.ready;
 
     // ?debug=floor: every saving the governor has, and Smooth's share of the patches: what a
@@ -344,6 +389,7 @@ export class App {
     this.applyBookmark(params.shot || 'ledge');
     this.pendingAim = params.aim || null;
     if (params.timeOffsetHours != null) this.timeOffsetHours = params.timeOffsetHours;
+    if (params.season) this.goSeason(params.season, true);        // (?season=autumn: the same hour, that season at this place)
     if (params.fly) this.rig.setMode('fly');
     // Interactive sessions start behind the flying character; screenshots stay first person
     // unless asked (?hero=1).
@@ -395,7 +441,10 @@ export class App {
     this.rig.setLatLon(p.lat ?? b.lat ?? s.lat, p.lon ?? b.lon ?? s.lon, b.eye ?? s.eye, p.heading ?? b.heading ?? s.heading, p.pitch ?? b.pitch ?? s.pitch);
     const east = p.east ?? b.east ?? 0, north = p.north ?? b.north ?? 0;
     if (east || north) this.rig.offsetMetres(east, north, b.eye ?? s.eye);
-    if (p.alt != null) { if (this.rig.mode === 'walk') this.rig.setMode('fly'); this.rig.pos.setLength(this.world.radius + p.alt); this.rig.agl = 0; }
+    // (a view from the air: the URL's alt, or the bookmark's own — m over the sea. Where the ground
+    // that looks at a thing is all wood, the view is flown: Haven's mist and its Crown)
+    const alt = p.alt ?? b.alt ?? null;
+    if (alt != null) { if (this.rig.mode === 'walk') this.rig.setMode('fly'); this.rig.pos.setLength(this.world.radius + alt); this.rig.agl = 0; }
     this.rig.baseFov = this.rig.fov = p.fov ?? b.fov ?? CONFIG.DEFAULT_FOV;
     // A bookmark is a place and a moment: it restores its world's scene time.
     this.baseJD = dateToJD(Date.parse(sc.dateUTC));
@@ -404,7 +453,7 @@ export class App {
     if (b.label && !this.shotMode && !this.benchmark?.active) this.toast?.show(b.label, 2600);
     // With the character: a place on the ground is stood on (unless hovering); a view from
     // up high is flown.
-    if (this.rig.mode === 'hero') { if (p.alt == null && !this.rig.hover) this.rig.standUp(); else this.rig.onFoot = false; }
+    if (this.rig.mode === 'hero') { if (alt == null && !this.rig.hover) this.rig.standUp(); else this.rig.onFoot = false; }
     if (this.hero) this.hero.started = false;
     this.heroVisKnown = false;            // (its terrain shadow is asked again for the new place)
     this.jumpedAt = performance.now();
@@ -432,6 +481,69 @@ export class App {
     this.toast?.show(new Date(jdToDate(this.baseJD)).toISOString().slice(0, 10));
   }
   get clock() { return new Date(jdToDate(this.baseJD + this.timeOffsetHours / 24)); }
+  // Snow that comes and goes (life/season.js; the shaders: render/snowGlsl.js): the season's
+  // numbers for both halves of the world, and fresh snow's line where the traveller is,
+  // asked of the day's weather for the last day and a half (when the clock has moved on a
+  // quarter of an hour, or the traveller ten kilometres: the weather is asked 13 times).
+  updateSnow(rig) {
+    const L = SNOW_UNIFORMS.uSnowLand.value, Y = SNOW_UNIFORMS.uSnowYear.value, made = this.world.terrain?.tiles?.made;
+    const sy = made ? snowYear({ ...LAND_DEFAULTS, ...(made.land || {}) }, this.lifeDay) : null;
+    if (!sy) { L.set(0, 0, 0, 0); return; }
+    Y.set(sy.north, sy.south, sy.add, sy.gone);
+    SNOW_UNIFORMS.uSnowFine.value = this.snowEdgeOff ? 0 : 1;          // (the governor's step `snow-edge`)
+    const f = this.sky.field, t = this.sky.t, p = rig.pos;
+    if (f?.on && Number.isFinite(t)) {
+      const s = this._snowAt || (this._snowAt = { t: -1e18, p: new THREE.Vector3(), line: Infinity, acc: Infinity, k: 1e9, world: null, out: null, at: { lat: 0, lon: 0, h: 0 }, t0: 0 });
+      const n = Math.floor(SNOW.FRESH_HOURS / SNOW.FRESH_STEP);
+      if (s.world !== this.world || Math.abs(t - s.t) > 900 || s.p.distanceToSquared(p) > 1e8) {
+        s.world = this.world; s.t = t; s.p.copy(p); s.k = 0; s.acc = Infinity;
+        const len = p.length(); s.at.lat = Math.asin(p.z / len) * 180 / Math.PI; s.at.lon = Math.atan2(p.y, p.x) * 180 / Math.PI; s.at.h = Math.max(0, len - Math.max(0, rig.agl) - this.world.radius);
+        // (moments on the weather clock's own three-hour marks: the same ones are asked again until the next mark)
+        const step = SNOW.FRESH_STEP * 3600; s.t0 = Math.floor(t / step) * step;
+      }
+      // (one moment a frame; all at once for a picture, which must not depend on how many frames it took)
+      for (let c = 0; s.k <= n && (c < 1 || this.shotMode); c++, s.k++) {
+        const ago = s.k * SNOW.FRESH_STEP, w = s.out ? f.at(s.at, s.t0 - ago * 3600, s.out) : (s.out = f.at(s.at, s.t0 - ago * 3600));
+        s.acc = Math.min(s.acc, snowFell(w ? { temp: w.temp, fall: (w.rain || 0) + (w.snow || 0), h: s.at.h } : null, ago, sy.perC));
+        if (s.k === n) s.line = s.acc;
+      }
+      this.snowFreshLine = s.line;
+    } else this.snowFreshLine = Infinity;
+    // (fresh snow: so far below the season's line at the traveller's latitude; it is the weather of
+    // the place, so from far above the world it is not drawn at all)
+    const len = p.length(), drop = snowDrop(snowLinesAt(sy, Math.asin(p.z / len) * 180 / Math.PI).add, this.snowFreshLine), high = Math.min(1, Math.max(0, (len - this.world.radius - 20000) / 40000));
+    this.snowDrop = drop * (1 - high);
+    L.set(sy.line0, sy.perDeg, sy.perC, this.snowDrop);
+    this._snowYear = sy;
+  }
+  // The grass and the flowers by the season where the traveller is (life/season.js
+  // grassSeason, life/grassRules.js kindsShut; the shaders: uGrassYear, uKindShut), and with
+  // them how much pollen is in the air. Under snow the blades are beaten flat.
+  updateGrassYear(rig) {
+    const sh = this.terrain.shared, p = rig.pos, len = p.length(), lat = Math.asin(p.z / len) * 180 / Math.PI, day = this.lifeDay;
+    const g = grassSeason(day, lat, this._gs || (this._gs = {}));
+    let snow = 0;
+    if (this._snowYear && this.world.terrain?.tiles?.made) {
+      const l = snowLinesAt(this._snowYear, lat), h = len - Math.max(0, rig.agl) - this.world.radius, line = l.add - (this.snowDrop || 0);
+      snow = Math.min(1, Math.max(0, (h - line + 70) / 140));
+    }
+    sh.uGrassYear.value.set(g.fresh, g.dry, g.brown, g.flat + snow);
+    if (this.kicked) this.kicked.snow = snow;
+    const whole = Math.floor(day + 1e-6);
+    if (whole !== this._ksDay || Math.abs(lat - (this._ksLat ?? 1e9)) > 0.2) { this._ksDay = whole; this._ksLat = lat; this.flowersOut = kindsShut(whole, lat, sh.uKindShut.value); if (this.pollen) this.pollen.bloom = Math.min(1, this.flowersOut * 1.4); }
+  }
+  // The day of the life's year on this world now (0..365.25; life/season.js), and where the
+  // traveller's latitude is in its own year (0: its spring equinox).
+  get lifeDay() { return lifeDay(this.world, jdToDate(this.baseJD + this.timeOffsetHours / 24)); }
+  get yearHere() { const p = this.rig.pos; return yearAt(this.lifeDay, Math.asin(p.z / (p.length() || 1)) * 180 / Math.PI); }
+  // The clock moved on to a season where the traveller is (a name of life/season.js, or a
+  // point of the year 0..1): whole days, so the hour stays.
+  goSeason(target, quiet) {
+    const p = this.rig.pos, lat = Math.asin(p.z / (p.length() || 1)) * 180 / Math.PI;
+    const num = Number(target), ms = untilSeason(this.world, this.clock.getTime(), lat, Number.isFinite(num) && target !== '' ? num : String(target));
+    this.baseJD = Math.min(JD_MAX, Math.max(JD_MIN, this.baseJD + ms / 86400000));
+    if (!quiet) this.toast?.show(`${seasonLabel(this.yearHere)}  ·  ${this.clock.toISOString().slice(0, 10)}`);
+  }
 
   // --- the menu, the map ----------------------------------------------------------------
   get overlayOpen() { return !!(this.picker?.visible || this.menu?.visible || this.map?.visible || this.journal?.visible); }
@@ -515,6 +627,11 @@ export class App {
     this.picker?.hide(); this.map?.hide();
     this.menu.toggle();
   }
+  // "early spring · day 1 of a year of 48": the season where the traveller is
+  seasonNote() {
+    const y = this.yearHere, w = this.world, days = Math.round(yearMs(w) / dayMs(w));
+    return `${seasonLabel(y)} here · day ${Math.min(days, Math.floor(y * days) + 1)} of a year of ${days}`;
+  }
   menuSections() {
     const iso = this.clock.toISOString(), day = iso.slice(0, 10);
     return [
@@ -533,6 +650,9 @@ export class App {
           { label: 'This place\'s day', sub: this.world.scene.dateUTC.slice(0, 10), stay: true, act: () => this.setDate(Date.parse(this.world.scene.dateUTC)) },
         ],
         date: { value: day, min: '1950-01-01', max: '2099-12-31', set: (ms) => this.setDate(ms) } },
+      // (the season where the traveller is; the buttons move the date on to it)
+      ...(this.world.life ? [{ title: 'Season', note: this.seasonNote(),
+        items: SEASON_NAMES.map((n) => ({ label: n[0].toUpperCase() + n.slice(1), sub: 'go to', stay: true, act: () => this.goSeason(n) })) }] : []),
       { title: 'Things to do', items: [
         { label: 'Journal', sub: `${this.save.count} places found`, act: () => this.openJournal() },
         { label: 'Photograph', sub: 'full resolution', act: () => this.photoMode(true) },
@@ -671,8 +791,18 @@ export class App {
     this.toast?.show(`${MODES[next].label} — ${MODES[next].fps} fps`);
   }
 
-  startBenchmark(kind) {
+  startBenchmark(kind, fromLink = false) {
     if (!this.loaded || this.benchmark.active) return;
+    // The big benchmark: a chain of runs, each the page's own benchmark started by its own
+    // link (perf/bigBench.js). Asking for it opens the first run's link; a page opened as one
+    // of its runs says so in the banner (and begins the chain again if there is none to go on
+    // with: another build's, or none kept).
+    if (kind === 'big') { keepAwake(); location.replace(bigBegin(localStorage, location.pathname, BUILD.commit, this.params.bigtest)); return; }
+    if (fromLink && this.params.big) {          // (only a run its own link began: a button pressed after the chain has ended is an ordinary run)
+      const at = bigAt(localStorage, location.pathname, BUILD.commit, this.params.bigtest);
+      if (at.restart) { location.replace(at.restart); return; }
+      this.bigLabel = at.label;
+    }
     this.startScreen.hide(); this.results.hide();
     this.menuOpen = false;
     this.touch.setVisible(false);
@@ -684,6 +814,13 @@ export class App {
   }
 
   onBenchmarkDone(text) {
+    // (a run of the big benchmark: its text is kept and the next run's link opened; the last
+    // run shows all of them as one text)
+    if (this.params.big && this.bigLabel) {
+      const d = bigDone(localStorage, location.pathname, text);
+      if (d.next) { location.replace(d.next); return; }
+      text = d.text; this.bigLabel = null; this.results.title.textContent = 'The big benchmark: results';
+    }
     this.banner.show(false);
     this.rig.hover = this.hoverBefore ?? false;
     this.menuOpen = true;
@@ -704,8 +841,39 @@ export class App {
     this.terrain.maxChunks = Math.round(CONFIG.MAX_RENDER_CHUNKS * (this.terrainFactors.mode ?? 1) * m);
   }
 
+  // Every shader of every scene made now, whatever is visible yet. three makes a program at
+  // the first draw that uses it, in the middle of that frame: the trees', the far forest's, the
+  // leaves' and the shadow casters' were made seconds into play, when their first meshes
+  // arrived (scripts/shader-first-use.mjs lists them frame by frame), each a hitch of 100 ms
+  // and more on a phone: three of the "unknown" ones of the thirteenth results stood ten
+  // seconds in. Asked for while the game still loads and again on arriving at another world,
+  // with the picture's own target bound (a program is made for the target it draws into);
+  // where the browser compiles in the background (KHR_parallel_shader_compile) nothing waits.
+  // Nothing is drawn. Materials that are in no scene (the passes of the sky and of the
+  // finishing) are made at their first pass, which is in the first frames already.
+  precompile() {
+    const r = this.renderer, cam = this.rig.camera, prev = r.getRenderTarget();
+    try {
+      r.setRenderTarget(this.post.scene);
+      for (const sc of [this.farScene, this.nearScene, this.weatherScene, this.heroScene, this.dustScene]) if (sc) r.compile(sc, cam);
+      if (this.pollen?.mesh) r.compile(this.pollen.mesh, cam);          // (drawn as a scene of its own)
+      this.nearShadow?.precompile?.(r);
+      this.sky?.precompile?.(r);          // (the weather field's blend: first drawn when its first snapshot arrives)
+    } catch (e) { console.warn('precompile:', e); }
+    r.setRenderTarget(prev);
+  }
+
   // Why the frame that just ended may have been slow (for the benchmark's hitch list).
-  frameCause(now, uploads) {
+  // (A cause that begins with "unknown" is one the governor does not excuse: what is named
+  // in brackets after it is for the benchmark's list alone. The thirteenth results had four
+  // "unknown" hitches of 133 to 233 ms, three of them ten seconds in, with nothing to say
+  // what the page had just done: a shader made at its first use, trees or far tiles filled.)
+  frameCause(now, uploads, dtMs = 0) {
+    // (shaders three has made since the last frame: a program is compiled and linked at the
+    // first draw that uses it, in the middle of the frame, and on a phone that is 100 ms and more)
+    const progs = this.renderer.info.programs || [], had = this._progs ?? progs.length;
+    const made = progs.length > had ? progs.slice(had).map((p) => p.name || 'unnamed') : null;
+    this._progs = progs.length;
     if (this.switching || now < this.switchedAt + 2500) return 'arriving at another world';
     if (now < this.jumpedAt + 2500) return 'jump to a bookmark';
     if (now < (this.bodies?.mapsAt ?? -1e9) + 1500) return 'sky maps arriving';
@@ -715,7 +883,12 @@ export class App {
     if (this.governor.sinceStep < 0.4) return 'quality step';
     if (uploads) return `new terrain (${uploads} patch${uploads > 1 ? 'es' : ''})`;
     if (now < this.loadedAt + 4000) return 'start-up';
-    return 'unknown';
+    const why = [], since = (at) => at != null && now - at < dtMs + 30;
+    if (made) why.push(`${made.length} shader${made.length > 1 ? 's' : ''} made: ${[...new Set(made)].join(' ')}`);
+    if (since(this.trees?.builtMs)) why.push('trees filled');
+    if (since(this.farForest?.filledMs)) why.push('far trees filled');
+    if (since(this.farRocks?.filledMs)) why.push('far rocks filled');
+    return why.length ? `unknown (${why.join(', ')})` : 'unknown';
   }
 
   handleKeys(dt = 1 / 60) {
@@ -1123,7 +1296,7 @@ export class App {
       this.hud.setTimeRange(this.timeRange);
       this.bookmark = '';
       this.governor.arrive(w.id);
-    } finally { this.switching = false; this.switchedAt = performance.now(); }
+    } finally { this.switching = false; this.switchedAt = performance.now(); this._compileDue = true; }
   }
 
   frame(now) {
@@ -1138,7 +1311,7 @@ export class App {
 
     // 0. What kind of frame was the last one, and who is steering
     const uploads = this.lastUploads;
-    const cause = this.frameCause(now, uploads);
+    const cause = this.frameCause(now, uploads, dtMs);
     const bench = this.benchmark?.active;
     if (bench) {
       // The benchmark plays by itself: the player's stick and look input are ignored.
@@ -1169,12 +1342,13 @@ export class App {
       // game clock, wind and waves, shade, wet ground, rain, lightning and its light, thunder
       // (sky/skySystem.js; a world without weather: a steady breeze from the west).
       const sh = this.terrain.shared;
-      const d = this.clock, day = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000;
+      const day = this.lifeDay;                    // (the day of the life's year: life/season.js)
       const sunE = Math.max(G.uSunIrradiance.value.x, G.uSunIrradiance.value.y, G.uSunIrradiance.value.z, 1e-6) / Math.max(1e-3, 1 - (this.sunCover || 0));
       const speed = this.sky.weatherStep({ now, dt, jd, timeRate: this.timeRate, paused: this.paused, rig, day, sunE, viewW: this.post.viewW, viewH: this.post.viewH, bench, transfer: this.transfer, audio: this.audio });
       // (streamed elevation has arrived or moved: what was stood on the old ground is stood again)
       if (this._ringsSeen !== this.terrain.ringSerial && !this.terrain.tiles.busy) {
         this._ringsSeen = this.terrain.ringSerial;
+        this.falls.rebuild(this.terrain.ringFalls || [], this.world.radius, rig.travellerAt);
         if (this.lander) this.placeLander(this.world, this.terrain.hs);
         this.rocks.cellKey = '';
       }
@@ -1186,7 +1360,10 @@ export class App {
         const f = rig.travellerAt, l = f.length(), h = this.terrain.hs.height(f.x / l, f.y / l, f.z / l, 1), up = h - (this.world.surface.sea.level ?? 0);
         // (what the tide has left of it; lakes and rivers keep theirs)
         rig.water = Math.max(0, this.terrain.hs.waterDepth + (up < 4 ? this.tide || 0 : 0));
-      } else rig.water = 0;
+        // (and how it runs there: a river carries what swims in it. East and north at the place.)
+        const hs = this.terrain.hs, fe = hs.flowE, fn = hs.flowN, dx = f.x / l, dy = f.y / l, dz = f.z / l, el = 1 / (Math.hypot(dx, dy) || 1), ex = -dy * el, ey = dx * el;
+        rig.current.set(ex * fe - dz * ey * fn, ey * fe + dz * ex * fn, (dx * ey - dy * ex) * fn);
+      } else { rig.water = 0; rig.current.set(0, 0, 0); }
     }
 
     prof.mark(0);
@@ -1236,23 +1413,49 @@ export class App {
     this.terrain.update(rig, aspect0, G.uSunDir.value, sunHalf);
     prof.mark(2);
     this.rocks.update(rig, eph.sunDir, sunHalf, this.terrain.workers);
+    prof.mark(3);
     this.farRocks.update(rig, eph.sunDir, sunHalf);
+    prof.mark(12);
     {
-      const d = this.clock, day = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000;
+      const day = this.lifeDay;                    // (the day of the life's year: life/season.js)
+      this.updateSnow(rig); this.updateGrassYear(rig);
       this.trees.update(rig, day, this.terrain.shared.uWave.value.z);
+      prof.mark(13);
       this.farForest.update(rig);
+      prof.mark(14);
       // (beyond the trees the forest is raised as a whole; from high up, all of it)
       const tr = this.trees, drawn = tr.reach > 0, r = tr.reach;
       // (it is up to its height where the last trees stand: from above, the ground showed
       // brown in a ring between the trees and the canopy)
       this.terrain.shared.uShell.value.set(drawn ? r * 0.62 : 0, drawn ? r * 0.98 : 1, tr.def ? 1 : 0);
       this.leaves.update(rig, this.post.viewH);
-      this.petals.update(rig, this.post.viewH, dt);
+      this.petals.update(rig, this.post.viewH, dt, this.shotMode);
+      this.treeLeaves.update(rig, this.post.viewH, dt, this.shotMode);
+      this.kicked.update(rig, this.post.viewH, dt);
+      {
+        // The leaves on the ground, for the ground's own shader: the nearest trees with leaves
+        // under them (the slots the lying leaves are laid by), from the eye, and where the
+        // wind has carried them.
+        const sh = this.terrain.shared, tl = this.treeLeaves, T = sh.uLeafTree.value, C = sh.uLeafTreeCol.value, P = rig.pos, w = tl._wind, up = rig.localUp;
+        let any = (tr.litterMost || 0) > 0.01 && !!tr.def;
+        // (in spring the same carpet is the petals': under the trees in flower, when no tree near
+        // has leaves lying, thinner than a carpet of leaves)
+        const leavesLie = tl.lying.visible && tl.cur.some((c) => c && c.lie > 0.01), from = leavesLie ? tl : this.petals, thin = leavesLie ? 1 : 0.55;
+        for (let s = 0; s < LEAF_SLOTS; s++) {
+          const c = from.lying.visible ? from.cur[s] : null;
+          if (c && c.lie > 0.01) { T[s].set(c.abs[0] - P.x, c.abs[1] - P.y, c.abs[2] - P.z, c.rad); C[s].set(c.lieColour[0], c.lieColour[1], c.lieColour[2], c.lie * thin); any = true; }
+          else T[s].w = 0;
+        }
+        const wu = w.x * up[0] + w.y * up[1] + w.z * up[2], wx = w.x - up[0] * wu, wy = w.y - up[1] * wu, wz = w.z - up[2] * wu, wl = Math.hypot(wx, wy, wz) || 1, k = 0.9 * Math.min(1, wl / 6) / wl;
+        sh.uLeafDrift.value.set(wx * k, wy * k, wz * k, any ? (this.leafCarpetOff ? 0.5 : 1) : 0);
+      }
+      prof.mark(15);
       this.grass.update(rig, dt, renderer);
       { const up = rig.localUp, sd = G.uSunDir.value; this.pollen.update(dt, sd.x * up[0] + sd.y * up[1] + sd.z * up[2]); }
       // (fallen leaves on the ground under the trees, in their season)
       const se = tr.shared.uSeason.value; this.terrain.shared.uLitter.value = tr.def ? Math.min(1, se.x * 0.8 + se.y) : 0;
     }
+    prof.mark(16);
     this.lander.update(rig, eph.sunDir, sunHalf, this.terrain.workers);
     prof.mark(3);
     this.updateHero(dt, sunHalf);
@@ -1266,6 +1469,9 @@ export class App {
     post.setScale(this.photoWanted ? 1 : governor.scale);
     this.fitCanvas(now);
     G.uViewport.value.set(post.viewW, post.viewH);
+    // (the far waterfalls: listed again when the traveller has gone far from where they were listed)
+    if (this.falls.count && this.falls.anchor.distanceToSquared(rig.travellerAt) > 2.5e7) this.falls.rebuild(this.terrain.ringFalls || [], this.world.radius, rig.travellerAt);
+    this.falls.update(rig.pos, post.viewH);
     this.grass.setView(post.viewH);                 // (blades and pollen measure a pixel of this picture, not of the canvas)
     G.uExposure.value = post.exposure;
     const aspect = post.viewW / post.viewH;
@@ -1336,7 +1542,7 @@ export class App {
     // (the sky's passes before the main picture is begun, each into a target of its own: the
     // clouds' shadow map for trees and the grass's far clumps, the cloud volume's small picture,
     // laid over the ground further down: nothing interrupts the main picture, sky/skySystem.js)
-    const cloudFar = this.sky.beforeScene({ renderer, post, rig, worldRadius: world.radius, time: this.terrain.shared.uWave.value.z, treesWanted: this.farForest.shown || this.trees.reach > 0 || this.grass.keepClumps > 0, lander: this.lander?.position || null });   // (sky C: the lander's place, the shade probe's third texel)
+    const cloudFar = this.sky.beforeScene({ renderer, post, rig, worldRadius: world.radius, time: this.terrain.shared.uWave.value.z, treesWanted: this.farForest.shown || this.trees.reach > 0 || this.grass.keepClumps > 0 });
     // (the light on the grass: a small table of it, worked out once here instead of in every pixel of every blade)
     this.grass.renderLight(renderer, rig.camera);
     prof.mark(9);
@@ -1351,6 +1557,9 @@ export class App {
     this.sky.groundUniforms();
     const far = Math.max(this.terrain.farDistance, cloudFar) * 1.05;
     rig.finalize(aspect, near, far);
+    prof.mark(8);
+    this.grass.cull(rig.camera);              // (only the blocks of grass this camera can see are handed over)
+    prof.mark(16);
     renderer.render(this.nearScene, rig.camera);
     prof.mark(8);
     // (the sky in the picture, in the plan's order: far cell sheets, shells above, the far low shell,
@@ -1386,7 +1595,7 @@ export class App {
     if (this.photoWanted) { this.photoWanted = false; this.savePhoto(); }
     governor.endFrame();
     if (bench && this.benchmark.cost) this.benchmark.cost.frameDone(frameStart);
-    const settling = cause !== 'unknown' && cause !== 'quality step' && !cause.startsWith('new terrain');
+    const settling = !cause.startsWith('unknown') && cause !== 'quality step' && !cause.startsWith('new terrain');
     // An upload's cost can land a frame or two later (the driver finishes textures and
     // mip maps on its own time), so the three frames after one count as soft too.
     this.softFrames = uploads ? 3 : Math.max(0, (this.softFrames || 0) - 1);
@@ -1404,9 +1613,12 @@ export class App {
     this.hud.update(dtMs, () => this.collectStats(jd));
     this.updateTargetMarker();
     this.input.endFrame();
+    // (the shaders of everything not yet in the picture, once the first frames have made the
+    // rest: while the start screen still stands; and after another world has been arrived at)
+    if (this.frameCount === 3 || this._compileDue) { this._compileDue = false; this.precompile(); }
     if (!this.loaded && this.frameCount > 3 && this.terrain.drawList.length > 0) {
       this.loaded = true; this.loadedAt = now;
-      if (this.params.bench && this.benchmark) this.startBenchmark(this.params.bench);
+      if (this.params.bench && this.benchmark) this.startBenchmark(this.params.bench, true);
     }
     // Play waits until the ground under the start is drawn at full detail (first drafts
     // of the terrain can sit metres below the real surface), or 20 s at most.
@@ -1463,8 +1675,25 @@ export class App {
     // Through the telephoto the figure a few metres ahead would fill the screen: it steps
     // out of the picture while the lens is long (its shadow stays).
     const zoomed = rig.fov < rig.baseFov * 0.55;
-    hero.body.visible = hero.cape.visible = !zoomed;
+    hero.show(!zoomed);
     hero.group.updateMatrixWorld(true);
+    // (the sculpt's movers, handed to the GPU now: a texture first used in the middle of the
+    // picture is uploaded there)
+    if (hero.rigMesh) {
+      hero.rigMesh.update();
+      if (this.rigChecked !== true && (this.rigFrames = (this.rigFrames || 0) + 1) > 20) {
+        const ok = hero.rigMesh.drawable(this.renderer);
+        if (ok === false) { const r = hero.dropRig(); this.nearShadow.removeCaster(r.shadowMesh); console.warn('the rigged character cannot be drawn on this device: the sculpt is used'); }
+        if (ok !== null) this.rigChecked = true;
+      }
+    } else if (hero.sculpt) {
+      this.renderer.initTexture(hero.sculpt.update());
+      if (this.sculptChecked !== true && (this.sculptFrames = (this.sculptFrames || 0) + 1) > 20) {
+        const ok = hero.sculpt.drawable(this.renderer);
+        if (ok === false) { const sc = hero.dropSculpt(); this.nearShadow.removeCaster(sc.shadowMesh); console.warn('the sculpted character cannot be drawn on this device: the built figure is used'); }
+        if (ok !== null) this.sculptChecked = true;
+      }
+    }
     this.updateDust(dt, env);
     // Terrain shadow on the character: eased toward the workers' last answer (requestHeroVis),
     // so stepping into a canyon's shadow dims it over a moment instead of in one frame.
@@ -1511,9 +1740,10 @@ export class App {
       const at = (o, x, y, z, r) => { v.set(x, y, z).applyMatrix4(b.matrix).add(p); if (Number.isFinite(v.x + v.y + v.z)) o.set(v.x, v.y, v.z, r); else o.w = 0; };
       at(occ[0], 0, 0.30, 0, 0.27);
       at(occ[1], 0, -0.42, 0, 0.17);
+      // the feet: 0.045 below the far ends of the shins (which end at the sculpt's ankles, that much higher than the built figure's did)
       // the feet: the far ends of the shins (the legs' capsules are limbs 4 and 6, two per limb)
-      at(occ[2], c[4 * 7 + 10], c[4 * 7 + 11], c[4 * 7 + 12] + 0.04, 0.09);     // left foot
-      at(occ[3], c[6 * 7 + 10], c[6 * 7 + 11], c[6 * 7 + 12] + 0.04, 0.09);     // right foot
+      at(occ[2], c[4 * 7 + 10], c[4 * 7 + 11] - 0.045, c[4 * 7 + 12] + 0.04, 0.09);     // left foot
+      at(occ[3], c[6 * 7 + 10], c[6 * 7 + 11] - 0.045, c[6 * 7 + 12] + 0.04, 0.09);     // right foot
       grp[0].set(occ[0].x, occ[0].y, occ[0].z, 6);
     } else { grp[0].w = 0; for (let i = 0; i < 4; i++) occ[i].w = 0; }
     const contact = this.contact !== false;

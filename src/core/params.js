@@ -15,10 +15,13 @@ export const PARAMS = {
   world: q.get('world') || (!q.get('shot') && stored('sse.world.2')) || (q.get('shot') ? 'mars' : 'haven'),
   shot: q.get('shot') || null,          // bookmark name; also switches to deterministic "screenshot mode"
   timeOffsetHours: num('t', null),
+  season: q.get('season'),              // spring|summer|autumn|winter, or a point of the year 0..1: the clock moved on to that season at the place (life/season.js)
   hud: q.has('hud') ? q.get('hud') !== '0' : null,
   scale: num('scale', null),            // fixed render scale (switches the governor off)
   mode: q.get('mode'),                  // 'smooth' (60 fps target) or 'sharp' (30 fps target)
   bench: q.get('bench'),                // 'run' or 'soak': start a benchmark as soon as the scene is ready
+  cost: q.get('cost'),                  // '0': a benchmark without its cost test at the end (the big benchmark's later runs)
+  big: q.get('big') === '1', bigtest: q.get('bigtest') === '1',   // a run of the big benchmark's chain (perf/bigBench.js); bigtest: the chain's own short check
   fly: q.get('fly') === '1',
   dpr: num('dpr', null),                // pretend the screen has this device pixel ratio
   touch: q.get('touch') === '1',        // force the touch controls on

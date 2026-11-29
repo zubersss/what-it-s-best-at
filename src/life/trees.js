@@ -13,10 +13,15 @@ import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { localFrame } from '../core/ephemeris.js';
-import { makeTreeGeometries, VARIANTS } from './treeGeometry.js';
+import { makeTreeGeometries, VARIANTS, sharedCorners } from './treeGeometry.js';
 import { ATLAS_W, ATLAS_H } from './treeAtlasLayout.js';
+import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { EDGE0, EDGE1, TOP0, TOP1 } from './farTreeForm.js';
-import { SPECIES, bloomOf } from './cover.js';
+import { SPECIES, bloomOf, treeLook, canopyYear, canopyFar } from './cover.js';
+import { treeSeason } from './season.js';
+
+// A tree of the middle sort (turns orange to red, neither early nor late): what the season of a place is said by
+const MIDDLE_TREE = { leaf: [0.06, 0.11, 0.03], fall: 1 };
 import { blockDeg, TREE_FLOATS, blockLon } from './treeBlock.js';
 import { REBUILD_M, radii, fineStep, toMake, inFarList, nearCandidates, makeOf, castMake, CUT_IN } from './treeLod.js';
 
@@ -46,7 +51,27 @@ bool treeWood(vec3 cut) { return cut.b > 0.75; }`;
 export const PAINT_LEAF = /* glsl */`
 vec3 paintLeaf(vec3 c) {
   vec3 hue = mix(vec3(0.62, 1.0, 0.36), vec3(0.36, 1.0, 0.62), smoothstep(-0.2, 0.2, (c.b - c.r) / max(c.g, 1e-4)));
-  return mix(c, dot(c, vec3(0.2, 0.7, 0.1)) * hue, 0.45);
+  // (a green leaf's hue is painted cleaner; a leaf turned gold or red keeps its own: with the
+  // green's hue in it an autumn crown was olive. Nothing changes for a leaf with more green than red.)
+  return mix(c, dot(c, vec3(0.2, 0.7, 0.1)) * hue, 0.45 * (1.0 - smoothstep(0.0, 0.3, (c.r - c.g) / max(c.r, 1e-4))));
+}`;
+
+// A whole tree's picture with some of its leaves off (near here from 60 m, and the far
+// forest's): they go clump by clump, a clump a block of the picture's texels that is never
+// under a pixel wide (its size doubles with the distance), so a far tree thins as a near one
+// does and nothing sparkles; the blocks' edges are pushed about by the picture's own tone, so
+// a clump has a leafy outline (square, the clumps left on a half-bare crown were orange
+// rectangles in the air). uv: where in the trees' picture; tone: the picture's tone there
+// (its green); lod: texels a pixel, as a power of two; own: the tree's own number; gone: how
+// much of its leaves is off, 0..1 (the crown's top seen from above, a solid mass, is asked
+// with more: ROSETTE_THIN times as much, or it lay in a thinned crown as a pad).
+export const ROSETTE_THIN = 2.2;
+export const TREE_THIN = /* glsl */`
+bool treeThinned(vec2 uv, float tone, float lod, float own, float gone) {
+  if (gone <= 0.0) return false;
+  float size = 10.0 * exp2(ceil(max(lod, 0.0)));
+  vec2 cell = floor((uv * vec2(${ATLAS_W}.0, ${ATLAS_H}.0) + (tone - 0.8) * vec2(5.0, -4.0) * size) / size);
+  return fract(sin(dot(cell, vec2(12.9898, 78.233)) + own * 37.0) * 43758.5453) < gone * 1.05;
 }`;
 
 // The trees' picture with its smaller copies (mip maps) made here, off the GPU (made on the
@@ -105,14 +130,14 @@ export const treeReach = (b, h, crown, W) => h * (b.r * crown + b.sway * (WIND_B
 
 export const TREE_VERT = /* glsl */`
 in vec4 iA;            // xyz: the tree's foot from the anchor (m, planet axes), w: its height (m)
-in vec4 iB;            // x: crown width, y: turn (radians), z: a number of its own (0..1), w: 1 if it drops its leaves
+in vec4 iB;            // x: crown width, y: turn (radians), z: a number of its own (0..1), w: how much of its leaves is off it, 0..1 (life/season.js, treeSeason)
 in float aLeaf; in vec2 aSway;      // aSway.x: how far the wind moves the vertex, y: how much it flutters (0 where a spray is held)
 in vec2 aUv;            // where in the trees' picture (a card of foliage, a whole tree's card); -1: a plain face
 in vec3 aCrown;         // the far mesh's crown coordinates (treeGeometry.js crownCoords): z 1, 2 an upright card, 3 the crown's top
 uniform vec3 uAnchorRel, uTreeEast, uTreeNorth, uTreeUp;
 uniform vec4 uTreeWind;      // xyz: where the wind blows to (unit), w: its speed (m/s)
 uniform float uGustPhase;    // the gust's phase at the anchor (Trees.update): a tree's gust is its place's, whatever the anchor
-uniform vec3 uSeason;        // x: how far the leaves have turned, y: how bare the branches are, z: time (s)
+uniform vec3 uSeason;        // z: time (s). (x, y: the season of the place, for the leaves in the air; a tree's own season is in iB.w and its leaf colour)
 uniform float uTreeRadius;
 in float iF;                  // 1: a tree of the far list (its cards), drawn only outside uLodCut's radius (life/treeLod.js)
 uniform vec4 uLodCut;         // xyz: the eye at the last choice of makes, from the anchor (m); w: the near radius then
@@ -124,7 +149,7 @@ vec3 treePosition(out vec3 foot, out float leaf) {
   // bare in winter: the leaves draw in to the branches (the trunk stays)
   // (plain leaves and the dark lumps only: a spray's card stays on its twig, and its leaves
   // are left out of it one by one in the fragment shader, so the twigs drawn in it stay)
-  float gone = (aLeaf > 0.5 && aLeaf < 2.5 ? 1.0 : 0.0) * min(iB.w, 1.0) * uSeason.y;         // (iB.w is 1 or 2 on trees that drop their leaves: which colour they turn)
+  float gone = (aLeaf > 0.5 && aLeaf < 2.5 ? 1.0 : 0.0) * iB.w;
   // A whole tree's upright pictures, looked down on: on edge they are bright slivers on the
   // crown, so they draw in to nothing as the far forest's do, by its rule (life/farTreeForm.js:
   // the same tree at 150 m and at 400 m), and the rosette in the crown is the tree from there.
@@ -211,10 +236,14 @@ export class Trees {
     this.terrain = terrain;
     this.geos = makeTreeGeometries();
     this.shared = {
+      ...SNOW_UNIFORMS,
       ...lightingUniforms(), ...TREE_SHADE_UNIFORMS,
       uAnchorRel: { value: new THREE.Vector3() }, uTreeEast: { value: new THREE.Vector3(1, 0, 0) }, uTreeNorth: { value: new THREE.Vector3(0, 1, 0) }, uTreeUp: { value: new THREE.Vector3(0, 0, 1) },
       uTreeWind: terrain.shared.uWind, uGustPhase: { value: 0 }, uSeason: { value: new THREE.Vector3() }, uTreeRadius: { value: 240 }, uLodCut: { value: new THREE.Vector4(0, 0, 0, 0) },
       tTreeAtlas: { value: null },
+      // 1: the Sun's light and the air worked out at every pixel, as before they were taken
+      // from the vertices (?debug=treeairpixel, and the benchmark's row)
+      uTreeOld: { value: 0 },
     };
     // The trees' picture (made by scripts/make-tree-atlas.mjs). Until it has come, no tree is drawn.
     this.atlasReady = false;
@@ -222,30 +251,65 @@ export class Trees {
       this.renderer?.initTexture(t);              // (to the GPU now, between frames, if the renderer is known by then)
       this.shared.tTreeAtlas.value = t; this.atlasReady = true; this.dirty = true;
     }).catch((e) => console.error(e));
+    // What the vertices hand the pixels, declared once for both shaders. Packed: a phone must
+    // offer no more than 15 rows of these, and each declaration takes a row (14 here).
+    const vary = (io) => /* glsl */`
+        ${io} vec4 vBloom; ${io} vec2 vTall;  // (vTall: the tree's height in metres; how bare it is)
+        ${io} vec3 vRel; ${io} vec3 vN; ${io} vec3 vLeafC; ${io} vec3 vTrunkC; ${io} vec3 vTreeM;
+        ${io} vec4 vUvOwn;                // xy: where in the trees' picture, zw: the tree's own number, and how much of its leaves is off it
+        ${io} vec4 vBits;                 // x: leaf or wood (aLeaf), y: the height in the tree, z: how much of the Sun the clouds and the land leave it, w: new snow lying where the tree stands (render/snowGlsl.js)
+        ${io} vec3 vCrown; ${io} vec3 vCardX;          // (the far mesh's crown coordinates, treeGeometry.js crownCoords; and its card's own x in the world)
+        ${io} vec3 vSun;                  // the Sun's light where the vertex is, unshadowed (lightingGlsl.js, directSun)
+        ${io} vec3 vAirT; ${io} vec3 vAirL;            // the air between it and the eye: colour x vAirT + vAirL
+        #define vUv vUvOwn.xy
+        #define vOwn vUvOwn.zw
+        #define vLeaf vBits.x
+        #define vY vBits.y
+        #define vCloud vBits.z
+        #define vSnow vBits.w`;
     this.material = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, defines: atmosphereDefines(), uniforms: this.shared, side: THREE.DoubleSide,
-      vertexShader: /* glsl */`${TREE_VERT}
+      name: 'Trees', glslVersion: THREE.GLSL3, defines: atmosphereDefines(), uniforms: this.shared, side: THREE.DoubleSide,
+      vertexShader: /* glsl */`
+#define HAZE_UV 1
+${LIGHTING_PARS}
+${TREE_VERT}
         in vec3 iC; in vec4 iD;          // (iD.w: how much of the Sun the land leaves this tree, from the worker)
         in vec4 iE;                      // rgb: its petals' colour, w: how far in flower it is (0..1; -1: a tree that never flowers)
-        out vec4 vBloom; out vec2 vTall;  // (vTall: the tree's height in metres; how bare it is)
-        out vec3 vRel; out vec3 vN; out vec3 vLeafC; out vec3 vTrunkC; out float vLeaf; out float vY; out vec2 vOwn; out vec3 vTreeM; out vec2 vUv; out float vCloud;
-        out vec3 vCrown; out vec3 vCardX;          // (the far mesh's crown coordinates, treeGeometry.js crownCoords; and its card's own x in the world)
+        ${vary('out')}
+        uniform float uTreeOld;
+        ${SNOW_GLSL}
         ${TREE_SHADE_VERT}
         void main() {
           vec3 foot; float leaf;
           vec3 rel = treePosition(foot, leaf);
           // (beyond the radius the far forest draws this tree: out of the picture here)
-          if (treeCull) { vCloud = 1.0; vRel = vec3(0.0); vN = vec3(0.0, 0.0, 1.0); vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vLeaf = 0.0; vY = 0.0; vOwn = vec2(0.0); vTreeM = vec3(0.0); vUv = vec2(0.0); vBloom = vec4(0.0); vTall = vec2(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          if (treeCull) { vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); vCloud = 1.0; vRel = vec3(0.0); vN = vec3(0.0, 0.0, 1.0); vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vLeaf = 0.0; vY = 0.0; vOwn = vec2(0.0); vTreeM = vec3(0.0); vUv = vec2(0.0); vBloom = vec4(0.0); vTall = vec2(0.0); vSnow = 0.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          { vec3 pp = uCamPlanetPos + foot, ups = normalize(pp); vSnow = snowSeason(length(pp) - uPlanetRadius, ups, ups, 0.0, 0.0).x; }
           vTreeM = vec3(position.x * iB.x, position.y, position.z * iB.x) * iA.w + iB.z * 37.0;        // metres in the tree's own frame (for the pattern of its leaves)
-          vRel = rel; vN = treeNormal(); vLeaf = leaf; vY = position.y; vLeafC = iC; vTrunkC = iD.rgb; vOwn = vec2(iB.z, iB.w); vUv = aUv; vBloom = iE; vTall = vec2(iA.w, aLeaf < 3.5 ? min(iB.w, 1.0) * uSeason.y : 0.0);
+          vRel = rel; vN = treeNormal(); vLeaf = leaf; vY = position.y; vLeafC = iC; vTrunkC = iD.rgb; vOwn = vec2(iB.z, iB.w); vUv = aUv; vBloom = iE; vTall = vec2(iA.w, aLeaf < 3.5 ? iB.w : iB.w * (1.0 - max(iE.w, 0.0)) * (aCrown.z > 2.5 ? ${ROSETTE_THIN.toFixed(1)} : 1.0));          // (a whole tree's picture in flower keeps its crown: the far forest's rule, TREE_THIN)
           vCloud = cloudShade(foot + uTreeUp * (iA.w * 0.7)) * iD.w;
           { float c = cos(iB.y), s = sin(iB.y); vec3 ax = aCrown.z > 1.5 && aCrown.z < 2.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); vCardX = uTreeEast * (ax.x * c - ax.z * s) + uTreeNorth * (ax.x * s + ax.z * c); vCrown = aCrown; }          // (the clouds' shadow, from the map of it: life/treeShade.js)
           gl_Position = projectionMatrix * viewMatrix * vec4(rel, 1.0);
+          // The Sun's light where the vertex is and the air between it and the eye, worked out
+          // here and not at every pixel: over a face of a tree they change by next to nothing,
+          // and a wood is eleven whole pictures of such faces one behind another, each pixel of
+          // each of which looked nine times into the tables for them. The rules are the same
+          // ones (directSun, forestAirParts, hazeAffine: what aerialPerspective does for an eye
+          // inside the air). The trees' own shadows stay the pixel's.
+          vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0);
+          if (uTreeOld < 0.5 && length(uCamPlanetPos) * 0.001 <= uRTop) {
+            vec3 pv = uCamPlanetPos + rel, upv = normalize(pv), air, T, L0, Lg; float k;
+            vSun = directSun(pv);
+            forestAirParts(rel, upv, 1.0, air, k);
+            hazeAffine(rel, gl_Position.xy / max(abs(gl_Position.w), 1e-6) * 0.5 + 0.5, T, L0, Lg);
+            vAirT = (1.0 - k) * T; vAirL = air * k * T + L0;
+          }
         }`,
       fragmentShader: /* glsl */`${LIGHTING_PARS}
         uniform vec3 uSeason;
         uniform sampler2D tTreeAtlas;        // sprays of foliage and whole trees, as cut-outs: r cover, g tone, b wood (life/treeAtlasGen.js)
-        in vec3 vRel; in vec3 vN; in vec3 vLeafC; in vec3 vTrunkC; in float vLeaf; in float vY; in vec2 vOwn; in vec3 vTreeM; in vec2 vUv; in float vCloud; in vec4 vBloom; in vec2 vTall; in vec3 vCrown; in vec3 vCardX;
+        ${vary('in')}
+        uniform float uTreeOld;
         layout(location = 0) out vec4 fragColor;
         float leafHash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         // bunches of leaves: cells about 40 cm across, each a tone of its own
@@ -256,6 +320,7 @@ export class Trees {
         }
         ${PAINT_LEAF}
         ${TREE_WOOD}
+        ${TREE_THIN}
         ${BARK}
         void main() {
           // (a pixel's footprint in the trees' coordinates, here before anything is thrown away:
@@ -264,11 +329,11 @@ export class Trees {
           // A card: cut out of the picture first of all (most of a card is nothing). Far off the
           // cut is taken lower: averaged down, needles and leaves cover less of a pixel, and a
           // tree would thin to nothing.
-          bool card = vUv.x >= 0.0; vec3 cut = vec3(1.0, 0.8, 0.0);
+          bool card = vUv.x >= 0.0; vec3 cut = vec3(1.0, 0.8, 0.0); float lodC = 0.0;
           if (card) {
             cut = texture(tTreeAtlas, vUv).rgb;
             vec2 px = vUv * vec2(${ATLAS_W}.0, ${ATLAS_H}.0);
-            float lod = 0.5 * log2(max(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))), 1.0));
+            float lod = 0.5 * log2(max(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))), 1.0)); lodC = lod;
             if (cut.r < mix(0.42, 0.16, clamp(lod / 3.0, 0.0, 1.0))) discard;
           }
           // What the picture says a texel is (its blue): 0 a leaf, a half a petal, 1 wood (over
@@ -284,7 +349,8 @@ export class Trees {
             vec2 cell = floor(vUv * vec2(${ATLAS_W}.0, ${ATLAS_H}.0) / 12.0); float h = fract(sin(dot(cell, vec2(12.9898, 78.233)) + vOwn.x * 37.0) * 43758.5453);
             if (h >= vBloom.w) petal = 0.0;          // (and a texel part leaf part petal: no petal's tint out of flower)
             // bare in winter: the leaves are gone from the spray, leaf by leaf; its twigs stay
-            if (petal <= 0.5 && h < vTall.y * 1.05) discard;
+            // (a whole tree's picture: clump by clump, as the far forest thins it, TREE_THIN)
+            if (petal <= 0.5 && (vLeaf > 3.5 ? treeThinned(vUv, cut.g, lodC, vOwn.x, vTall.y) : h < vTall.y * 1.05)) discard;
           }
           if (!card && vLeaf > 0.5 && vTall.y > 0.5) discard;
           vec3 planetPos = uCamPlanetPos + vRel, up = normalize(planetPos), V = -normalize(vRel);
@@ -307,11 +373,9 @@ export class Trees {
           }
           // (a plain leaf seen from its under side: the side that looks away from the sky)
           float under = vLeaf > 0.5 && !card && dot(N, V) < 0.0 ? 1.0 : 0.0;
-          // leaves in their season: green, then each tree's own gold, orange or red
-          float turn = vOwn.y > 0.5 ? clamp(uSeason.x * 1.6 - vOwn.x * 0.6, 0.0, 1.0) : 0.0;
-          vec3 autumn = vOwn.y > 1.5 ? vec3(0.42, 0.26, 0.03) : mix(vec3(0.40, 0.20, 0.03), vec3(0.30, 0.045, 0.02), smoothstep(0.35, 0.8, fract(vOwn.x * 7.3)));
+          // (leaves in their season: vLeafC is this tree's leaves on this day, life/season.js)
           // (a crown is leaves and the gaps between them: as a surface it is darker than a leaf)
-          vec3 leafC = mix(vLeafC * (0.5 + 0.22 * fract(vOwn.x * 13.7)), autumn * 0.6, turn);
+          vec3 leafC = vLeafC * (0.5 + 0.22 * fract(vOwn.x * 13.7));
           // (the painted look: a crown's faces that look up are its light tone, those that look
           // down its dark one; a pale trunk has its dark scars, as aspen and birch do)
           if (uPaint.x > 0.0 && vLeaf > 0.5 && !card) {
@@ -351,6 +415,8 @@ export class Trees {
           // (a pine's red plates are lighter than a fir's grey-brown furrows: at 0.28 a ponderosa
           // was a black pole against the morning sky)
           vec3 albedo = wood ? (card || vLeaf > 0.1 ? twigC : vTrunkC * mix(mix(0.28, 0.45, redT), 0.6, paleT)) : leafC;
+          // (new snow on the crown: on what of it looks up at the sky)
+          if (vSnow > 0.0) albedo = mix(albedo, vec3(0.80, 0.83, 0.88), vSnow * smoothstep(0.1, 0.6, dot(N, up)) * (wood ? 0.45 : 0.85));
           // (bark: furrows, plates or bands by rule, BARK above; a trunk is round even in the
           // shade of the wood, where no light says so: darker toward its edges)
           if (wood && !card) {
@@ -366,7 +432,12 @@ export class Trees {
           // (the shadow is asked for a little outside the crown: on a mass of a few faces the
           // shadow map would draw the faces)
           float shadow = nearShadow(vRel + N * (wood ? 0.05 : 0.45), N) * vCloud;
-          vec3 sun = directSun(planetPos) * shadow;
+          // (the Sun's light and the air come from the vertices; at every pixel, as it was,
+          // under ?debug=treeairpixel and for an eye outside the air)
+          bool atCorners = uTreeOld < 0.5 && length(uCamPlanetPos) * 0.001 <= uRTop;
+          vec3 sun0;
+          if (atCorners) sun0 = vSun; else sun0 = directSun(planetPos);
+          vec3 sun = sun0 * shadow;
           // a crown is not a wall: light wraps round it, and some comes through from behind
           float nl = dot(N, uSunDir), lit = !wood ? max(nl * 0.7 + 0.3, 0.0) : max(nl, 0.0);
           if (uPaint.x > 0.0) { lit = mix(lit, paintLit(!wood ? nl * 0.75 + 0.25 : nl) * PI, uPaint.x); albedo = paintColour(albedo); leafC = paintColour(leafC); }
@@ -378,12 +449,13 @@ export class Trees {
           if (uPaint.x > 0.0 && !wood) open *= 0.8;
           // (and in the shade of the wood a crown is never black: by day some light has always
           // come down through the leaves above it, green from the passage)
-          vec3 glow = !wood ? leafC * directSun(planetPos) * (0.07 * smoothstep(0.0, 0.25, dot(up, uSunDir))) * vec3(0.9, 1.2, 0.5) : vec3(0.0);
+          vec3 glow = !wood ? leafC * sun0 * (0.07 * smoothstep(0.0, 0.25, dot(up, uSunDir))) * vec3(0.9, 1.2, 0.5) : vec3(0.0);
           // (a trunk's shade side is coloured, never black: the sunlit ground round it throws warm
           // light up onto its sides, most onto the side away from the Sun)
-          vec3 bounce = wood && !card ? albedo * directSun(planetPos) * vCloud * (0.14 * smoothstep(0.0, 0.3, dot(up, uSunDir))) * (1.0 - 0.6 * abs(dot(N, up))) * vec3(1.0, 0.72, 0.6) : vec3(0.0);
+          vec3 bounce = wood && !card ? albedo * sun0 * vCloud * (0.14 * smoothstep(0.0, 0.3, dot(up, uSunDir))) * (1.0 - 0.6 * abs(dot(N, up))) * vec3(1.0, 0.72, 0.6) : vec3(0.0);
           vec3 col = (albedo * (sun * lit + skyLight(N, up) * open + planetShine(N)) + bounce + leafC * sun * through * vec3(1.1, 1.25, 0.6) + glow) / PI;
-          col = aerialPerspective(forestAir(col, vRel, up, 1.0), vRel);
+          if (atCorners) col = col * vAirT + vAirL;
+          else col = aerialPerspective(forestAir(col, vRel, up, 1.0), vRel);
           fragColor = vec4(col * uExposure, 1.0);
         }`,
     });
@@ -393,11 +465,11 @@ export class Trees {
         in vec4 iE;
         out float vLeaf; out vec2 vUv; out float vBare; out vec2 vBloom;
         void main() {
-          vBloom = vec2(iE.w, aLeaf < 3.5 ? min(iB.w, 1.0) * uSeason.y : 0.0);
+          vBloom = vec2(iE.w, aLeaf < 3.5 ? iB.w : 0.0);
           vec3 foot; float leaf; vec3 rel = treePosition(foot, leaf);
           gl_Position = treeCull ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(rel, 1.0); vLeaf = leaf; vUv = aUv;
           // (a whole tree's card keeps its leaves in winter: its shadow then is thinned instead)
-          vBare = aLeaf > 3.5 ? min(iB.w, 1.0) * uSeason.y : 0.0;
+          vBare = aLeaf > 3.5 ? iB.w * (1.0 - max(iE.w, 0.0)) : 0.0;
         }`,
       // (a crown lets some of the Sun through: its shadow is flecked, not solid)
       fragmentShader: /* glsl */`${TREE_WOOD}
@@ -425,7 +497,10 @@ export class Trees {
     // one mesh per shape, variant and distance: [shape][variant][0 close, 1 near, 2 far]
     this.sets = this.geos.map((variants) => variants.map((pair) => pair.map((base, lod) => {
       const cap = [CLOSE_CAP, NEAR_CAP, FAR_CAP][lod], geo = new THREE.InstancedBufferGeometry();
-      for (const name of ['position', 'normal', 'aLeaf', 'aSway', 'aUv', 'aCrown']) geo.setAttribute(name, base.attributes[name]);
+      // (the same triangles, each corner that several share handed over once: half the vertices)
+      const shared = sharedCorners(base, ['position', 'normal', 'aLeaf', 'aSway', 'aUv', 'aCrown']);
+      for (const name of ['position', 'normal', 'aLeaf', 'aSway', 'aUv', 'aCrown']) geo.setAttribute(name, shared.attributes[name]);
+      geo.setIndex(shared.index);
       const at = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
       const iA = at(4), iB = at(4), iC = at(3), iD = at(4), iE = at(4);
       geo.setAttribute('iA', iA); geo.setAttribute('iB', iB); geo.setAttribute('iC', iC); geo.setAttribute('iD', iD); geo.setAttribute('iE', iE);
@@ -453,6 +528,7 @@ export class Trees {
         if (src !== s) {
           const g = new THREE.InstancedBufferGeometry();
           for (const name of ['position', 'normal', 'aLeaf', 'aSway', 'aUv', 'aCrown']) g.setAttribute(name, src.geo.attributes[name]);
+          g.setIndex(src.geo.index);
           g.setAttribute('iA', s.iA); g.setAttribute('iB', s.iB); g.setAttribute('iE', s.iE); g.setAttribute('iF', s.iF);
           g.instanceCount = 0; s.castGeos.push(g);
           mesh = new THREE.Mesh(g, this.depthMaterial); mesh.frustumCulled = false;
@@ -481,7 +557,7 @@ export class Trees {
     this.blocks.clear(); this.asked = 0; this.gen = (this.gen || 0) + 1; this.sunStale = 0; this.sunDirty = false; this.dirty = true; this.serial = -1; this._gustSet = false;
     this.shared.uSeason.value.set(0, 0, 0);
     for (const s of this.sets.flat(2)) { s.count = 0; s.geo.instanceCount = 0; for (const g of s.castGeos) g.instanceCount = 0; s.mesh.visible = false; }
-    this.count = 0; this.triangles = 0; this.names = ''; this.falling = 0; this.reach = 0; this.blooming = []; this.day = 0;
+    this.count = 0; this.triangles = 0; this.names = ''; this.falling = 0; this.reach = 0; this.blooming = []; this.shedding = []; this.day = 0;
   }
 
   // True while blocks that are wanted have not arrived (screenshots wait for them).
@@ -490,7 +566,10 @@ export class Trees {
   // Every frame. rig: the camera rig; day: the day of the year (0..365.25); time (s).
   update(rig, day, time) {
     this.frame++; this.missing = 0; this.sunStale = 0;
-    if (Math.floor(day) !== Math.floor(this.day)) this.dirty = true;          // (a new day: the trees in flower are a day further on)
+    // (a new day: every tree's season is a day further on. The whole day is what the trees are
+    // asked with, here and in the far forest: the same tree, the same day, whenever it was filled)
+    const whole = Math.floor(day + 1e-6);
+    if (whole !== this.seasonDay) { this.seasonDay = whole; this.dirty = true; }
     this.day = day;
     const def = this.def, t = this.terrain;
     if (!def) return;
@@ -511,9 +590,19 @@ export class Trees {
       // and the ground under it take their season from here too): y runs 0 at the spring
       // equinox of this hemisphere, 0.5 at the autumn one. Leaves turn through the autumn,
       // are gone in winter, back in spring; only away from the tropics.
-      const y = (((day - 80) / 365.25 + (lat < 0 ? 0.5 : 0)) % 1 + 1) % 1, sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-      const far = sm(25, 38, Math.abs(lat)), bare = (y > 0.5 ? sm(0.62, 0.72, y) : 1 - sm(0.02, 0.12, y)) * far;
-      this.shared.uSeason.value.set(sm(0.46, 0.62, y) * (y > 0.4 ? 1 : 0) * far, bare, time);
+      // (x, y: a tree of the middle sort where the traveller's ground is, for the leaves in the
+      // air and on the ground near by; every tree drawn asks for itself, life/cover.js treeLook)
+      const se = treeSeason(MIDDLE_TREE, whole, lat, len - R - Math.max(0, rig.agl), 0.5, this._se || (this._se = {}));
+      this.shared.uSeason.value.set(se.turn, se.gone, time); this.placeSeason = se;
+      // (the far canopy's patches of such trees, for the ground: by the same rule, when the day
+      // or the latitude has moved)
+      if (t.shared?.uCanopyYear && (whole !== this._cyDay || Math.abs(lat - (this._cyLat ?? 1e9)) > 0.2 || this._cyWorld !== this.world)) {
+        this._cyDay = whole; this._cyLat = lat; this._cyWorld = this.world;
+        const cy = canopyYear(this.world, whole, lat, lon, t.shared.uCanopyYear.value, t.shared.uLitterYear.value);
+        this.litterMost = Math.max(...t.shared.uLitterYear.value.map((v) => v.w));
+        t.shared.uCanopyAlt.value.set(cy.alt0, 1 / cy.step, cy.perDeg, cy.lat);
+        if (t.shared.uCanopyFar) canopyFar(this.world, whole, lat, lon, t.shared.uCanopyFar.value);
+      }
     }
     if (!show) return;
     // A new land-cover picture or new elevation: every tree is worked out again. The trees
@@ -637,7 +726,7 @@ export class Trees {
   // place: every tree within reach, nearest first; the far cards of every tree that may need
   // them before the list is made again (life/treeLod.js); then the close and near lists.
   _build(rig, radius) {
-    this.dirty = false; this.builtAt.copy(rig.pos);
+    this.dirty = false; this.builtAt.copy(rig.pos); this.builtMs = performance.now();          // (when: for the benchmark's hitch list, App.frameCause)
     const p = rig.pos, A = this.anchor.copy(p);
     localFrame([A.x, A.y, A.z], this._e, this._n, this._u);
     const u = this.shared;
@@ -661,14 +750,20 @@ export class Trees {
       }
     }
     list.length = n; list.sort((p, q) => p.d2 - q.d2);
-    const blooming = [], lat = this._lat = Math.asin(A.z / A.length()) * 180 / Math.PI;
+    const blooming = [], shedding = [], tl = this._tl || (this._tl = {}), lat = this._lat = Math.asin(A.z / A.length()) * 180 / Math.PI;
     for (const e of list) {
       const T = e.b.trees, q = e.q, d2 = e.d2, sp = SPECIES[T[q + 6]];
       e.trio = this.sets[sp.arch][Math.min(VARIANTS - 1, Math.floor(((T[q + 7] * 7.31) % 1) * VARIANTS))];
       e.far = false; if (inFarList(d2, nearR)) { const set = e.trio[2]; if (set.count < set.cap) { this._put(set, e); e.far = true; } }
       if (sp.blossom) { const bl = bloomOf(sp, this.day + (T[q + 7] - 0.5) * 8, lat); if (bl.fall > 0 && blooming.length < 8 && d2 < 90 * 90) blooming.push({ x: e.x, y: e.y, z: e.z, tall: T[q + 3], wide: T[q + 4], fall: bl.fall, colour: sp.blossom.colour }); }
+      // (the nearest trees whose leaves are coming off or lie under them: the list is nearest first)
+      if (sp.fall && d2 < 90 * 90 && shedding.length < 12) {
+        treeLook(sp, this.seasonDay, A.x + e.x, A.y + e.y, A.z + e.z, this.world.radius, T[q + 7], tl);
+        if (tl.shed > 0.02 || tl.down > 0.03) shedding.push({ x: e.x, y: e.y, z: e.z, tall: T[q + 3], wide: T[q + 4], fall: tl.shed, down: tl.down, colour: [tl.r, tl.g, tl.b], litter: [tl.lr, tl.lg, tl.lb] });
+      }
       if (d2 < 60 * 60) { names.set(sp.name, (names.get(sp.name) || 0) + 1); near++; if (sp.fall) falling++; }
     }
+    this.shedding = shedding;                 // the nearest trees dropping their leaves, or with leaves lying under them (life/leaves.js, TreeLeaves)
     this.blooming = blooming;                 // the nearest trees in flower (from the anchor, m): the petals come off these (life/leaves.js)
     for (const trio of this.sets.flat()) this._send(trio[2]);
     this.falling = falling; this.near = near;          // (near: trees within 60 m, for the leaves that come off them)
@@ -714,10 +809,14 @@ export class Trees {
   _put(set, e) {
     const T = e.b.trees, q = e.q, sp = SPECIES[T[q + 6]], own = T[q + 7], i = set.count++, A = set.iA.array, B = set.iB.array, D = set.iD.array, E = set.iE.array;
     A[i * 4] = e.x; A[i * 4 + 1] = e.y; A[i * 4 + 2] = e.z; A[i * 4 + 3] = T[q + 3];
-    B[i * 4] = T[q + 4]; B[i * 4 + 1] = T[q + 5]; B[i * 4 + 2] = own; B[i * 4 + 3] = sp.fall;
-    set.iC.array.set(sp.leaf, i * 3); D[i * 4] = sp.trunk[0]; D[i * 4 + 1] = sp.trunk[1]; D[i * 4 + 2] = sp.trunk[2]; D[i * 4 + 3] = e.b.vis ? e.b.vis[e.k] : 1;
-    // (in flower: each tree a few days before or after its neighbours)
-    if (sp.blossom) { const bl = bloomOf(sp, this.day + (own - 0.5) * 8, this._lat); E[i * 4] = sp.blossom.colour[0]; E[i * 4 + 1] = sp.blossom.colour[1]; E[i * 4 + 2] = sp.blossom.colour[2]; E[i * 4 + 3] = bl.open; }
+    B[i * 4] = T[q + 4]; B[i * 4 + 1] = T[q + 5]; B[i * 4 + 2] = own;
+    // (its leaves on this day: their colour, how much of them is off the tree, how far it is in
+    // flower: the one answer, life/cover.js treeLook, from where the tree itself stands; the far
+    // forest asks the same)
+    const An = this.anchor, tl = treeLook(sp, this.seasonDay, An.x + e.x, An.y + e.y, An.z + e.z, this.world.radius, own, this._tl || (this._tl = {})), C = set.iC.array;
+    C[i * 3] = tl.r; C[i * 3 + 1] = tl.g; C[i * 3 + 2] = tl.b; B[i * 4 + 3] = tl.gone;
+    D[i * 4] = sp.trunk[0]; D[i * 4 + 1] = sp.trunk[1]; D[i * 4 + 2] = sp.trunk[2]; D[i * 4 + 3] = e.b.vis ? e.b.vis[e.k] : 1;
+    if (sp.blossom) { E[i * 4] = sp.blossom.colour[0]; E[i * 4 + 1] = sp.blossom.colour[1]; E[i * 4 + 2] = sp.blossom.colour[2]; E[i * 4 + 3] = tl.open; }
     else { E[i * 4] = E[i * 4 + 1] = E[i * 4 + 2] = 0; E[i * 4 + 3] = -1; }
   }
 

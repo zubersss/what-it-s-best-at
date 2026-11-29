@@ -6,21 +6,722 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### 2026-11-29: this branch stopped; the work goes on in `ccr-6f4f9272-64jkgl`
+### Sent 2026-11-27: everything joined and merged, and the owner's sculpted character
 
-This session restarted on 2026-11-29 and found that the owner had handed the work back to the
-session of `ccr-6f4f9272-64jkgl` on 2026-11-27 ("its back to you resume work from where it
-stopped on the other session"). That session took this branch up to 828517e into `main` (its
-PR #37) and has delivered PRs #38 to #45 since. **`main` is the record; read its
-`docs/PROGRESS.md`, not this one.** The pull request opened here on the 29th (#46) was closed
-unmerged. What this branch has that `main` lacks:
-- `docs/briefs/sky-review.md`: the sky's cold code review (five parts, each finding checked by a
-  refuter; 38 findings, 34 checked, the rest cut off by a usage limit), run at dfbf8c1. `main`'s
-  notes say this review was lost; it is here. Several high findings concern code `main` still
-  has (Earth's strokes with no foot, the trees taking the cloud shade twice, the shade atlas not
-  tracing below 2 500 m, the storm's hold on the picture at any height, the field's fast clock).
-- 9dab25a, the snapshot textures: `main` fixed the same fault itself (61ec863); the test here
-  (`scripts/sky-slots-test.mjs`, which also covers a backwards clock) may still be worth taking.
+**Who is working now.** The session of branch `ccr-6f4f9272-64jkgl` (the one that built Earth
+and the painted look) took the work back on 2026-11-27, at the owner's word: "its back to you
+resume work from where it stopped on the other session ... also here is the new file for the
+character model". The session of `ccr-aa39490a-qiw63x` and all its helpers stopped on
+2026-11-25; **its "PR #37" below was never opened** (nothing of the sky by rule or of the
+fourth round had reached `main`).
+
+**What this delivery is** (PR #37, main at 49e4294; the number the other session's note had claimed is by chance the one this pull request got):
+1. *Everything done, merged*: this branch now holds `ccr-aa39490a-from-above` (which held
+   qiw63x) and `ccr-aa39490a-sky-B-clouds`, and with them every commit of every helper branch
+   (checked branch by branch: none has a commit this branch lacks). On the joined head: the
+   build passes, the 25 checks that need no browser pass (two needed mending:
+   `tree-shadow-test` could not read a new line of the trees' vertex shader, and Earth's wind
+   from its maps used Earth's 111 200 m a degree as a number instead of the world's), Haven's
+   opening view draws as it should, and `npm run smoke` passes (16 checks, the ground's
+   shader at 15 of 16 textures), before the character went in and again after it (23
+   shaders).
+2. *The owner's character*: the sculpt the owner sent is what is drawn now (see "The owner's
+   sculpt in the game" just below). The figure built in code stays
+   in the repository and is what a device gets if the file cannot be loaded.
+
+**Asked of the owner**: a Haven benchmark in Sharp; a look at the character standing,
+walking, flying; and where the sculpt was made (for `docs/ASSETS.md`).
+
+**Known wrong, carried over from the other session, not touched yet** (its list just below
+still holds): the model's low heaps are not drawn (an empty noon sky over the ranges), a
+storm 64 km off is a pale ghost, a pale hard-edged disc in the front's view, the weather
+views look into hillsides. Its cold code review of the sky (`review-sky`) was lost with the
+session and has not been run again. **Known wrong in the character**: see its section.
+
+**Next**: the owner's reply; then the sky's known wrongs (the low heaps first: it is what a
+traveller sees at noon), the sky's code review, and the fourth round's critic gaps.
+
+### The owner, 2026-11-28 02:50 UTC: "Give me a playable link and a benchmark a big one so you dont have to keep asking"
+
+**Sent 2026-11-28 04:35 UTC: PR #45, main at beba48b.** In the link: the big benchmark and
+the air route; the Superman flying pose; lakes ending at their true shore; the far woods
+lighter with distance and the land's colour map made again with lighter woods (the ground
+helper's 4d11258: forest 43 78 35, woodland 79 102 48; the map's old mean kept in haven.js on
+purpose); the far woods' season, white snow; the ground's second cut and `ground-far`, the
+upper shells' light and the clouds' shade at vertices, the field's shader made while loading.
+NOT in it: the trees from above (speed helper, 2e5a9c8 and after), the mist from close above
+(sky helper, after 5a6a899), the rest of the plains' pairs.
+Checked: 37 Node checks on the merged head; the whole smoke at `--dsf 0.5` (18 checks) on the
+build before the big benchmark and on the one with it; the short smoke (10) on the merged
+head; `big-bench-run --chain` (two runs follow one another in the real page, one text) and
+`--air` (five stops reached); pictures of the opening view (ground, 2.5 km), storm and mist.
+**Asked of the owner: the big benchmark's text, nothing else.** **Do not deploy to `main`
+while that run may be going** (the page reloads between runs; a new build begins the chain
+again): hold the helpers' merges on this branch until the text is in, or ask first.
+**On this branch beyond the link (held, see above)**: the sky helper's mist from close above
+(9b77bb2, merged 05:45 UTC: things in the mist go into it by their own depth under its top,
+no level cut at the shore, the inland terraces gone; its strips clean; pair
+`docs/shots/sky-faults/mist_close_pair.png`). To judge again with the trees from above when
+they land: the inland wood's trees now stand pale-footed in rows, which shows the far trees
+as upright cards more than before.
+**Helpers, 2026-11-28 06:40 UTC** (four sessions with this one, the owner's limit):
+speed `session_01R5Bri3Vc6gREhGM2yuwUwB` (`ccr-6f4f9272-speed`, the trees from above);
+ground `session_01R5Bri2SJsiHEniM3EYxxpQ` (`ccr-6f4f9272-seasons`, the plains from the air:
+972bc43 held until its next line); **a fresh sky session**
+`session_01R5BrhzzVarsHmvGi2siTad` (`ccr-6f4f9272-sky-air`, brief
+`docs/briefs/heaps-from-air.md`: the low heaps seen from 1 to 5 km are one dull tone, soft
+and grainy; find the hull and shade it as a surface, the march only near and inside; then
+the sky's cost with the phone's table). The old sky session
+(`session_01R5Bri3JsgPNqFWmnrwMeAB`) is done and archived: the mist merged, the heap's fine
+weave not cured (its eighth note says what is ruled out).
+**When the text arrives**: tune the governor first (runs A, D, F: steps and late frames on
+the ground route and the air route); then B against C (what the savings buy at one size), E
+(the air at one size: the forest's layers, the sky), the cost test's rows for the sky's parts
+one by one, the forest's group and its what-it-adds rows, the ground's shading and "ground
+not drawn", the owner's wood at dawn; send each helper its rows.
+
+
+**The big benchmark** (`src/perf/bigBench.js`; the start screen's button "Big benchmark · 30
+min", or `?bench=big`): six of the page's own benchmarks one after another, each opened by
+its own link, the texts kept between them (localStorage; a run the browser throws away is
+made again; another build's chain begins again), one text at the end:
+A. as played (Sharp, the governor at work), with the cost test at four views (the opening
+view, in the forest, from the air, **the owner's wood at dawn over the mist**);
+B. everything on, the picture held at one size; C. every saving on, at one size;
+D. **from the air** as played (a new route, `bench=havenair`: five views from 90 m to 3 km,
+bookmarks `woodDawn`, `wood300`, `air1k`, `air3k`, `mist`; they are in the menu's Views
+too); E. from the air, everything on at one size; F. as played again, the phone warm.
+`cost=0` makes a run without the cost test (B to F). From now on **one thing is asked of
+the owner: this run**; a new question is a new entry in that list, not a new link.
+Checks: `scripts/big-bench-test.mjs` (the chain replayed with a stand-in store),
+`scripts/big-bench-run.mjs --chain` (a chain of two short runs on Mars in the real page)
+and `--air` (the route passing its stops).
+
+**The playable link** is the working branch as it stands with that: the Superman pose, the
+lakes' true shores, the far woods' lifted green and their season, the white snow, the
+ground's second cut, the upper shells' light and the clouds' shade at the vertices, the
+ragged tree line. **Not in it**: the trees' caps for trees looked down on (speed helper,
+in work), the mist that takes things by their depth (sky helper, in work).
+
+### The owner on build f9385d7 (2026-11-27, 23:35 UTC): from above it still looks bad; a Superman pose
+
+The owner, with a screenshot (`docs/shots/owner/2026-11-28-trees-mist-f9385d7.jpg`: 90 m over
+a wood on the shore of the mist view's lake at dawn, **14 fps at 1.60 MP with 14 savings
+on**), instead of the benchmark: "The mist and the trees from above still look bad and the
+plains and the grass things are dark far away really refine the trees though before working
+on other things the sky feeling accept of the game I want to game fo look beautiful when
+your flying high above also could we get the superman animation flying pose instead of mine
+keep the othe ones though".
+
+**Reproduced** (`docs/shots/owner/repro_floor.png`:
+`lat=-58.68&lon=26.99&alt=580&heading=185&pitch=-28&t=0.75&hero=1&heropose=hover&debug=floor`).
+**Named** (`docs/shots/owner/trees_three_makes_from_above.png`, `tree-preview --above`): every
+tree more than 60 m from the eye is two crossed pictures and a flat rosette; from above that
+is a plate with a ruler line across it, and an eye 90 m over a wood sees nothing else out to
+240 m. The lesson "a card on edge is nothing" had been applied to the far forest only.
+
+**In hand** (three briefs, one helper each; this is the fourth time the owner says it of the
+view from the air, so the technique changes, not the tuning):
+- `docs/briefs/trees-above.md` (speed helper, **first priority**): a fourth make, a solid
+  crown in a few facets, drawn for trees looked down on; the far forest from above staying
+  a closed wood where it is thinned; the governor's tree steps not making plates; layers
+  counted.
+- `docs/briefs/mist-close.md` (sky helper): things in the mist go into it by their own depth
+  under its top (no ruler line at the trees), a top with form from a hundred metres, seeing
+  down through it, cheap.
+- `docs/briefs/plains-far.md` (ground helper): find by pictures and by parts what is dark
+  far off (the plains, "the grass things"), then the land lighter with distance, never darker.
+- **Done here**: the Superman flying pose (`scripts/make-hero-rig.mjs`, a clip made by rule
+  on the owner's skeleton; `heroAnim.js` uses it where Flight was; the model's eight clips
+  stay in the file): `docs/shots/hero/rig_superman_fly.png`. To be seen in the game.
+
+**The benchmark of f9385d7 has not come**: the cost jobs that wait for its table still wait.
+**Next**: each helper's first pictures to the owner as they come; when the trees' solids are
+in the owner's view, a link with them, the pose, and what else is ready; then ask again for
+the two benchmark runs.
+
+### The benchmark build of 2026-11-27 night (branch at 1072ea2; sent: PR #44, main f9385d7): the cuts so far, and a cost table that can name the sky's part
+
+**What it holds beyond the link's daa009f**: the cost test's plan made on the view's own
+world, each sky part measured twice, "the ground not drawn at all" as a group, two
+"what it adds" rows for the trees' light at their corners, named hitches (the sky and the
+speed helpers); the governor's order by the families; every scene's shaders made while
+loading; the trees' and far forest's Sun light and air at their vertices (11 to 13 looks
+a pixel to 2); the ground's first cuts (16.7 to 14.7 reads a pixel at the opening view,
+18.8 to 14.6 from 3 km); the page's own sky work 2.2 to 1.4 ms; the ragged tree line;
+the storm's tower and anvil; the mist at the water's own height, veiling an eye inside it.
+**Not in it** (the link after): the upper shells' light at their vertices, the sky field's
+shader made while loading, the clouds' shade at every patch's vertices, the sky's light
+on the ground at the vertices.
+
+**Checked on the frozen build of 1072ea2**: every no-browser test (35, the sky model's
+timing line now against a yardstick of the same run); the whole smoke with the Mars
+benchmark at `--dsf 0.5` (18 checks; 53 shaders made, all inside a phone's limits); noon
+from the air, the mist's view, the opening view with the character running
+(`docs/shots/joined/*1072ea2*`); on the build two merges before (a8c29d2): the storm's
+view and the forest view.
+
+**Asked of the owner**: the plain Haven benchmark in Sharp from the start screen (the
+governor at work with its new order) and the paced `?bench=haven&scale=0.775` run, full
+screen if possible. **To read first in the answer**: the sky's parts one by one (the march
+with its layers, the middle and high cloud, the far low shell, the shade map, the field's
+maps, the far pass), the forest's group against 15.0 and the two "what it adds" rows, the
+ground's shading against 14.4 and 17.0, "the ground not drawn at all", whether an
+"unknown" hitch still stands ten seconds in, and in the plain run the steps the governor
+took and where it settled. The cost test is a third longer than before (175 measures a view).
+
+### The thirteenth results (2026-11-27 evening, build daa009f): everything on, held at one size, paced
+
+The owner: "I have the paid meshy plan" (recorded in `docs/ASSETS.md`), and one run:
+`docs/benchmarks/2026-11-27-haven-daa009f-fixed-size-paced.txt`. It is the run of
+`?bench=haven&scale=0.775` (60 % of native; the browser's bars left a native of 3.14 MP, so
+the picture was 1.88 MP), **not the plain benchmark**: the governor took no step, on purpose.
+
+**What it says** (believing only what is large and repeats: the groups and families, two
+takes each):
+- *The slide is closed.* Paced, the Haven stops are alike (27.1, 29.5, 25.5, 26.7); the run
+  of 42da110 that fell from 29 to 14 was unpaced and hot.
+- *Everything on, Haven is at the edge of 30*: 26.4 fps; at the four steady stops 3 to 31 %
+  of the frames take three refreshes. The Moon is a flat 30.0.
+- *The first stop measures loading, not the view*: 87 % of the ledge's frames are on time;
+  its 23.2 is seven hitches in the first three seconds (jumps to a bookmark, start-up) and
+  three "unknown" of 167 to 233 ms at 10 to 12 s, with the page's own work at 19.5 ms
+  (ground 6.4) and half a megabyte of uploads a frame.
+- *A third of the triangles did nothing for the frame rate* (1.05 to 1.91 M a frame for
+  3.0 M): the triangles were not what was slow. Grass and flowers now cost less than
+  nothing at the opening view (-8.8: they hide ground that costs more to shade).
+- *The three costs*: **the sky** 24.1 (ledge) and 23.6 (air) of a measured 73 and 67 ms, and
+  0.8 in the forest, where little sky shows: paid by the sky's pixels on screen, and its
+  eleven savings buy 5.0 and 13.6 of it; **the forest** 15.0 (ledge) and 15.2 (forest), its
+  savings 2.3 and 7.6; **the ground's shading** 14.4 and 17.0 where the ground shows (2.1
+  in the forest), its savings 0.0 and 7.2. The shadow maps cost 7.1 in the forest only.
+  The figure costs nothing measurable (153 000 triangles and all): no lighter mesh needed.
+- *Half the measured frame is in no group*: with every group out 31 to 39 ms are left, and
+  with nothing drawn at all 11 to 24: some 15 to 20 ms of passes nobody has named yet (the
+  haze, the finishing passes, the far pass), plus the page's own work (10 to 13 ms a frame
+  on Haven, 4.5 on the Moon; the clouds and the sky are 3 to 3.5 ms of it).
+- *Pixels*: 1.00 against 2.07 against 3.14 MP is some 8 to 10 ms a megapixel at most.
+- *Uploads inside a pass*: 6 to 8 a frame on Haven (40 to 57 KB), 3 to 4 on the Moon.
+
+**A correction to that reading (the sky helper, 21:20 UTC).** The cost test chose its parts
+when it was made, at the end of the route, on the Moon, where the sky says "no clouds" and
+the far forest "no trees". So in these results the sky's group was the far pass, the
+middle and high cloud, the far cells, the shafts, the fog and the lenses, **without** the
+march, the shade map, the field's maps or the far low shell (their rows are missing from
+the table for that reason), and "nothing drawn" still ran every pass of the sky. The
+sky's 24 ms is therefore not the march; by count the likeliest payer is the two upper
+shells (two draws over every pixel of sky, some 8 reads each). Fixed on the sky helper's
+branch (`1067ffc`: the plan made on the view's own world, each sky part measured twice);
+the next link carries it and asks for the benchmark that names the part.
+
+**What the speed helper found in the same results (`45d79bd`, merged).** (a) *With every group out the ground is still drawn, flat, with the small things*: the
+20 / 7 / 27 ms between that and "nothing drawn" were first read as the ground's triangles
+and then **taken back by the helper itself**: plain milliseconds from different moments of
+a test whose baseline drifted from 54 to 125 ms, largest where the drift was. Not a
+finding. The table now measures "the ground not drawn at all" as a group against
+baselines, and says how much less "nothing drawn" is than everything on just before it. (b) *Uploads inside a pass* are all vertex buffers, no
+texture (the lying leaves' 75 KB a frame, cured since; the ground's patch list 8 KB): left.
+(c) *The "unknown" hitches ten seconds in* were shaders made at first use (the trees',
+the far forest's, the shadow casters'): every scene's shaders are now made while loading
+(`App.precompile`); one left, the sky field's, with the sky helper;
+`scripts/shader-first-use.mjs` lists them. (d) **The governor's order is by the families
+now (a behaviour change)**: the cloud march's coarser steps first, then the trees', the
+Sun's beams (live only while drawn), close-up detail, the patches; then cloud shadows, the
+cloud volume, far relief; then what bought nothing, the grass's three among them (they
+headed the order; the whole grass left out now costs time, it hides dearer ground).
+`npm run govsim` passes on a model of these results.
+
+**Decided.** (1) The sky's cost goes before the sky's look: the sky helper finds which pass
+and which pixels pay the 24 ms and halves it, and makes the savings buy the rest. (2) The
+speed helper: names what is left with every group out, names the uploads inside a pass and
+the "unknown" hitches, goes on with the forest's cost, and sets the governor's order from
+the families (the sky's first, then trees and leaves, glow, the ground's, shadows, grass,
+rocks and the figure), with `npm run govsim` before anything is sent. (3) No lighter mesh
+for the figure. (4) The plain benchmark is asked for again on the build after those cuts,
+not now.
+
+### A wood's edge dead straight from the air (2026-11-27, found by the sky helper's motion strip)
+
+From 3 km over the opening place, toward 30 degrees, the wood ended at a ruler line four
+kilometres long (`docs/shots/joined/wood_edge_from_3km_before_after.png`, left).
+**Cause**: the tree line was a contour twice over (the land rule's, by temperature, and
+the trees' own in `treeBlock.js`, by height, which emptied the parkland band below it), and
+the flank there is one of those the maker leaves at one slope: a straight contour.
+**Cure**: one rule ends a wood. The land rule's line wiggles by two noises (`treeRag`
+2 degrees C: a kilometre and a half and some hundreds of metres across, some 150 m of
+height either way); how closed the canopy is goes by the wood's own share
+(`1.5 f f`, what the three class steps times the trees' thinning came to at the opening
+place), not in three steps; Haven's trees keep their own limit 260 m over that line as a
+last stop (`life.trees.line.above`, `band`) and their stunting over the 350 m under it.
+The colour map from the air was made again (`make-world.mjs` gave the same land to the
+byte, `make-world-maps.mjs` the new `haven_day_*.jpg`).
+**A side effect caught in its picture**: three trees appeared within 15 m of the opening
+place (two firs across the mountain): the opening place is kept clear of trees within
+22 m (`life.trees.clear`, as the rocks keep theirs), and the view is as it was
+(`opening_run_treeline.png`).
+**Behaviour changes**: every wood's upper edge on Haven is ragged, with glades below it and
+tongues above (the tree line itself has not moved on average); woods near the line are a
+little thinner or denser from place to place than before. `scripts/land-sketch.mjs` draws
+the rule from above in seconds (`wood_edge_rule_before_after.png`).
+**Checked**: every no-browser test (the sky model's timing line is a coin toss on this
+machine: the sky helper is asked to make it a ratio); the opening view, from 3 km, from
+6 km. Not yet on the link.
+
+### The second joined build of 2026-11-27 (17:30 UTC): more cuts, mist from the shore, a clean winter (sent: PR #43, main daa009f)
+
+On top of main 6fac2be, this branch at `219fe4b`: the **speed helper** to `830d621` (only
+the cells that can carry a flower are handed over, flowers' and near trees' corners shared,
+the grass's choosing skipped while nothing moves: the opening frame 1.75 M triangles for
+3.07 M two links ago, the forest view 1.81 M for 3.17 M; the cost test also measures the
+savings in seven families; `?debug=grasswhole`; the build check fails on the marks of an
+unfinished merge; `scripts/all-node-checks.sh`), the **sky helper** to `8e58ba3` (an eye
+inside the mist is veiled by it: the shore has mist, no lid; the weather model takes the
+life's season; the heaps looked at in motion from 3 km: nothing pops; NOT its `407db74`,
+the anvil in progress), the **seasons helper** to `012dc2f` (the lying leaves' buffer goes
+to the GPU only as far as it changed; lying leaves and grass blades go under new snow: the
+bright dots on winter's snow were flattened grass tips; the land's painted snow keeps a
+wider margin on its own day; the ground's shading costs the same as before pieces 3 to 5
+by `ground-cost-run.sh`).
+
+**Checked** (builds of `a21979f`, `fe0be39` and `219fe4b`, each the one before plus a
+helper's push): every no-browser test (35) on each; the whole smoke with the Mars benchmark
+at `--dsf 0.5` on the first two (the benchmark's code is the same in the third), `smoke
+--no-bench` on the third; noon from the air and the mist's view on the first (as on the
+link); the opening view with the character running on the first and third; winter's opening
+view on the second (dots) and third (clean): `docs/shots/joined/`.
+
+**Asked of the owner**: as below (one plain Haven benchmark in Sharp, the paced
+`?scale=0.775` run, the character, the Meshy plan), on this build.
+
+### The joined build of 2026-11-27 afternoon: the frame-rate cuts, the mist, the seasons' ground, smoother clouds
+
+**Sent 2026-11-27 15:10 UTC: PR #42, main at 6fac2be** (pictures of that build:
+`docs/shots/joined/`). The checkpoint asks the owner for a plain Haven benchmark in Sharp,
+the paced `?bench=haven&scale=0.775` run, a word on how the character moves, and the Meshy
+plan. **Next**: the owner's reply; meanwhile merge the helpers' newer work (the sky's
+`8e58ba3`, the speed helper's `c4850cc` once its browser checks are in), check it as this
+build was checked (`scripts/all-node-checks.sh`, `smoke --no-bench`, `smoke --dsf 0.5`,
+three pictures), and send it as the link after.
+
+This branch at `e8f01b1` and later holds, beyond the link of the rigged character (main
+63b8282): the **sky helper's two lists** to `17d10e2` (the mist drawn again, `HELD = false`
+in `fogSheet.js`, fading out as the eye sinks under its top, so from a lake's shore there is
+no lid; no cloud march and no laid layers under a clear sky; the shade windows drawn only
+when something moved; the march's targets invalidated; a smooth outline for the near heaps;
+"everything out" in the benchmark takes the sky out too), the **speed helper's cuts** to
+`5534aac` (grass handed over block by block: 1.96 M triangles at the opening view for 3.05;
+partial clears given up; the benchmark counts GL work by stop, tests savings in groups, and
+`?scale=` runs are paced), and the **seasons' pieces 3 to 5** to `0047aad` (leaves that lie
+and are kicked up, snow that comes and goes with the season, grass and flowers by the
+season; governor steps `leaf-carpet` and `snow-edge`, not yet measured on a phone).
+
+**Checked on the joined head** (build of `e8f01b1`; only notes and the smoke script after
+it): the build; every check that needs no browser (31; the sky model's "a snapshot in under
+600 ms" line fails while a browser run shares the machine and passes alone); `smoke
+--no-bench` at the phone's shape; the whole smoke with the Mars benchmark and its cost test
+at `--dsf 0.5` (19 checks; at the phone's shape the cost test, 123 steps a view now, does
+not end inside the script's 45 minutes on this machine: the first try "failed" seven checks
+that were one time-out); noon from the air (soft-edged heaps), the mist's view (key 6: a lit
+sheet over the lake at dawn) and the opening view with the character running, looked at.
+
+**On the helpers' branches, for the link after this one**: the sky's third list
+(`8e58ba3`: an eye inside the mist is veiled by it, so the shore has mist and no lid; the
+weather model takes the life's season; the heaps looked at in motion from the air: nothing
+pops; the anvil being written) and the speed helper's further cuts (`c4850cc`: only the
+cells that can carry a flower handed over, shared corners for flowers and near trees: the
+opening frame 1.75 M triangles for 3.07 M on the old link; `scripts/all-node-checks.sh`
+runs every no-browser check), its browser checks still running.
+
+**Asked of the owner**: one plain Haven benchmark in Sharp (the first with the sky's true
+cost cut, the grass by blocks and the rigged character: its cost table's `figure` row says
+what a lighter mesh for the figure would buy, 153 000 triangles today); the paced
+`?bench=haven&scale=0.775` run; how the character moves; which Meshy plan the model was
+made on.
+
+**Known wrong, in hand with the helpers**: in winter the fallen leaves lie as bright dots
+on top of new snow (seasons, asked); the lying leaves' buffer may be handed to the GPU
+every frame (seasons, asked to count); mist on the water seen from its own shore is simply
+not there (the cure is the weather veil knowing of it: sky); the storm's anvil is flat
+(sky); nothing of the sky's new turns has been looked at in motion (`npm run stability`,
+two hours: sky); the land's own painted snow is grey-lilac in shade beside white new snow.
+**Looked at, nothing broken**: the owner's picture (build 8c8ff89) of "huge flat" shapes on
+a steep slope: the pale flat triangle is a boulder's face beside the camera (the camera sits
+low behind the character on a slope of rocks), and the coarse blades are the grass at ten
+savings on at 21 fps: the cure is the frame rate (fewer savings), not the grass.
+**Not done**: steady flight is nearly a still pose.
+
+### Where the helpers stand (2026-11-27 12:15 UTC) and what the next link needs
+
+This branch (head 6da582c and later) is ahead of the link (main 63b8282) by: **seasons
+pieces 3 to 5** (leaves that lie and are kicked up, snow that comes and goes, grass and
+flowers by the season: `0ab73e7`; its cost on the ground's shader asked for and not yet
+known), and the **sky helper's second list so far** (`2b4b133`: the mist made mist, still
+held by `HELD` in `fogSheet.js` until its picture from the shore; the sky's work paid every
+frame cut: no march and no laid layers under a clear sky, the shade windows drawn only
+when something moved, the probe every fourth frame; the benchmark's "everything out" now
+takes the sky out too, with four new parts). Not yet here: the **speed helper's branch**
+(`ccr-6f4f9272-speed`: counts by stop in the benchmark, the cost test in groups, grass
+handed over block by block, partial clears given up, `?scale=` runs paced), waiting on
+its own pictures and smoke.
+**The next link** = those three together, after: a full `npm run smoke` on the joined head,
+Haven's opening view from the ground and noon from the air looked at, the seasons' cost
+known. Then ask the owner for one plain Haven benchmark in Sharp (the first with the sky's
+true cost cut and the rigged character).
+A smoke and two Haven pictures of 6da582c were started at 12:12 (`chain_m5.sh` in the
+session's scratchpad; results in its `smoke_m5.txt`, `log_m5.txt`, `m5/`).
+
+### The owner's rigged character (2026-11-27): a skeleton, eight clips and its own colours
+
+**On the link since 63b8282 (PR #41)**, with the sky helper's heaps (the fog sheet held back).
+Asked of the owner: how it looks standing, walking, running, sprinting, jumping, landing,
+hovering and flying; a plain Haven benchmark in Sharp; and which Meshy plan the model was
+made on (for `docs/ASSETS.md`).
+
+The owner sent `Chinese_Swordsman_AllAnims_30mb.glb` ("here is the model with the animations
+rigged"), made with Meshy as asked: kept as sent in `assets-src/hero-rig/`. In it: one
+surface of 153 000 triangles cut into many small pieces for its picture (163 000 vertices),
+a Mixamo skeleton of 24 joints, **eight clips** (Idle 2.0 s, Walk 1.03, Run 0.63, Sprint
+0.47, Jump 1.87, Hover 2.97, Flight 2.97, Landing 3.97), and three 4 096 pictures (colour,
+normal, metal/roughness); meshopt-compressed and quantised (glTF-Transform).
+
+**It replaces the hand-made binding** (the sculpt bound to the game's limbs and cloth, all
+of the sections below): that path stays in the repository and is what a device gets if the
+rigged files do not load or its shaders cannot be made, and is no longer worked on.
+
+**How** (`node scripts/make-hero-rig.mjs`, 2 s):
+- `scripts/hero/glb.mjs` reads the GLB in Node (meshopt and quantisation decoded).
+- Written: `public/data/hero_rig.bin` (10 MB: the skeleton with parents before children,
+  the clips read 30 times a second, three meshes: the whole surface, a lighter one, and the
+  shape alone welded and reduced to 24 000 triangles for the shadow map) and
+  `public/data/hero_rig.jpg` (the colour picture at 2 048). Nothing of the surface or the
+  motion is changed. One matrix (`root`) fits the figure to the game's frame: the soles
+  0.93 m under the origin as it stands in Idle, 1.88 m tall (the file: 1.65 m).
+- `src/hero/heroRig.js` (plain numbers, the game and Node alike): a clip read at a time,
+  the joints' places, the matrices the surface is drawn with.
+- `src/hero/heroAnim.js` chooses the clips from the state `hero.js` already works out:
+  Idle, Walk, Run, Sprint by the pace, the three gaits in step (one phase, each read from
+  where its left foot is furthest forward) and played faster or slower with the pace; a
+  jump or a fall on foot: the Jump clip's rising and falling frames by the vertical speed;
+  after a touch-down the Landing clip from its contact, more of it the harder the landing,
+  played 1.7 times as fast as made; in the air Hover, and Flight by how much it flies (read
+  there and back: it is not a loop). Where the game moves the body itself the clip's hips
+  are held (a jump's rise, the flight's lean: the game lays the body along its flight).
+  Each clip is put on the game's ground by its own measure (the gaits tread 5 cm over
+  Idle's floor in the file).
+- `src/hero/heroRigMesh.js` draws it: skinned in the vertex shader from 72 uniform vectors
+  (no texture read for a vertex), coloured from its picture, lit by the game's light, both
+  sides (the robe opens). `hero.js`: with a rig the body no longer leans, twists, bobs or
+  crouches by itself and **the cloth is not worked out at all** (0.4 to 0.7 ms a frame of
+  the page's work saved).
+- `node scripts/hero-rig-preview.mjs --clip Run` (frames of a clip, or `--state
+  "foot=1,speed=5.5"` for the game's own choice) draws it without a browser in a second.
+
+**Changed for the player**: the character is the owner's own, with the owner's motion and
+colours; no simulated cloth (the robe and hair go with the skeleton; they do not stream).
+
+**The robe and hair in the air** (no cloth is simulated): every vertex has a number for how
+loose it hangs (`loose`: its distance from the middle line of each bone against the girth of
+what the bone carries, measured as the file stands; the hair by its colour in the picture
+and how far below the nape), and what is loose trails down the air going past the figure
+and flutters (`heroRig.js` `flowed`, the same sum in the vertex shader; `hero.js` works out
+the flow: against the motion, up to 0.22 m for free cloth, a light breeze standing still).
+A cheap stand-in for cloth: it shears, it does not fold or collide.
+
+**Not done / to look at next**: the normal and roughness pictures are not used; steady flight is the Flight clip
+read slowly there and back with the hips held (little life); footfall dust still keeps the
+old gait's time; the file is 10 MB (positions as floats, an unwelded lighter mesh); cost on
+the phone not measured (153 000 triangles, and no cloth simulation).
+
+### The owner on build 8c8ff89 (2026-11-27): "a constant t pose", "the running cape still look horrible"; Meshy
+
+The owner, with two screenshots (a run on a slope, super speed among boulders): "The running
+cape still look horrible the models is doing a constant t pose now as well instead of using
+the hands to run". And then: the model was made **on Meshy**.
+
+**Done (on the link since c7195f9, PR #40):**
+- The arms hang a little out from the sides (`hero.js`, `OUT` 0.24) and drive the run, bent,
+  forward and back; at super speed they trail. Holding them where the sculpt holds them
+  (8c8ff89) cured the torn hip and read as a T-pose: not acceptable to the owner.
+- What lets the arms come in: **across a join the lesser garment gives way** (body, skirt,
+  sleeve, hair: `heroBind.mjs`, `membership`, `RANK`). The skirt keeps its own rule right up
+  to a sleeve; the sleeve is the skirt's at the join and its own from some way off. So an
+  arm at the side stretches its own sleeve where it is joined (a fold) and no longer dents
+  the skirt through itself (the hole at the hip).
+- On foot the wind of the figure's own pace pushes the cloth with 0.6 of its weight (it was
+  three times, set for the old short cloak: the gown flew out flat behind a runner); 1.5 at
+  super speed.
+- Drawn-out edges now: hover 250, walk 1 000, run 1 400 (bound 1 600); super speed 1 300,
+  the kneel 4 200 (bound 4 500). More than with the arms held out (8, 88, 398): that is the
+  price of arms that move on a model whose sleeves are fused to its body.
+
+**The real cure is a rigged model, and the owner is getting one.** Meshy rigs a humanoid and
+gives it walking and running, with a library of some 500 more motions; its "3D Agent" chat
+can remesh, rig and animate in one conversation. The owner was given the words to paste:
+remesh to about 150 000 triangles keeping the A-pose, rig as a humanoid, add idle, walk,
+run, sprint, jump, fall, landing and any flying or hovering motion, keep textures, one GLB
+with the skeleton and all animations (Mixamo skeleton, the default). Meshy will not rig a
+model over 300 000 faces. **When that file comes**: a new path beside this one (do not
+patch the binding further): read the GLB's skin (joints, weights, inverse bind matrices)
+and its clips, play them by the game's states (stand, walk, run by speed, super, jump,
+fall, land, hover, fly, boost; blend by the same numbers `hero.js` already works out:
+`foot`, `flight`, `boost`, `air`, gait from speed), and keep the simulated cloth only as a
+small extra on the hair and the ends of sleeves and skirt if it still looks right. Colours
+come from the file's own texture if it has one (ask: the first file had none).
+`docs/ASSETS.md`: made by the owner with Meshy; check Meshy's terms for the owner's plan
+when recording the rigged file (the owner's account, the owner's right to use its output).
+
+**Also in the owner's screenshots, not yet looked at**: grass blades near the camera drawn as
+huge flat triangles on a steep slope; 21 to 27 fps with 10 savings on at 2.06 MP.
+
+### The owner on build 42da110 (2026-11-27): the outfit still glitchy, the hands wrong; Haven at 18 fps
+
+The owner, with two runs of the benchmark at a fixed size: "the cape and outfit for the
+model is still glitchy when in movement and not and the hands as well they look strange
+not like the model file I gave you".
+
+**What was wrong, seen by drawing the game's own standing pose** (`hero-preview --pose idle`;
+until then only the sculpt's stance, flight and the run had been looked at):
+- *The hands.* Only the fingers were skin: the cuff's silk label ran over the back of the
+  hand and the thumb (a white glove). And the hands were half cloth: the blend of garments
+  across a join spread the sleeve's cloth into the hand, which was then drawn out of shape
+  by the sleeve. Now everything joined to a hand's skin within 10.5 cm of its middle is
+  skin (`make-hero.mjs`), and skin and boots are the body's alone (`heroBind.mjs`,
+  `membership`).
+- *Glitchy standing still.* The game's poses brought the arms in to the sides (0.13 rad
+  out; the sculpt holds them 0.585 out). Each wide sleeve was pressed through the skirt and
+  the join between them tore it at the hip. **The arms are now held out as sculpted in
+  every pose** (`hero.js`, `OUT`): standing, the figure is the model as it was sent, with
+  the cloth breathing. The run no longer pumps bent arms: a small swing, swept back as the
+  pace rises, sleeves streaming.
+- *The rule that kept the gown off the legs (42da110) tore the skirt* in a ragged line at
+  the thigh in every pose (where a vertex passed the end of a leg's capsule). Taken out
+  again: without it the gown is whole and the legs show only where the gown is open, as
+  sculpted. (The 3 600 gown vertices "inside a leg" were its lining.)
+- Drawn-out edges now (`hero-bind-test`, full mesh): hover 8, walk 88, fly 24, fast 90,
+  take-off 36, run 398 (bound 600); super speed 492, the kneel 1 208 (bound 3 000).
+
+**Read those two runs with care** (the speed helper's first counts, 2026-11-27 09:26,
+`docs/briefs/phone-speed-2-report.md` on `ccr-6f4f9272-speed`): `?scale=` switched the
+frame pacing off, so both ran flat out (52 fps at the first stop of the floor run) and slid
+stop by stop, most likely with heat; the "two refreshes or five" pattern is an unpaced
+58 ms frame, not work done every other frame. By count every Haven stop at rest hands the
+GPU the same frame (23 passes, about 150 draw calls, 3.0 M triangles, 32 KB of uploads),
+nothing grows with time, no texture is uploaded inside a pass; 57 % of all triangles are
+grass and flowers; 7 passes a frame begin without a whole clear, 5 of them the sky's. The
+plain benchmark (28.8 fps, the opening view at 23.9) remains the honest measure.
+
+**Haven is too heavy** (`docs/benchmarks/2026-11-27-haven-42da110-fixed-size.txt`, the
+picture held at 2.25 MP, so the governor took no step): everything on, Haven 18.1 fps, its
+stops after the first at 14 to 17 with half the frames over 83 ms; every saving on, 34.8,
+and still a third or more of the frames late at three stops of five. That answers the last
+reader's question (savings do cure, and are not enough), and makes the job cost, not the
+governor: `docs/briefs/phone-speed-2.md`, for a helper. Rivers that run (the water
+helper's piece 1) are held back from the link until the phone has room: this branch
+carries a revert of that merge for the link's sake, **to be reverted again once the link
+is out** (and the water branch must not merge this branch in between).
+
+### The owner on the character and the eleventh phone results (2026-11-27, on build 49e4294)
+
+The owner: "The model was made by me and when im running as the model it looks glitchy
+specially the legs and the cape is still really glitchy on flight and when im running also
+the running animation and flying animation could all use alot of work I want the cape to
+flow much smoother without overlap glitching happening to the outfit the model is wearing",
+with a Haven benchmark in Sharp (`docs/benchmarks/2026-11-27-haven-49e4294.txt`: 28.8 fps,
+6.3 % late; Haven ledge 23.9 fps with 32 % late at 2.67 MP, sun 13 %, ship 19 %; the page's
+own work 8.0 ms, the character 1.3 to 2.1 of it; 69 quality steps, features off 29 times and
+back on 29).
+
+**Done for the character since that build** (all in the next link):
+- *The cloth turns the sculpt as well as moving it* (see "The owner's sculpt in the game":
+  49e4294 moved it only, and every carved fold was sheared: the "glitchy cape").
+- *The legs kept out of the gown by a rule* (every cloth vertex on the side of each leg it
+  was sculpted on): **taken out again after 42da110**, it tore the skirt at the thigh (see
+  above).
+- *Flight: arms swept back, sleeves streaming* (`hero.js`, the cruise, boost and take-off
+  poses). One arm reaching ahead is right for a caped suit and wrong for a robe: the sleeve
+  hid the hand, hung ahead of the head, and drew the join between sleeve and skirt out into
+  a sheet (4 000 drawn-out edges in fast flight; 270 now). The arms ride the air and the
+  legs trade places slowly, so the pose is alive.
+- *A sleeve standing on end over the back in flight*: the breeze that keeps the cloth
+  alive blew "from ahead" in the body's frame, which is toward the back of an upright
+  figure and upward for a flying one. It now turns toward the feet with the flight amount.
+- *The run*: a stride instead of a pendulum (the thigh further and quicker forward, the knee
+  folding as the leg comes through and giving as the foot takes the weight), more lean, the
+  shoulders turning against the legs, the weight tipping over the standing foot, the body
+  riding the stride (1.2 to 4 cm).
+**Changed for the player on purpose**: the flight and take-off poses, the run's motion.
+**Not done**: the hands are open in every pose; the head does not turn or look; nothing
+eases between the run and a stop beyond the gait's fade; super speed's sleeves whip
+roughly (bounded in `hero-bind-test`).
+
+**The results, read** (one reader with the governor's simulation, 2026-11-27; no file
+changed, because no change it tried survived the simulation):
+- against the tenth: frames of three refreshes or more 8.4 -> 6.3 %, the picture 2.59 ->
+  3.41 MP on average; Haven's heavy stops as late as before with 1 MP more (ledge 25.9 ->
+  23.9 fps, sun 28.9 -> 27.8, ship 26.7 -> 27.1); the Moon steady.
+- **the one large, believable number: with nothing drawn a frame takes 47.0 / 54.5 / 39.6 ms
+  in the three cost views, where the tenth had 22.7 / 26.1 / 26.2.** Something paid every
+  frame whatever is on screen has come in since e9d4888, 13 to 28 ms of it by this measure,
+  and the benchmark's "everything out" does not take it out: the sky's own passes are the
+  first suspect (the clouds' shade map, the field's maps, the fog sheet, the upper cloud),
+  the shadow maps the second. Handed to the sky helper. Every single saving in the tables
+  is noise (from the air `tree-leaves` reads 18.2 ms with no tree drawn).
+- it is not the tenth's hunting: savings follow the route (off at the ledge and the sun, back
+  at the wall, off again at the ship, a cycle in 36 s); no trial on Haven reached a verdict,
+  a jump closing each after 12 s. 2.67 MP is not the floor (1.60 is) but the level a Sharp
+  visit starts at and holds from both sides (`governor.js`, KEEP).
+- a hole the simulation's cases miss: at one view for five minutes with a share of frames
+  late whatever is drawn, the governor ends with most savings on in 6 to 8 runs of 8 (a
+  trial closes "as cured" after three quiet seconds without checking; the share left alone
+  is capped at 12 %). Nine kinds of change were tried; each failed an existing case or
+  moved the failure. Scratch files of the attempt were in the session's scratchpad
+  (`gov11/`), not kept.
+- **what would settle it, on the phone**: two runs of the Haven benchmark with the picture
+  held at one size, `?bench=haven&scale=0.775` and `?bench=haven&scale=0.775&debug=floor`:
+  the same late shares at the ledge and the ship in both means the governor should hold
+  quality and its trial rules need a rework; clean with every saving on means savings do
+  cure and the cost test should measure them in groups. Asked of the owner.
+
+### Helpers running since 2026-11-27 04:40 UTC (the owner: "you can use more than one session ... no more than 4")
+
+Three helper sessions on machines of their own, each with a brief in `docs/briefs/`, a
+branch of its own begun from this one, a report beside its brief, and one line to this
+session after each piece. This session merges their branches as they build, keeps the
+character, and sends the links.
+
+| Job | Brief | Branch | Session | Says when done |
+| --- | --- | --- | --- | --- |
+| The sky's known faults (empty noon sky first, the far storm, the disc, the weather views, clouds from above) | `sky-faults.md` | `ccr-6f4f9272-sky-faults` | `session_01R5Bri3JsgPNqFWmnrwMeAB` | `SKY-FAULTS-DONE` |
+| Living water (roadmap 12.3) **parked 2026-11-27 08:05** to free a session for the speed job: piece 1 (rivers that run) is merged and on the link; waterfalls and the far ribbon are done on its branch (head 1df6f92, last commit seen to draw: e395cfe); the sea, puddles and spate are built and never pictured. To take it up again: a new session from `living-water-report.md`, "Parked on 2026-11-27" | `living-water.md` | `ccr-6f4f9272-water` | `session_01R5Brhz8fvucj2b9DbzR7fj` (archived) | parked |
+| Haven at a steady 30 on the phone (counts first, then cuts, then the governor) | `phone-speed-2.md` | `ccr-6f4f9272-speed` | `session_01R5Bri3Vc6gREhGM2yuwUwB` | `SPEED-DONE` |
+| Seasons (roadmap 12.4: a year of its own and one rule, leaves that turn, fall and pile up, snow that comes and goes, grass and flowers by the season) | `seasons.md` | `ccr-6f4f9272-seasons` | `session_01R5Bri2SJsiHEniM3EYxxpQ` | `SEASONS-DONE` |
+
+Water and seasons both edit the ground's shader (`terrainMaterial.js`): each keeps its
+edits in marked blocks and merges this branch before every announced push; clashes are
+resolved here. If a helper's turns keep ending in an error, `get_session` says why (a usage
+limit: start a new session from the brief and the report). Do not read a helper's
+transcript with `list_events` (it floods the context): ask it, or read its branch.
+Still to do here once the sky helper's fixes are in: the cold code review of the sky that
+was lost with the other session, and a fresh set of final pictures with the visual critic.
+
+### The owner's sculpt in the game (2026-11-27)
+
+**What came.** `Silver_Plumage_Sentinel_compressed.glb` (kept in `assets-src/hero/`): the
+owner's character as a sculpt. One fused, closed surface of 1.84 million triangles with
+positions and normals and nothing else: no colour, no picture, no skeleton, no animation,
+standing with the arms held out and down. A statue, in other words; the game's figure flies,
+walks, kneels and has cloth in the wind.
+
+**What was decided.** The motion stays the game's own (`hero/hero.js`: nine rigid parts;
+`hero/robe.js`: 501 cloth particles for skirt, sleeves and hair), and the sculpt's surface is
+made to go with it. No new animation system, no skeleton file, nothing bought.
+
+**How (`node scripts/make-hero.mjs`, 25 s, writes `public/data/hero.bin`, 5 MB):**
+1. read and welded (`scripts/hero/lib.mjs`);
+2. *materials* by seeds placed by hand in front, back, side and top views
+   (`scripts/hero/seeds.mjs`): every vertex takes the label of the seed nearest over the
+   surface, where crossing a crease costs dear (silk, hair, skin, silver, inner robe, boot);
+3. *colour* from the owner's design, hollows darkened so the carving reads without a
+   picture; kept as the root of the albedo with the material in the fourth number;
+4. *reduced* with meshoptimizer to 120 000 triangles (the picture) and 24 000 (the shadow
+   map, and the picture under the governor's `figure` saving);
+5. *fitted* to the game's frame (hips at the origin, soles at -0.93 m);
+6. *bound* (`scripts/hero/heroBind.mjs`): each vertex is carried by up to two rigid parts
+   beside the torso, by how near it is to their middle lines; and where it is loose cloth
+   it goes instead, by its share of cloth, with the simulated cloth: with the three
+   particles round the place on its garment's simulated sheets nearest it, each of which
+   **turns and moves** the sculpt round it as a small rigid piece (the sheet's own axes
+   now against its axes as the sculpt stood). Garments (body, skirt, each sleeve, hair)
+   come from a second set of seeds, put right by where they are, and **blended across
+   their joins** over some 6 cm of surface; where rules are blended each keeps its share
+   and they divide four particles between them. A particle's turn and move are evened out
+   over 24 neighbours of its garment (the simulated skirt is three panels that part at
+   their slits; the gown is one piece).
+The game (`hero/heroSculpt.js`) does that sum in the vertex shader from one small float
+texture of matrices written once a frame (`hero/heroPalette.js`: the same sums in the game and in the
+tools), and draws only the surface's outside. The cloth's own mesh is no longer worked out.
+
+**What was tried and did not work** (do not go back to these):
+- binding each cloth vertex to its nearest place on a simulated sheet, or carrying it by
+  the particles' turning frames: the sculpt is one fused surface, sleeve joined to skirt
+  where they touch, and it tore into shards along every such join;
+- cutting the surface apart at the joins: no shards, but ragged holes (behind a sleeve that
+  touches the skirt there is no skirt: the statue has one skin);
+- moving a cloth vertex by its particles' shifts alone (no turn): no tears, and every fold
+  carved into the gown was sheared as the sheet under it turned: crumpled foil in every
+  pose but standing, worst from behind in flight (the first link, 49e4294, has this). Nor
+  was it the weights' rounding or which particles were chosen (measured: the fold between
+  neighbouring faces changed by 17 degrees on average either way);
+- drawing both sides: the cloth's two faces lie a centimetre apart and cross in motion,
+  the inner one showing through as dark rags. Only the outside is drawn.
+- cutting only the sleeves off the skirt and closing each side's hole (a fan to its middle,
+  then lacing it shut side to side): the stretched sheet in flight went (2 700 drawn-out
+  edges to 400), but the holes are areas, not lines (half the closing triangles were over
+  12 cm long as the sculpt stands), and the closings stood out of the sleeves as spikes in
+  the walk. To do it properly each hole needs a real patch (triangulated in its own plane,
+  with points inside it that are bound as cloth). Not worth it yet: in the game's flight
+  view, from behind, the sheet is hidden by the body.
+
+**A cold review of the game's side** (one reader, 2026-11-27, replays in Node; nothing that
+would break on a phone: RGBA32F by the path three's own bone texture takes, six
+attributes, eight textures). Mended from it: the cloth's normal and the hair's direction for its glints now turn with
+the cloth (they are carried by the same matrices as the place); the test runs super speed,
+the kneel and the take-off too; the feet's contact shade sits at the soles again; the
+start no longer waits for ever on the file (30 s); a device that cannot make the sculpt's
+shaders gets the built figure.
+
+**Seen in the game** (Mars, the ledge, `?hero=1&heropose=hover|stand&posedir=front|fly|walk&posedir=side&fov=36`):
+whole and right in each; from behind in flight one looks up the gown at the boots.
+
+**Tools.** `node scripts/hero-bind-test.mjs [--list]` (standing gives the sculpt back; in
+the game's poses the surface is not torn). `node scripts/hero-preview.mjs --out f.png [--pose stand|hover|fly|fast|walk|run]
+[--yaws 0,90,180] [--labels | --garments | --parts | --cloth] [--lod 1] [--twosided]`
+draws the file without a browser in a second (the game's own pose and cloth code runs in
+Node). `scripts/hero-cost.mjs` still guards the cloth; its reference was written anew
+because the sleeves' sheets were moved to where the sculpt's sleeves hang.
+
+**Changed for the player** (all on purpose): the figure is the sculpt; the old figure's
+joints moved a little to the sculpt's (shoulders, hips, lengths in `heroModel.js`), so the
+cloth and the limbs' swing are slightly different; the sleeves' cloth hangs from the whole
+arm.
+
+**Known wrong / not done**:
+- pearls, tassels, brows and lips have no seeds yet (they take the colour of what they lie
+  on: the face has no brows or mouth colour); a hair-coloured band inside the collar;
+- where a sleeve touches the skirt the cloth between them stretches when the arm moves far
+  (a fold, by design). In flight one arm is held out ahead and that fold is drawn out into
+  a thin sheet from its sleeve back to the skirt (`node scripts/hero-bind-test.mjs` counts
+  it: some 2 700 edges in `fly`, bounded at 6 500). The cure would be to take the sleeves
+  off the skirt in the sculpt itself (close the two skins where they touch), a modelling
+  job, or a flight pose with both arms back;
+- the hair over the brow is the sculpt's fringe (flush with the face, down to the eyes): it
+  is hair-coloured on purpose;
+- the kneel after a hard landing bends the legs far inside the gown: the knee shows through
+  ragged cloth for the moment it lasts (`hero-preview --pose land`);
+- the figure built in code, drawn only if the file is missing or a device cannot make the
+  sculpt's shaders (asked once, twenty frames after they are first used: `App.updateHero`,
+  `HeroSculpt.drawable`), now has the sculpt's joints and its old pieces: it stands 4 cm
+  off the ground with arms too long. An emergency figure, not a second character;
+- cost on the phone is not measured: 120 000 triangles and 13 texture reads a vertex; the
+  governor's step `figure` (the 24 000-triangle mesh) exists and its `buys` is a guess
+  until a benchmark's cost table shows it;
+- the file is 5 MB (positions and normals as floats; halving it is easy and not done).
+
+### Sent 2026-11-25 (late morning): the third link of the rich-and-smooth work, with the new sky
+
+The owner: "Give me a link with everything done merged". This link is ccr-aa39490a-qiw63x at
+173afd5 (PR #37): **the sky by rule** (packages A to D: the day's weather, the clouds of many
+kinds, their shade on everything lit from one map fixed to the world, rain, lightning, thunder
+and wind where the traveller is), the fourth round (trees T4, from above A6, the air and the
+mountains L4 so far, flowers F4), the field's lists every two seconds (`listClock.js`), Haven's
+weather views (keys 6 to 9, the menu's Views), the fog and the lenses on the governor's ladder.
+**Known wrong in it** (being fixed by the helpers, see below): the model's low heaps are not
+drawn (noon over the ranges is an empty sky: `docs/shots/sky/main-noon_air-de185f9.png`; the
+stub's fair heaps did draw, so the fault is in what the model hands the clouds); a storm 64 km
+off is a pale ghost at the horizon; a pale hard-edged disc in the front's view; the weather
+views look into hillsides (A3 is moving them). Until de185f9 the field was the stub's 'fair'
+test pattern whenever the URL had no switch (lesson in CLAUDE.md). The sky's cold code review
+(`review-sky`, five parts with refuters) is still running.
 
 ### Sent 2026-11-25 07:10: the second link of the rich-and-smooth work (read this first)
 

@@ -3,16 +3,19 @@
 // come from world.surface.
 import * as THREE from 'three';
 import { WAVE_GLSL, LIFTED, WAVE_STEPS } from '../water/waves.js';
+import { FLOW_UNIT } from './chunkBuilder.js';
+import { RIVER_GLSL } from '../water/river.js';
 import { CONFIG } from '../config.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { FACES } from './cubeSphere.js';
 import { SKY_UNIFORMS } from '../sky/skyGlsl.js';
 import { SHADE_READ_GLSL, SHADE_WET_GLSL, CLOUD_SHADE_UNIFORMS, CLOUD_WET_UNIFORMS } from '../sky/cloudShade.js';
-import { GRASS_GLSL, FLOWERS_GLSL, GRASS_GROUND } from '../life/grassRules.js';
+import { GRASS_GLSL, FLOWERS_GLSL, GRASS_GROUND, KINDS } from '../life/grassRules.js';
 import { PAINT_LEAF } from '../life/trees.js';
 import { FAR_GREEN_GLSL } from '../life/farTreeForm.js';
 import { FAR_GROUND } from './farGround.js';
+import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 
 // Holds an albedo map's brightness (relative to its mean) inside the range the real ground
 // spans, with soft knees: a mosaic also records the shading of steep slopes, haze and
@@ -41,11 +44,18 @@ vec3 albedoRange(vec3 t, vec2 r) {
 // a place `rel` metres from the camera, from a map fixed to the world.
 const CLOUD_OVER_GLSL = SHADE_READ_GLSL;
 
-// The near ground asks about the cloud over it at its vertices: patches up to this many
-// detail tiles across (their vertices are then at most 20 m apart, and the cloud's heaps
-// are cut from a noise whose cells are 80 m: between two vertices it is all but a straight
-// line). The shade's clean edge is still cut at every pixel, from the numbers handed on.
-const CLOUD_VERT_TILES = 12.5;
+// The ground asks about the cloud over it at its vertices, not at every pixel: patches up to
+// this many detail tiles across, which since 2026-11-27 is every patch but the horizon's. (It was 12.5: patches
+// to 800 m, vertices 20 m apart. A patch of edge S stands 0.95 S to 1.9 S off and has a vertex
+// every S/40: a vertex every d/38 at most at distance d, against the shade atlas's 55 m a texel
+// to 7 km, 220 m to 28 km and 1.5 km beyond: at most 1.5 texels a vertex but for the last 4 km
+// before the world window takes over. The atlas is already the mean over its texel. From 3 km
+// up every ground pixel paid two reads for it.) The shade's clean edge is still cut at every
+// pixel, from the numbers handed on.
+// (But not the land at the horizon, patches wider than 256 tiles, 16 km: where the vertical
+// turns within a triangle what is handed across it goes wrong in a thin band, as the sky's light
+// did (SKY_VERT_TILES, the ground-cost helper's finding). Those are few pixels.)
+const CLOUD_VERT_TILES = 256;
 
 // One instance per drawn chunk; its sixteen numbers (written in terrain.js):
 //   aI0 = xyz the chunk's centre relative to the camera, w the distance where it has fully become its parent
@@ -83,8 +93,16 @@ uniform vec4 uWind;          // xyz: where the wind blows to (unit, planet axes)
 uniform vec3 uWave;          // x: the waves' height scale (m), y: 1 if the surface itself is lifted, z: time (s)
 uniform vec2 uTide;          // x: the sea's level against the level its shore is mapped at (m, 0 or below: the map is the highest tide)
 ${WAVE_GLSL}
-out vec2 vGrid;
-out vec2 vDetailUv;
+// [ground cost] (one row for the two: a phone is promised fifteen rows of varyings, and the sky's light below takes two)
+out vec4 vGD;
+#define vGrid vGD.xy
+#define vDetailUv vGD.zw
+// [ground cost] The sky's light as far as it does not depend on the surface's normal: the
+// level-ground table's answer for the place (lightingGlsl.js, skyThere; asked for by every
+// pixel from 3 km up), and the sky's light on level ground there (the air of a wood: asked
+// for by every pixel of forest). Both are smooth over a patch.
+out vec3 vSkyThere;
+out vec3 vSkyUp;
 out vec3 vRel;
 flat out vec3 vTanU;         // the cube face's two axes laid on the ground at the chunk's centre
 flat out vec3 vTanV;
@@ -194,10 +212,12 @@ void main() {
   // shading must see the shading done here as well as the pixels')
   vSun = vec3(0.0);
   vHazeT = vec3(1.0); vHazeL = vec3(0.0); vHazeG = vec3(0.0);
+  vSkyThere = vec3(0.0); vSkyUp = vec3(0.0);
   vCloud = vec4(1.0, 1.0, 0.0, 0.5);
   vFlowerFields = vec2(0.0, 0.5);
   if (uPlain > 0.5) return;
   vSun = directSun(uCamPlanetPos + rel);
+  { vec3 upS = normalize(uCamPlanetPos + rel); if (uSkyGainMix > 0.0) vSkyThere = skyThere(upS); vSkyUp = skyLight(upS, upS, vSkyThere); }
   // (a vertex behind the eye has no place in the view: the edge of the view on its side)
   // (the cloud over the place, at the vertices of the near ground: the far ground asks at every
   // pixel, see CLOUD_VERT_TILES. And how wet the ground is here, from the weather field: it was
@@ -222,6 +242,8 @@ uniform lowp sampler2DArray tShadow;    // one layer per chunk: baked sun visibi
 // (the parent chunk's layers of the same two arrays: shading morphs toward them exactly as
 // the vertices morph toward the parent's shape)
 uniform sampler2D tStrata;
+uniform vec2 uGroundOld;      // [ground cost] the ways before the cuts, put back so that a phone can say what each cut bought (?debug=groundskypixel, groundbothmaps; the benchmark's rows): x 1: the sky's light asked at every pixel, y 1: the patch's own maps read wherever its parent's are
+uniform float uGroundThin;    // [ground cost] the governor's step ground-far (1: on): the far ground's finer tones from fewer reads (the painted patches from one, the strata on rock only, the forest floor's tufts from one)
 uniform sampler2D tDetail;
 uniform vec4 uDetailMean;        // the detail texture's last level: the one number it comes to seen from far enough
 uniform vec3 uDust, uSand, uScree, uRock, uBedrock;
@@ -245,8 +267,21 @@ ${FLOWERS_GLSL}
 uniform vec4 uWind;            // xyz: where the wind blows to (unit, planet axes), w: its speed (m/s)
 uniform vec3 uWave;            // x: the waves' height scale (m), y: 1 if the surface itself is lifted, z: time (s)
 uniform float uLitter;         // fallen leaves under the trees, 0..1 by the season
+// [seasons] The far canopy's trees that drop their leaves, by the season (worked out by the one
+// rule, life/season.js canopyYear, and only read here): eight entries by height. rgb: their
+// leaves' colour on this day (branches where they are bare); a: the level of the canopy's
+// patch noise over which a patch is theirs (their share of the wood there; 9: none).
+uniform vec4 uCanopyYear[8];
+uniform vec4 uCanopyFar[8];    // the wood as a whole, by height as uCanopyYear (life/cover.js canopyFar): rgb its mean leaf colour on this day over high summer's, a: the share of its trees that drop their leaves
+uniform vec4 uLitterYear[8];   // the leaves lying in a wood, by height as uCanopyYear: rgb their colour, a: how much of the floor they cover
+uniform vec4 uLeafTree[8];     // the nearest trees with leaves under them (life/leaves.js TreeLeaves): xyz the foot from the eye (m), w the crown's radius (0: none)
+uniform vec4 uLeafTreeCol[8];  // ... rgb the colour of its fallen leaves, a: how much of them lies
+uniform vec4 uLeafDrift;       // xyz: where the wind carries them, in crown radii (planet axes); w: 1 while leaves lie anywhere near, 0.5 the same without each tree's own carpet (the governor's step leaf-carpet), 0 none
+uniform vec4 uCanopyAlt;       // x: the first entry's height (m); y: entries a metre; z: metres of height a degree toward the pole counts for; w: the latitude the entries are for (degrees from the equator)
 ${WAVE_GLSL}
 uniform float uTime;
+uniform float uWaterQ;         // living water's governor step: 1 = its fine motion in full, 0 = thinned (a river's lanes from the nearest whole-number pair alone, not the four blended)
+${RIVER_GLSL}
 uniform vec2 uGloss;           // ice and wet ground: x = how strong the Sun's sheen is (0: none), y = how tight (roughness)
 uniform float uFarRoughness;  // the same for ground whose chunk texels are kilometres (seen from orbit)
 uniform float uDetailStrength;
@@ -259,7 +294,7 @@ uniform float uAlbedoSteep;    // how much of the map's tint steep rock takes (1
 uniform float uAlbedoShift;    // 0.5 for a map whose left edge is longitude -180 (Earth's), else 0
 uniform vec2 uAlbedoFade;      // sines of the latitudes between which the map fades out toward the poles
 uniform vec2 uAlbedoRange;     // soft limits of the map's brightness relative to its mean (y = 0: none), held near the ground only
-uniform sampler2D tRelief;     // the ground's slope everywhere: east slope in the top half, north in the bottom (fetch-maps.py)
+uniform sampler2D tRelief;     // the ground's slope everywhere: east slope in red, north in green (the file, fetch-maps.py, has them as its top and bottom halves; Terrain.loadReliefMap)
 uniform vec4 uRelief;          // x = strength (0 = no map), y = metres per map texel (north-south), z = texels across, w unused
 uniform vec2 uReliefFade;      // sines of the latitudes between which it fades out toward the poles
 // How sharp the elevation data is at each place, from the world's raster list (setDemList):
@@ -291,13 +326,16 @@ float demLog2Res(float lon, float lat) {
 }
 
 // Slope (east, north; metres per metre) of the relief map at a level of detail.
+// [ground cost] (east in red, north in green of one texel: Terrain.loadReliefMap packs the file's two halves)
 vec2 reliefSlope(vec2 uv, float lod) {
-  float e = textureLod(tRelief, vec2(uv.x, uv.y * 0.5), lod).r * 2.0 - 1.0;
-  float n = textureLod(tRelief, vec2(uv.x, 0.5 + uv.y * 0.5), lod).r * 2.0 - 1.0;
-  return vec2(e * abs(e), n * abs(n));
+  vec2 s = textureLod(tRelief, uv, lod).rg * 2.0 - 1.0;
+  return s * abs(s);
 }
-in vec2 vGrid;
-in vec2 vDetailUv;
+in vec4 vGD;
+#define vGrid vGD.xy
+#define vDetailUv vGD.zw
+in vec3 vSkyThere;           // [ground cost] the sky's light, the parts the vertices ask for (see the vertex shader)
+in vec3 vSkyUp;
 in vec3 vRel;
 in vec3 vHMS;                  // x height above the datum, y the morph toward the parent, z the forest raised as a whole (vertex shader): how much canopy stands here
 in vec3 vSun;                  // the Sun's light reaching the place, and the air between the eye and it (worked out at the vertices)
@@ -370,17 +408,27 @@ ${ALBEDO_RANGE_GLSL}
 // and the trees on it specks of another colour in both.
 ${PAINT_LEAF}
 ${FAR_GREEN_GLSL}
-vec3 farCanopyColour(vec3 tint, vec3 c1, vec3 c2, float turn, float dist) {
+${SNOW_GLSL}
+vec3 farCanopyColour(vec3 tint, vec3 c1, vec3 c2, float height, float absLat, float dist, float fwC) {
   vec3 leaf = vec3(0.045, 0.085, 0.03) * 0.61;
   if (uPaint.x > 0.0) leaf = paintLeaf(leaf);
   vec3 leaves = farGreen(leaf * (1.12 * 0.76), dist) * (0.85 + 0.5 * (c2.b + 0.5 * c1.b));
-  // (in their season, in patches: the trees that turn among those that do not. Few patches:
-  // turn is 1 from autumn to the end of winter, and with two thirds of the canopy turned a
-  // wood of firs and pines, which keep their needles, was gold and rust all winter under
-  // green trees: the gold scales of the opening place in its first morning, which is the
-  // last day of its winter. The canopy does not know what grows in it; one patch in six
-  // turns, as the aspens and cottonwoods among Haven's conifers do.)
-  return mix(leaves, mix(vec3(0.17, 0.10, 0.02), vec3(0.13, 0.035, 0.015), smoothstep(-0.1, 0.25, c1.r)) * (0.8 + 0.6 * (c2.b + 0.5)), turn * 0.85 * smoothstep(0.2, 0.34, c2.r + 0.5 * c1.g));
+  // [seasons] In patches, the trees that drop their leaves among those that keep them: as
+  // many patches as the wood at this height has of them, in their leaves' colour on this
+  // day (pale green, summer's green, gold and red, bare branches). The canopy does not know
+  // which trees stand in it; the rule that the trees themselves ask does (uCanopyYear).
+  float x = clamp((height + uCanopyAlt.z * (absLat - uCanopyAlt.w) - uCanopyAlt.x) * uCanopyAlt.y, 0.0, 6.999);
+  int i = int(x); vec4 yr = mix(uCanopyYear[i], uCanopyYear[i + 1], x - float(i));
+  if (yr.a > 2.0) return leaves;
+  vec3 theirs = yr.rgb * 0.61;
+  if (uPaint.x > 0.0) theirs = paintLeaf(theirs);
+  // (each patch its own tone, and some redder than the mean, as each tree is)
+  theirs = farGreen(theirs * (1.12 * 0.76), dist) * (0.8 + 0.6 * (c2.b + 0.5)) * mix(vec3(1.0), vec3(1.12, 0.78, 0.8), smoothstep(-0.1, 0.25, c1.r) * smoothstep(0.0, 0.3, (yr.r - yr.g) / max(yr.r, 1e-4)));
+  // (where a patch is under a pixel, fwC tiles a pixel, the wood is the mean of the two by
+  // their share: the patches' noise reads as its mean there, and a wood was all one or all
+  // the other by which side of the cut the mean fell)
+  float share = mix(uCanopyFar[i].a, uCanopyFar[i + 1].a, x - float(i));
+  return mix(leaves, theirs, 0.85 * mix(smoothstep(yr.a, yr.a + 0.14, c2.r + 0.5 * c1.g), share, smoothstep(0.3, 0.8, fwC)));
 }
 // The far canopy's grain: how it tilts the surface, along the tile's two axes, where a
 // pixel is narrower than the canopy's unevenness (nearC 1: all of it; 0: none).
@@ -440,17 +488,23 @@ void main() {
   if (uPlain > 0.5) { fragColor = vec4(vec3(0.05), 1.0); return; }
   float vHeight = vHMS.x, vMorph = vHMS.y, vShell = vHMS.z;
   vec3 uTanU = vTanU, uTanV = vTanV;
-  vec4 nt = texture(tNormal, vec3((vGrid * float(NORMAL_RES) + 0.5) / float(NORMAL_RES + 1), vChunk.x));
-  float shadow = texture(tShadow, vec3((vGrid * float(SHADOW_RES) + 0.5) / float(SHADOW_RES + 1), vChunk.x)).r;
+  // The patch's own normal and baked shadow, and its parent's: near the distance where this
+  // patch hands over to its parent (and for a moment after it first appears) the two blend,
+  // so detail arrives and leaves without a pop.
+  // [ground cost] Each is read only where it has weight. A patch is drawn out to twice the
+  // distance at which its blend is complete: on three quarters of the ground beyond 300 m
+  // the parent's maps were all of the answer and the patch's own were read for nothing
+  // (ground-cost --tiers). The coordinates are worked out here, outside the branches, so
+  // the samplers have their footprints.
   float pk = vMorph * step(0.0, vChunk.y);
-  if (pk > 0.004) {
-    // Near the distance where this chunk hands over to its parent (and for a moment
-    // after it first appears) normals, cavities and baked shadows blend into the
-    // parent's, so detail arrives and leaves without a pop.
-    vec2 pg = vParentOff + vGrid * 0.5;
-    nt = mix(nt, texture(tNormal, vec3((pg * float(NORMAL_RES) + 0.5) / float(NORMAL_RES + 1), vChunk.y)), pk);
-    shadow = mix(shadow, texture(tShadow, vec3((pg * float(SHADOW_RES) + 0.5) / float(SHADOW_RES + 1), vChunk.y)).r, pk);
-  }
+  vec2 ownG = vGrid, parG = vParentOff + vGrid * 0.5;
+  vec3 ownN = vec3((ownG * float(NORMAL_RES) + 0.5) / float(NORMAL_RES + 1), vChunk.x), ownS = vec3((ownG * float(SHADOW_RES) + 0.5) / float(SHADOW_RES + 1), vChunk.x);
+  vec3 parN = vec3((parG * float(NORMAL_RES) + 0.5) / float(NORMAL_RES + 1), vChunk.y), parS = vec3((parG * float(SHADOW_RES) + 0.5) / float(SHADOW_RES + 1), vChunk.y);
+  vec4 nt; float shadow;
+  if (pk < 0.996 || uGroundOld.y > 0.5) {
+    nt = texture(tNormal, ownN); shadow = texture(tShadow, ownS).r;
+    if (pk > 0.004) { nt = mix(nt, texture(tNormal, parN), pk); shadow = mix(shadow, texture(tShadow, parS).r, pk); }
+  } else { nt = texture(tNormal, parN); shadow = texture(tShadow, parS).r; }
   vec3 N = normalize(nt.xyz);
   // (the fourth number: cavity shading, 0..1, on land; 1 + the water's depth in metres on water)
   float waterDepth = max(nt.a - 1.0, 0.0);
@@ -459,6 +513,19 @@ void main() {
   vec3 up = normalize(planetPos);
   float dist = length(vRel);
   vec3 V = -vRel / dist;
+  // --- living water, 1 of 2 (the water helper's block): a river's flow. On running water
+  // the normal map holds twice (the surface's normal + the flow / FLOW_UNIT m/s), see
+  // chunkBuilder.js: what it has along the vertical above one is the share of the pixel
+  // that is river (land and still water: a normal of length one, so none), what it has
+  // across the vertical is the flow. The normal itself is put back.
+  float river = clamp((dot(nt.xyz, up) - 1.03) / 0.9, 0.0, 1.0);
+  vec3 flowT = vec3(0.0);                       // the flow here (m/s, planet axes, along the ground)
+  if (river > 0.0) { flowT = nt.xyz - up * dot(nt.xyz, up); N = normalize(nt.xyz - flowT * river); flowT *= ${(FLOW_UNIT / 2).toFixed(1)}; }
+  // (how far the detail tile's coordinates go in a pixel, from the place itself: the
+  // coordinates jump by whole tiles from patch to patch, and their own change across a
+  // patch's edge drew a hairline over the river there)
+  vec3 relX = dFdx(vRel), relY = dFdy(vRel);
+  vec2 dux = vec2(dot(relX, uTanU), dot(relX, uTanV)) / float(DETAIL_TILE), duy = vec2(dot(relY, uTanU), dot(relY, uTanV)) / float(DETAIL_TILE);
 
   vec4 d0 = texture(tDetail, vDetailUv);
   vec4 d1 = vec4(0.5), d2 = vec4(0.5);
@@ -479,11 +546,16 @@ void main() {
     // number, that number is used and nothing is read. The picture is the same;
     // seen at a low angle that is all the ground beyond some 90 m for the fine layer and
     // 300 m for the coarse one. DETAIL_LAST: see makeTerrainMaterial.)
+    // [ground cost] (and given up earlier than that: from where a pixel is a whole repeat of
+    // the layer long, DETAIL_FADE, what a sampler answers is the texture's 4 x 4 and 2 x 2
+    // levels, some hundredths about the mean; it fades to the mean by two repeats and
+    // nothing is read beyond. These were one to two long-footprint reads on every pixel
+    // from 100 m at eye height out to 4 km from the air.)
     vec4 a, b;
     if (w.z > 0.0) {
       float f2 = max(dot(gx, gx), dot(gy, gy));
       a = uDetailMean; b = uDetailMean;
-      if (f2 < DETAIL_LAST / 81.0) { a = textureGrad(tDetail, vDetailUv * 9.0, gx * 9.0, gy * 9.0); if (f2 < DETAIL_LAST / 6889.0) b = textureGrad(tDetail, vDetailUv * 83.0, gx * 83.0, gy * 83.0); }
+      if (f2 < DETAIL_LAST / 81.0) { a = mix(textureGrad(tDetail, vDetailUv * 9.0, gx * 9.0, gy * 9.0), uDetailMean, smoothstep(DETAIL_FADE, DETAIL_LAST, f2 * 81.0)); if (f2 < DETAIL_LAST / 6889.0) b = mix(textureGrad(tDetail, vDetailUv * 83.0, gx * 83.0, gy * 83.0), uDetailMean, smoothstep(DETAIL_FADE, DETAIL_LAST, f2 * 6889.0)); }
       d1 += (a - 0.5) * w.z; d2 += (b - 0.5) * w.z;
       grain += (uTanU * ((a.r - 0.5) * 0.9 + (b.r - 0.5) * 0.8) + uTanV * ((a.g - 0.5) * 0.9 + (b.g - 0.5) * 0.8)) * w.z;
     }
@@ -491,7 +563,7 @@ void main() {
       vec2 uv = vec2(vDetailUv.y, hy), sx = vec2(gx.y, hg.x), sy = vec2(gy.y, hg.y);
       float f2 = max(dot(sx, sx), dot(sy, sy));
       a = uDetailMean; b = uDetailMean;
-      if (f2 < DETAIL_LAST / 81.0) { a = textureGrad(tDetail, uv * 9.0, sx * 9.0, sy * 9.0); if (f2 < DETAIL_LAST / 6889.0) b = textureGrad(tDetail, uv * 83.0, sx * 83.0, sy * 83.0); }
+      if (f2 < DETAIL_LAST / 81.0) { a = mix(textureGrad(tDetail, uv * 9.0, sx * 9.0, sy * 9.0), uDetailMean, smoothstep(DETAIL_FADE, DETAIL_LAST, f2 * 81.0)); if (f2 < DETAIL_LAST / 6889.0) b = mix(textureGrad(tDetail, uv * 83.0, sx * 83.0, sy * 83.0), uDetailMean, smoothstep(DETAIL_FADE, DETAIL_LAST, f2 * 6889.0)); }
       d1 += (a - 0.5) * w.x; d2 += (b - 0.5) * w.x;
       grain += (uTanV * ((a.r - 0.5) * 0.9 + (b.r - 0.5) * 0.8) + up * ((a.g - 0.5) * 0.9 + (b.g - 0.5) * 0.8)) * w.x;
     }
@@ -499,7 +571,7 @@ void main() {
       vec2 uv = vec2(vDetailUv.x, hy), sx = vec2(gx.x, hg.x), sy = vec2(gy.x, hg.y);
       float f2 = max(dot(sx, sx), dot(sy, sy));
       a = uDetailMean; b = uDetailMean;
-      if (f2 < DETAIL_LAST / 81.0) { a = textureGrad(tDetail, uv * 9.0, sx * 9.0, sy * 9.0); if (f2 < DETAIL_LAST / 6889.0) b = textureGrad(tDetail, uv * 83.0, sx * 83.0, sy * 83.0); }
+      if (f2 < DETAIL_LAST / 81.0) { a = mix(textureGrad(tDetail, uv * 9.0, sx * 9.0, sy * 9.0), uDetailMean, smoothstep(DETAIL_FADE, DETAIL_LAST, f2 * 81.0)); if (f2 < DETAIL_LAST / 6889.0) b = mix(textureGrad(tDetail, uv * 83.0, sx * 83.0, sy * 83.0), uDetailMean, smoothstep(DETAIL_FADE, DETAIL_LAST, f2 * 6889.0)); }
       d1 += (a - 0.5) * w.y; d2 += (b - 0.5) * w.y;
       grain += (uTanU * ((a.r - 0.5) * 0.9 + (b.r - 0.5) * 0.8) + up * ((a.g - 0.5) * 0.9 + (b.g - 0.5) * 0.8)) * w.y;
     }
@@ -531,6 +603,7 @@ void main() {
   float woodAir = 0.0;           // how much this is forest (its floor, or its canopy far off): for the air of a wood
   vec3 mapTint = vec3(1.0);
   float mapW = 0.0;
+  vec3 snowHere = vec3(0.0);     // [seasons] x: new snow lying here, y: how much of the land's own snow is gone, z: how pale (snowy) the land's colour is
   if (uAlbedoMap.w > 0.0) {
     // (the world's own map is read only where the finer one round the traveller does not
     // cover the place whole: where it does, nothing of the world's map is left in the colour)
@@ -545,6 +618,19 @@ void main() {
       if (rw > 0.0) { vec4 ring = textureGrad(tRingColour, uvR, vec2(gx.x * uRingColour.z, -upX.z / oz * kv), vec2(gy.x * uRingColour.z, -upY.z / oz * kv)); raw = ring.rgb; ringW = rw; canopyTall = ring.a * 51.0 * rw; }
     }
     if (ringW < 1.0) raw = mix(textureGrad(tAlbedo, vec2(uvA.x + uAlbedoShift, uvA.y), gx, gy).rgb, raw, ringW);
+    // [seasons] The land's own snow (painted into its colour) where the season has taken it
+    // off: the bare high ground that was under it. (Asked only where the map is as pale as
+    // snow; snowHere is kept for the new snow below.)
+    if (uSnowLand.z > 0.0) {
+      float pale = smoothstep(0.30, 0.50, min(raw.r, min(raw.g, raw.b)));
+      // (only where it can matter: where the land is pale, or high enough for new snow)
+      if (pale > 0.0 || snowMay(vHeight, up)) {
+        float rough = 0.0;
+        if (uSnowFine > 0.5) rough = flNoise(planetPos / 1500.0 + vec3(5.0, 2.0, 9.0)) + 0.4 * flNoise(planetPos / 310.0 + vec3(1.0, 7.0, 4.0)) - 0.7;
+        snowHere = vec3(snowSeason(vHeight, up, N, ts, rough), pale);
+        if (pale * snowHere.y > 0.0) raw = mix(raw, mix(vec3(0.215, 0.195, 0.115), vec3(0.20, 0.17, 0.14), rockW), pale * snowHere.y);
+      }
+    }
     raw *= uAlbedoMap.rgb;
     vec3 t = mix(albedoRange(raw, uAlbedoRange), raw, farW);
     mapW = uAlbedoMap.w * (1.0 - smoothstep(uAlbedoFade.x, uAlbedoFade.y, abs(up.z)));
@@ -580,12 +666,17 @@ void main() {
   // The bands of the rock: read only where one can show (on rock and scree; on gentle ground
   // only on worlds whose dust shows them, or where bedrock lies bare): most ground is gentle.
   vec3 band = vec3(1.0);
-  if (rockW + screeW > 0.0 || uStrataFlat > 0.0 || bedM > 0.0) {
+  // [ground cost] (and only where they have weight enough to see: scree takes a third of
+  // them, and nearly all gentle ground is a few hundredths scree: two reads on 70 % of the
+  // ground for a tint of under a third of a level. STRATA_LEAST: the largest change of the
+  // colour that is given up, 0.4 %; a world without strata reads nothing)
+  if ((max(rockW + 0.35 * screeW, bedM) + uStrataFlat) * (uStrata.y + uStrata.w) > STRATA_LEAST * (1.0 + 24.0 * uGroundThin)) {
     // (the strata's picture has one level: read as that, it needs no footprint, which
     // inside a branch it could not have)
     vec3 tint = textureLod(tStrata, vec2(hs * uStrata.x, 0.25), 0.0).rgb * 2.0;
-    vec3 tintFine = textureLod(tStrata, vec2(hs * uStrata.z, 0.75), 0.0).rgb * 2.0;
-    band = mix(vec3(1.0), tint, uStrata.y) * mix(vec3(1.0), tintFine, uStrata.w);
+    band = mix(vec3(1.0), tint, uStrata.y);
+    // (the fine bands by the same test: on the made world they are a thirtieth of the colour at most)
+    if ((max(rockW + 0.35 * screeW, bedM) + uStrataFlat) * uStrata.w > STRATA_LEAST * (1.0 + 24.0 * uGroundThin)) band *= mix(vec3(1.0), textureLod(tStrata, vec2(hs * uStrata.z, 0.75), 0.0).rgb * 2.0, uStrata.w);
   }
   // (on gentle ground the bands follow the height, so from far away they would draw
   // contour lines across the plains: they show near the ground only)
@@ -647,7 +738,7 @@ void main() {
     if (vShell < 1.0) {
       {
         // open country is grass in patches; under a closed canopy it is litter and shade
-        vec3 g1 = texture(tDetail, vDetailUv * 0.5).rgb, g2 = texture(tDetail, vDetailUv * 4.0).rgb;
+        vec3 g1 = texture(tDetail, vDetailUv * 0.5).rgb, g2 = uGroundThin > 0.5 ? uDetailMean.rgb : texture(tDetail, vDetailUv * 4.0).rgb;
         float veg = smoothstep(0.3, 3.0, canopyTall) * flatW * (1.0 - vShell), tuft = smoothstep(0.35, 0.65, 0.6 * g1.r + 0.4 * g2.g);
         vec3 grass = vec3(0.070, 0.095, 0.030) * mix(vec3(1.0), mapTint, 0.5) * (0.8 + 0.5 * g2.b);
         vec3 litter = vec3(0.085, 0.070, 0.042) * mix(vec3(1.0), mapTint, 0.4);
@@ -657,11 +748,32 @@ void main() {
       // come through leaves)
       canopyShade = smoothstep(6.0, 16.0, canopyTall) * flatW * (1.0 - vShell);
       ao *= mix(1.0, 0.55, canopyShade);
-      if (uLitter > 0.0) {
-        // fallen leaves: a scatter of them, thicker as the season goes on
-        vec3 f1 = texture(tDetail, vDetailUv * 23.0).rgb, f2 = texture(tDetail, vDetailUv * 61.0).rgb;
-        float lie = smoothstep(0.70 - 0.22 * uLitter, 0.80 - 0.22 * uLitter, 0.6 * f1.r + 0.4 * f2.g) * wooded * (1.0 - vShell) * (1.0 - smoothstep(0.004, 0.03, fwidth(vDetailUv.x) + fwidth(vDetailUv.y)));
-        albedo = mix(albedo, mix(vec3(0.17, 0.11, 0.035), vec3(0.13, 0.05, 0.03), smoothstep(0.35, 0.7, f1.b)), lie * 0.6);
+      // [seasons] Leaves on the ground: as much as the season's rule says lies in a wood at
+      // this height (uLitterYear), thicker along the wood's edge; and under and down the wind
+      // of each of the nearest trees that have dropped theirs (uLeafTree), in that tree's
+      // colour, thickest against its trunk. Thin: a scatter; much: a carpet. Near the eye
+      // only: from afar a wood's floor is under its crowns.
+      if (uLeafDrift.w > 0.0) {
+        float nearL = 1.0 - smoothstep(0.004, 0.03, fwidth(vDetailUv.x) + fwidth(vDetailUv.y));
+        if (nearL > 0.0) {
+          float xl = clamp((vHeight + uCanopyAlt.z * (degrees(asin(clamp(abs(up.z), 0.0, 1.0))) - uCanopyAlt.w) - uCanopyAlt.x) * uCanopyAlt.y, 0.0, 6.999);
+          int il = int(xl); vec4 ly = mix(uLitterYear[il], uLitterYear[il + 1], xl - float(il));
+          float amt = ly.a * wooded * (1.0 + 1.5 * (1.0 - wooded)); vec3 colL = ly.rgb;
+          if (dist < 90.0 && uLeafDrift.w > 0.75) for (int i = 0; i < 8; i++) {
+            vec4 lt = uLeafTree[i];
+            if (lt.w <= 0.0) continue;
+            vec3 dl = vRel - lt.xyz - uLeafDrift.xyz * lt.w;
+            float rl = length(dl) / (1.5 * lt.w), kl = uLeafTreeCol[i].a * flatW * (1.0 - smoothstep(0.5, 1.2, rl)) * (1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.25, rl)));
+            colL = mix(colL, uLeafTreeCol[i].rgb, kl / (amt + kl + 1e-3)); amt = amt + kl * (1.0 - min(amt, 1.0));
+          }
+          if (amt > 0.004) {
+            vec3 f1 = texture(tDetail, vDetailUv * 23.0).rgb, f2 = texture(tDetail, vDetailUv * 61.0).rgb;
+            amt = min(amt, 1.0);
+            float lie = smoothstep(0.84 - 0.62 * amt, 0.94 - 0.62 * amt, 0.6 * f1.r + 0.4 * f2.g) * smoothstep(0.0, 0.06, amt) * (1.0 - vShell) * nearL;
+            // (each leaf its own tone, some redder)
+            albedo = mix(albedo, colL * (0.75 + 0.5 * f1.b) * mix(vec3(1.0), vec3(1.1, 0.8, 0.85), smoothstep(0.5, 0.8, f2.b)), lie * 0.85);
+          }
+        }
       }
     }
   }
@@ -681,7 +793,7 @@ void main() {
   // =====================================================================================
   float shellOut = vShell;      // (how much of the ground here is canopy, the broken edge counted)
   if (canopyTall > 0.3 && vShell > 0.0) {
-    vec3 c1 = texture(tDetail, vDetailUv * 5.0).rgb - 0.5, c2 = texture(tDetail, vDetailUv * 1.0).rgb - 0.5;
+    vec3 c1 = texture(tDetail, vDetailUv * 5.0).rgb - 0.5, c2 = d0.rgb - 0.5;   // [ground cost] (c2: the tile at one repeat, which d0 has read already)
     float fwC = fwidth(vDetailUv.x) + fwidth(vDetailUv.y);
     // Where the crowns are under a pixel (from 3 km up, and out to some tens of km), the wood
     // is clumps: domes some 43 m across (one and a half to a tile), a dome each, as the far
@@ -698,7 +810,8 @@ void main() {
     // (a canopy seen from the side shows the sides of its crowns: lit with the Sun behind
     // the eye, dark against it, as the trees drawn one by one are; from straight above, its top)
     N = normalize(N + (V - up * dot(V, up)) * (1.1 * vShell));
-    vec3 leaves = farCanopyColour(mapTint, c1, c2, uLitter, dist);
+    float latC = degrees(asin(clamp(abs(up.z), 0.0, 1.0)));
+    vec3 leaves = farCanopyColour(mapTint, c1, c2, vHeight, latC, dist, fwC);
     // (not from far off: there the forest is what the picture from space shows, not one
     // flat green laid over it in blocks: the canopy's map has pixels a kilometre wide)
     // (by distance, not by the patch's texel: a patch a step finer than its neighbours was
@@ -752,6 +865,13 @@ void main() {
     // (from a kilometre the wood gathers into larger soft clumps in two or three tones: the
     // detail tile's broad blob, 64 m, lighter and darker, as the far trees' shared tone is)
     leaves *= mix(1.0, 0.68 + 0.62 * smoothstep(-0.12, 0.12, c2.r + 0.4 * c1.g), smoothstep(400.0, 1200.0, dist));
+    // [seasons] (beyond the canopy's own colour the wood is the land's colour map, painted
+    // for high summer: the season's change of the wood as a whole is put on it, uCanopyFar)
+    if (ownC < 1.0) {
+      float xf = clamp((vHeight + uCanopyAlt.z * (latC - uCanopyAlt.w) - uCanopyAlt.x) * uCanopyAlt.y, 0.0, 6.999);
+      int jf = int(xf);
+      albedo *= mix(vec3(1.0), mix(uCanopyFar[jf].rgb, uCanopyFar[jf + 1].rgb, xf - float(jf)), shellW * (1.0 - ownC));
+    }
     albedo = mix(albedo, leaves, shellW * ownC);
     shellOut = shellW;
     ao *= mix(1.0, 0.72 + 0.5 * clamp(c1.b + c2.b, -0.4, 0.5), vShell * ownC);
@@ -771,7 +891,7 @@ void main() {
     // straight-edged facets along the triangles)
     float glade = smoothstep(0.45, 0.15, shellOut) * smoothstep(250.0, 500.0, dist) * smoothstep(0.15, 0.35, dot(V, up)) * flatW;
     if (glade > 0.0) {
-      albedo = mix(albedo, grassColour(uGrassTone.x, 0.62) * mapTint * (0.85 + 0.3 * texture(tDetail, vDetailUv).b), 0.85 * glade);
+      albedo = mix(albedo, grassColour(uGrassTone.x, 0.62) * mapTint * (0.85 + 0.3 * d0.b), 0.85 * glade);
       ao = mix(ao, ao / mix(1.0, 0.55, canopyShade), glade); canopyShade *= 1.0 - glade;
     }
   }
@@ -832,7 +952,7 @@ void main() {
   // mountain side seen from some kilometres off they were level streaks, like a wood's grain)
   if (uPaint.x > 0.0 && farW < 1.0 && flatW > 0.0 && dist > 60.0) {
     vec2 kp = vec2(10.0, 5.0) * floor(uPlanetRadius * 0.00021975 + 0.5);
-    float pa = textureGrad(tDetail, uvA * kp, gx * kp, gy * kp).a, pb = textureGrad(tDetail, uvA * kp * 3.7 + 0.31, gx * kp * 3.7, gy * kp * 3.7).a;
+    float pa = textureGrad(tDetail, uvA * kp, gx * kp, gy * kp).a, pb = uGroundThin > 0.5 ? pa : textureGrad(tDetail, uvA * kp * 3.7 + 0.31, gx * kp * 3.7, gy * kp * 3.7).a;
     float lay = smoothstep(0.42, 0.58, 0.6 * pa + 0.4 * pb);
     albedo *= mix(vec3(1.0), mix(vec3(0.85, 0.90, 0.85), vec3(1.15, 1.11, 1.0), lay), uPaint.x * (1.0 - farW) * flatW * smoothstep(60.0, 400.0, length(vRel)));
   }
@@ -873,6 +993,20 @@ void main() {
     }
   }
 
+  // [seasons] --- new snow: where the season's line (and the day's fresh fall) has come down
+  // past the land's own snow, it lies on the ground and on the canopy raised beyond the
+  // trees: white, a little blue in the shade (the light does that), the ground's own colour
+  // showing at its edge in patches. Not on water.
+  // (and the land's own snow, painted into its colour map, where it still lies: the same
+  // white. Its colour came through the ground's palette, a pale grey with the dust's hue,
+  // lilac in the shade, beside new snow that was white.)
+  float snowOwn = snowHere.z * (1.0 - snowHere.y) * (snowHere.z > 0.0 ? snowOwnZone(vHeight, up) : 0.0);
+  if ((snowHere.x > 0.0 || snowOwn > 0.0) && waterDepth <= 0.0) {
+    float lieS = 0.0;
+    if (snowHere.x > 0.0) lieS = smoothstep(0.25, 0.75, snowHere.x + (texture(tDetail, vDetailUv * 3.0).g - 0.5) * 0.5 * (1.0 - smoothstep(200.0, 900.0, dist)));
+    albedo = mix(albedo, vec3(0.80, 0.83, 0.88), max(lieS, snowOwn * (1.0 - rockW)) * (1.0 - 0.45 * shellOut));
+  }
+
   // --- the tide, and the wash of the waves up the shore. The map's shore is the highest
   // tide; the sea stands uTide.x under it (the Moon's and the Sun's pull, worked out for
   // the place and the hour: App.updateTide), and every wave runs a little way up the
@@ -897,7 +1031,8 @@ void main() {
   // deep: a patch's texel there is tens of metres, and a sharp edge drew lakes with
   // stair-stepped outlines)
   float waterAir = smoothstep(0.0, 0.4, uAloft), waterFar = waterAir * smoothstep(1500.0, 6000.0, dist);
-  float water = uSea.x > 0.5 ? smoothstep(0.02, 0.22 + 1.3 * waterFar, waterDepth) : 0.0;
+  // (a river is water from bank to bank: a brook a hand deep was half ground colour)
+  float water = uSea.x > 0.5 ? smoothstep(0.02, mix(0.22, 0.06, river) + 1.3 * waterFar, waterDepth) : 0.0;
   float foam = 0.0, waveRough = 0.0;
   if (water > 0.0) {
     // waves: the long ones as slopes (the surface itself rises with them near the
@@ -912,9 +1047,16 @@ void main() {
     vec3 wv = wave(vDetailUv, uWave.z, wind2, uWave.x * shoal * (1.0 - 0.8 * inland), nw);
     waveRough = uWave.x * 0.5 * smoothstep(0.02, 0.3, fw);
     vec2 drift = uWave.z * vec2(0.011, 0.006);
-    vec3 r1 = texture(tDetail, vDetailUv * 3.0 + drift).rgb - 0.5, r2 = texture(tDetail, vDetailUv * 13.0 - drift * 2.3).rgb - 0.5;
     float near = 1.0 - smoothstep(0.02, 0.4, fw);
-    vec2 rip = (r1.rg + 0.6 * r2.rg) * (uSea.w * near * (0.4 + 0.1 * uWind.w));
+    vec2 rip = vec2(0.0);
+    // (the wind's ripples: not where the whole pixel is river, which has its own)
+    if (river < 0.999) { vec3 r1 = texture(tDetail, vDetailUv * 3.0 + drift).rgb - 0.5, r2 = texture(tDetail, vDetailUv * 13.0 - drift * 2.3).rgb - 0.5; rip = (r1.rg + 0.6 * r2.rg) * (uSea.w * near * (0.4 + 0.1 * uWind.w)); }
+    // --- living water, 2 of 2 (the water helper's block): a river runs (water/river.js)
+    vec4 run = vec4(0.0);                       // xy its ripples' slope, z its streaks (0..1), w its speed (m/s)
+    if (river > 0.0) {
+      run = riverRun(vDetailUv, dux, duy, vec2(dot(flowT, uTanU), dot(flowT, uTanV)), dot(uTanU, uTanV), uWave.z, near, uDetailMean.b, uWaterQ > 0.5);
+      rip = mix(rip, run.xy * uSea.w, river);
+    }
     vec3 Nw = normalize(up - uTanU * (wv.x + rip.x) - uTanV * (wv.y + rip.y));
     N = normalize(mix(N, Nw, water));
     // foam: a line where the water runs out on the shore, bands that follow the bed's
@@ -946,6 +1088,10 @@ void main() {
     // blue lost at three depths made a river of changing depth cycle through sand, yellow,
     // green and lilac, "an oily rainbow ribbon" from 1 km)
     if (waterAir > 0.0) { float tg = exp(-0.16 * waterDepth * 2.3); body = mix(body, mix(deepC, vec3(0.10, 0.20, 0.19), tg), waterAir); }
+    // (living water: a river's own colour, and the pale streaks its current draws out)
+    // (its colour from the first of it in a pixel: at its banks, where a pixel is part river and
+    // part bank, the sea's pale sand showed as a white hem.)
+    if (river > 0.0) { body = mix(body, riverBody(waterDepth, waterAir), smoothstep(0.0, 0.2, river)); foam = max(foam * (1.0 - river), riverFoam(run, waterDepth) * river * water); }
     albedo = mix(albedo, mix(body, vec3(0.75), foam), water);
     ao = mix(ao, 1.0, water);
   }
@@ -1020,7 +1166,11 @@ void main() {
   }
   vec3 sunHere = vSun;
   vec3 direct = sunHere * shadow * diffuse;
-  vec3 ambient = (skyLight(N, up) * ao + planetShine(N)) * contactSky(vRel, N) / PI;
+  // [ground cost] (the sky's light for the place from the vertices; on the few patches so wide
+  // that the vertical turns across a triangle, the land at the horizon, asked here as before)
+  bool skyWide = vChunk.z > float(SKY_VERT_TILES) || uGroundOld.x > 0.5;
+  vec3 skyThereP = skyWide ? (uSkyGainMix > 0.0 ? skyThere(up) : vec3(0.0)) : vSkyThere;
+  vec3 ambient = (skyLight(N, up, skyThereP) * ao + planetShine(N)) * contactSky(vRel, N) / PI;
   if (canopyShade > 0.0) ambient = mix(ambient, dot(ambient, vec3(0.3, 0.55, 0.15)) * mix(vec3(0.85, 1.1, 0.5), vec3(1.25, 0.95, 0.45), uLitter), 0.85 * canopyShade);
   vec3 col = albedo * (direct + ambient);
   if (water > 0.0) {
@@ -1035,7 +1185,7 @@ void main() {
     // straight down. Each ripple read the painted sky in its own direction, and a river
     // from 1 km was a rainbow of lilac, mint and pink.)
     Rv = normalize(mix(Rv, up, waterAir)); Fv = max(Fv, 0.1 * waterAir);
-    col += water * (1.0 - foam) * (sunHere * shadow * (a2 / (PI * dd * dd) * F * max(dot(N, uSunDir), 0.0) * 0.25 / max(dot(N, V), 0.2)) + Fv * skyLight(Rv, up) / (PI * mix(1.0, uSkyBoost, waterAir)));
+    col += water * (1.0 - foam) * (sunHere * shadow * (a2 / (PI * dd * dd) * F * max(dot(N, uSunDir), 0.0) * 0.25 / max(dot(N, V), 0.2)) + Fv * skyLight(Rv, up, skyThereP) / (PI * mix(1.0, uSkyBoost, waterAir)));
   } else if (uGloss.x > 0.0 || vCloud.z > 0.01) {
     // the Sun's sheen on ice, and on ground the rain has wetted: a broad glint toward the
     // Sun, strongest at a grazing view; it fades with distance into the far ground's plain
@@ -1045,9 +1195,9 @@ void main() {
     float nh = max(dot(N, Hh), 0.0), a2 = gr * gr, dd = nh * nh * (a2 - 1.0) + 1.0;
     float F = 0.03 + 0.97 * pow(1.0 - max(dot(V, Hh), 0.0), 5.0);
     col += sunHere * shadow * (gl * (1.0 - farW) * a2 / (PI * dd * dd) * F * max(dot(N, uSunDir), 0.0));
-    if (wetK > 0.0) { vec3 Rw = reflect(-V, N); Rw = normalize(Rw + up * max(0.0, 0.05 - dot(Rw, up))); col += wetK * flatW * 0.5 * pow(1.0 - max(dot(N, V), 0.0), 4.0) * skyLight(Rw, up) / PI; }
+    if (wetK > 0.0) { vec3 Rw = reflect(-V, N); Rw = normalize(Rw + up * max(0.0, 0.05 - dot(Rw, up))); col += wetK * flatW * 0.5 * pow(1.0 - max(dot(N, V), 0.0), 4.0) * skyLight(Rw, up, skyThereP) / PI; }
   }
-  if (woodAir > 0.0) col = forestAir(col, vRel, up, woodAir);
+  if (woodAir > 0.0) col = forestAir(col, vRel, up, woodAir, skyWide ? skyLight(up, up, skyThereP) : vSkyUp);
   // the air (the haze depends on how bright the ground is): from inside it by the numbers
   // worked out at the vertices, from space pixel by pixel
   if (length(uCamPlanetPos) * 0.001 <= uRTop) col = col * vHazeT + vHazeL + vHazeG * (clamp(albedo / max(uGroundAlbedo, vec3(1e-4)), 0.0, 2.5) - 1.0);
@@ -1058,7 +1208,7 @@ void main() {
 // Uniforms shared by every chunk material (same objects, by reference).
 export function makeTerrainShared(world, textures) {
   const shared = {
-    ...lightingUniforms(),
+    ...lightingUniforms(), ...SNOW_UNIFORMS,
     tStrata: { value: textures.strata }, tDetail: { value: textures.detail }, uDetailMean: { value: new THREE.Vector4(...(textures.detail.userData.mean || [0.5, 0.5, 0.5, 0.5])) },
     uDust: { value: new THREE.Vector3() }, uSand: { value: new THREE.Vector3() },
     uScree: { value: new THREE.Vector3() }, uRock: { value: new THREE.Vector3() }, uBedrock: { value: new THREE.Vector3() },
@@ -1067,13 +1217,13 @@ export function makeTerrainShared(world, textures) {
     uCover: { value: new THREE.Vector4() },
     // w: the cover pattern (d0.a + 0.3 d1.a) is about normal; logistic scale = its spread / 1.702
     uCoverPattern: { value: new THREE.Vector4(0, 0, 0, (textures.detail.userData.lowSpread ?? 0.1) * Math.hypot(1, 0.3) / 1.702) },
-    uPlain: { value: 0 }, uTide: { value: new THREE.Vector2(0, 0) }, uAirRelief: { value: 0 },
+    uWaterQ: { value: 1 }, uGroundThin: { value: 0 }, uGroundOld: { value: new THREE.Vector2(0, 0) }, uPlain: { value: 0 }, uTide: { value: new THREE.Vector2(0, 0) }, uAirRelief: { value: 0 },
     // the clouds' shade, the one atlas every lit thing reads (sky/cloudShade.js), and how wet
     // the ground is per place; the four below are the cloud rule's own numbers, which the atlas
     // reads to write itself with (nothing in the ground's shaders reads them any more)
     ...CLOUD_SHADE_UNIFORMS, ...CLOUD_WET_UNIFORMS,
     tCloudNoise: { value: null }, uCloudHeap: { value: new THREE.Vector4(0, 0, 0, 0) }, uCloudVol: { value: new THREE.Vector4() }, uCloudSteer: SKY_UNIFORMS.uCloudSteer,
-    uRoughness: { value: 0.5 }, uFarRoughness: { value: 0.5 }, uDetailStrength: { value: 0.5 }, uGloss: { value: new THREE.Vector2(0, 0.3) }, uSea: { value: new THREE.Vector4(0, 0, 0.1, 0.05) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uWave: { value: new THREE.Vector3(0.3, 1, 0) }, uShell: { value: new THREE.Vector3(200, 300, 0) }, uLitter: { value: 0 }, tClouds: { value: textures.white }, uCloud: { value: new THREE.Vector4(0, 1, 0, 0) }, uSeaColor: { value: new THREE.Vector3(0.01, 0.03, 0.07) }, uGrassTone: { value: new THREE.Vector4(0, 0, 0, 0) }, uGrassWave: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uRoughness: { value: 0.5 }, uFarRoughness: { value: 0.5 }, uDetailStrength: { value: 0.5 }, uGloss: { value: new THREE.Vector2(0, 0.3) }, uSea: { value: new THREE.Vector4(0, 0, 0.1, 0.05) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uWave: { value: new THREE.Vector3(0.3, 1, 0) }, uShell: { value: new THREE.Vector3(200, 300, 0) }, uLitter: { value: 0 }, uCanopyYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 9)) }, uCanopyAlt: { value: new THREE.Vector4(0, 0, 0, 45) }, uLitterYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCanopyFar: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uLeafTree: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafTreeCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafDrift: { value: new THREE.Vector4() }, uGrassYear: { value: new THREE.Vector4() }, uKindShut: { value: new Float32Array(KINDS.length) }, tClouds: { value: textures.white }, uCloud: { value: new THREE.Vector4(0, 1, 0, 0) }, uSeaColor: { value: new THREE.Vector3(0.01, 0.03, 0.07) }, uGrassTone: { value: new THREE.Vector4(0, 0, 0, 0) }, uGrassWave: { value: new THREE.Vector4(0, 0, 0, 0) },
     tRingColour: { value: textures.white }, uRingColour: { value: new THREE.Vector4(0, 0, 1, 0) },
     tAlbedo: { value: textures.white }, uAlbedoMap: { value: new THREE.Vector4(1, 1, 1, 0) }, uAlbedoChroma: { value: 1 }, uAlbedoShift: { value: 0 }, uAlbedoSteep: { value: 1 }, uAlbedoFade: { value: new THREE.Vector2(2, 3) },
     uAlbedoRange: { value: new THREE.Vector2() }, uRockHue: { value: new THREE.Vector2() }, uCoverContrast: { value: 1 }, uBedrockSlope: { value: 0 },
@@ -1141,9 +1291,9 @@ export const DETAIL_PERIOD = 16;
 export function makeTerrainMaterial(shared, pool) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    // DETAIL_LAST: the square of the footprint (in repeats of the texture a pixel) from which a
-    // sampler with at most 4 taps along the long side answers with the last level: (4 / 1)^2, and as much again in case a GPU chooses its level a step finer than the rule
-    defines: { ...atmosphereDefines(), DETAIL_LAST: '64.0', CLOUD_VERT_TILES: CLOUD_VERT_TILES.toFixed(1), NORMAL_RES: CONFIG.NORMAL_RES, SHADOW_RES: CONFIG.SHADOW_RES, SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, DETAIL_TILE, DETAIL_PERIOD, VERT_W: pool.VW, MORPH_START: CONFIG.MORPH_START, GRASS_FAR0: GRASS_GROUND.far[0].toFixed(1), GRASS_FAR1: GRASS_GROUND.far[1].toFixed(1), GRASS_FLOWER_SHARE: GRASS_GROUND.flowers.toFixed(3), GRASS_SLOPE0: GRASS_GROUND.slope[0].toFixed(3), GRASS_SLOPE1: GRASS_GROUND.slope[1].toFixed(3) },
+    // DETAIL_LAST: the square of the footprint (in repeats of a close-up layer a pixel) beyond which the layer is not read; DETAIL_FADE: from where it fades to its mean.
+    // (A sampler with at most 4 taps along the long side answers with the last level, the mean itself, from (4 / 1)^2, or 64 on a GPU that chooses its level a step finer: the reads stopped there until the ground-cost work.)
+    defines: { ...atmosphereDefines(), DETAIL_LAST: '4.0', DETAIL_FADE: '1.0', STRATA_LEAST: '0.004', SKY_VERT_TILES: '256.0', CLOUD_VERT_TILES: CLOUD_VERT_TILES.toFixed(1), NORMAL_RES: CONFIG.NORMAL_RES, SHADOW_RES: CONFIG.SHADOW_RES, SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, DETAIL_TILE, DETAIL_PERIOD, VERT_W: pool.VW, MORPH_START: CONFIG.MORPH_START, GRASS_FAR0: GRASS_GROUND.far[0].toFixed(1), GRASS_FAR1: GRASS_GROUND.far[1].toFixed(1), GRASS_FLOWER_SHARE: GRASS_GROUND.flowers.toFixed(3), GRASS_SLOPE0: GRASS_GROUND.slope[0].toFixed(3), GRASS_SLOPE1: GRASS_GROUND.slope[1].toFixed(3) },
     vertexShader: VERT, fragmentShader: FRAG,
     uniforms: {
       ...shared,

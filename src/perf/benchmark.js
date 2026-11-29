@@ -9,12 +9,17 @@ import { Profile, PARTS } from './profile.js';
 import { MODES, FEATURE_STEPS, LATE } from './governor.js';
 import { latLonToDir } from '../core/ephemeris.js';
 import { BUILD } from '../core/build.js';
+import { GlTally, TALLY } from './glTally.js';
+import { GROUPS, SAVING_GROUPS, costConfigs, baselineAt, framesFor } from './costPlan.js';
 
 const LAP = 180, STOP = 12, FLIGHT = 60;
 // The routes: the first world's five views, a flight, the second world's five views.
 // (haven: the made world of milestone 12, where the game now opens)
-const ROUTES = { run: ['mars', 'moon'], soak: ['mars', 'moon'], earth: ['earth', 'moon'], haven: ['haven', 'moon'] };
-const KIND_NAMES = { earth: 'Earth benchmark', haven: 'Haven benchmark' };
+const ROUTES = { run: ['mars', 'moon'], soak: ['mars', 'moon'], earth: ['earth', 'moon'], haven: ['haven', 'moon'], havenair: ['haven', 'moon'] };
+// (a route whose stops on its first world are not the world's first five views but a list of
+// its own in the world's file: Haven from the air, scene.airStops)
+const STOPS = { havenair: 'airStops' };
+const KIND_NAMES = { earth: 'Earth benchmark', haven: 'Haven benchmark', havenair: 'Haven from the air benchmark' };
 
 export class Benchmark {
   constructor(app) {
@@ -39,6 +44,11 @@ export class Benchmark {
     // where the page's own work goes, per stop (perf/profile.js: the parts of a frame)
     this.pt = new Float64Array(11 * PARTS.length); this.ptLast = Float64Array.from(app.profile.total);
     this.cost = null; this.costLines = null;
+    // what the page hands the GPU, per stop (perf/glTally.js: counted for the length of the run only)
+    // (no context: a test's stand-in for the game; then nothing is counted)
+    if (!this.tally) { const gl = app.renderer?.getContext?.(); this.tally = gl ? new GlTally(gl) : null; }
+    this.tally?.install(); this.tally?.take(null);
+    this.gl = new Float64Array(11 * TALLY.length); this.glFrames = new Float64Array(11);
     this.rebakesFrom = app.terrain.rebakes || 0;
     this.n = 0;
     this.hitches = [];
@@ -53,7 +63,8 @@ export class Benchmark {
     this.builds = { [this.first]: [0, 0], [this.second]: [0, 0] };
     this.maxGpuBytes = 0;
     // the first five bookmarks of each world: its main scene (the rest are landmarks, not benchmarked)
-    this.names = { [this.first]: Object.keys(WORLDS[this.first].scene.bookmarks).slice(0, 5), [this.second]: Object.keys(WORLDS[this.second].scene.bookmarks).slice(0, 5) };
+    const five = (id) => Object.keys(WORLDS[id].scene.bookmarks).slice(0, 5), own = STOPS[this.kind] && WORLDS[this.first].scene[STOPS[this.kind]];
+    this.names = { [this.first]: own && own.length === 5 && own.every((n) => WORLDS[this.first].scene.bookmarks[n]) ? own.slice() : five(this.first), [this.second]: five(this.second) };
     // The route's clock is pinned: each stop begins at its bookmark's moment (App.gotoBookmark sets
     // it) and the clock runs at the game's own pace, whatever the player had set (stopped, or a
     // time-lapse): every run meets the same sky, the clouds moved by the same wind, the same storm.
@@ -70,7 +81,7 @@ export class Benchmark {
     const p = this.phase;
     const where = p < 0 ? '' : p < 5 ? `${WORLDS[this.first].name} · ${this.names[this.first][p]}` : p === 5 ? `flight to ${WORLDS[this.second].name}` : `${WORLDS[this.second].name} · ${this.names[this.second][p - 6]}`;
     if (this.cost) return `Benchmark · measuring what each thing costs · ${this.cost.status}`;
-    return `${this.kind === 'soak' ? 'Soak test' : KIND_NAMES[this.kind] || 'Benchmark'} ${mmss(t)} / ${mmss(this.duration)} · ${where}`;
+    return `${this.app.bigLabel || ''}${this.kind === 'soak' ? 'Soak test' : KIND_NAMES[this.kind] || 'Benchmark'} ${mmss(t)} / ${mmss(this.duration)} · ${where}`;
   }
 
   key(code, down) {
@@ -103,8 +114,12 @@ export class Benchmark {
       this.part[this.n] = this.phase < 0 ? 0 : this.phase < 5 ? 0 : this.phase === 5 ? 1 : 2;
       this.sc[this.n] = app.scriptMs || 0; this.ph[this.n] = Math.max(0, this.phase); this.up[this.n] = Math.min(255, app.lastUploads || 0);
       { const tot = app.profile.total, o = Math.max(0, this.phase) * PARTS.length; for (let i = 0; i < PARTS.length; i++) { this.pt[o + i] += tot[i] - this.ptLast[i]; this.ptLast[i] = tot[i]; } }
+      // (the frame that has just ended, as dtMs is)
+      // (what that frame sent to the GPU, for a hitch's line: read before the tally begins again)
+      const sent = this.tally && dtMs > 100 ? ` · uploads ${Math.round(this.tally.n[4] / 1024)} KB in ${this.tally.n[3]}, ${this.tally.n[5]} of them inside a pass` : '';
+      if (this.tally) { this.tally.take(this.gl, Math.max(0, this.phase) * TALLY.length); this.glFrames[Math.max(0, this.phase)]++; }
       this.n++;
-      if (dtMs > 100) this.hitches.push({ t: +t.toFixed(1), ms: Math.round(dtMs), cause });
+      if (dtMs > 100) this.hitches.push({ t: +t.toFixed(1), ms: Math.round(dtMs), cause, sent });
       this.maxCalls = Math.max(this.maxCalls, app.stats.calls || 0); this.maxTris = Math.max(this.maxTris, app.stats.triangles || 0);
     }
     const b = this.builds[app.world.id];
@@ -112,7 +127,7 @@ export class Benchmark {
     this.lastBuilt = app.terrain.built; this.lastBuildMs = app.terrain.buildMs;
     if (this.n % 60 === 1) this.maxGpuBytes = Math.max(this.maxGpuBytes, app.gpuBytes);
     if (t >= this.duration) {
-      if (this.kind === 'soak') { this._finish(false); return; }
+      if (this.kind === 'soak' || app.params?.cost === '0') { this._finish(false); return; }          // (cost=0: the big benchmark's later runs, which need no second cost test)
       this.releaseAll(); this.cost = new CostTest(this); return;
     }
 
@@ -169,7 +184,7 @@ export class Benchmark {
   }
 
   _finish(stopped) {
-    this.active = false;
+    this.active = false; this.tally?.remove();
     if (this.cost) { this.cost.restore(); this.costLines = this.cost.lines; this.cost = null; }
     // (the player's clock as it was)
     if (this.clockBefore) { this.app.timeRate = this.clockBefore.rate; this.app.paused = this.clockBefore.paused; this.clockBefore = null; }
@@ -220,7 +235,9 @@ export class Benchmark {
       const d = idx.map((i) => dts[i]);
       L.push(`  ${name}: ${fps(d).toFixed(1)} · ${(100 * d.filter(isLate).length / d.length).toFixed(1)} % · ${avg(idx.map((i) => sc[i])).toFixed(1)} ms · ${mp(avg(idx.map((i) => px[i])))} · ${refreshes(d)}`);
       // (the three largest parts of that work, ms a frame)
-      L.push(`      ${Profile.text(Array.from(this.pt.subarray(k * PARTS.length, (k + 1) * PARTS.length), (v) => v / idx.length), 0.2).split(' · ').slice(0, 4).join(' · ')}`);
+      L.push(`      ${Profile.text(Array.from(this.pt.subarray(k * PARTS.length, (k + 1) * PARTS.length), (v) => v / idx.length), 0.2).split(' · ').slice(0, 6).join(' · ')}`);
+      // (what was handed to the GPU, a frame: counts, true whatever the frames' lengths say)
+      if (this.glFrames?.[k]) L.push(`      ${GlTally.text(this.gl, k * TALLY.length, this.glFrames[k])}`);
     }
     // Frames that took in new terrain against the rest (is it the arriving ground that is
     // late?), and how many screen refreshes the frames took.
@@ -256,7 +273,7 @@ export class Benchmark {
     const causes = [...byCause].sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k} ${c}`).join(', ');
     L.push(`hitches over 100 ms: ${this.hitches.length}${causes ? ` — ${causes}` : ''}`);
     const worst = this.hitches.slice().sort((a, b) => b.ms - a.ms).slice(0, 15).sort((a, b) => a.t - b.t);
-    for (const h of worst) L.push(`  ${h.t}s ${h.ms} ms — ${h.cause}`);
+    for (const h of worst) L.push(`  ${h.t}s ${h.ms} ms — ${h.cause}${h.sent || ''}`);
     if (this.hitches.length > worst.length) L.push(`  (the ${worst.length} longest are listed)`);
     L.push(`most at once: ${this.maxCalls} draw calls, ${Math.round(this.maxTris / 1000)}k triangles, about ${Math.round(this.maxGpuBytes / 1048576)} MB of GPU memory`);
     // What each thing costs to draw, measured after the lap (CostTest).
@@ -264,7 +281,7 @@ export class Benchmark {
     L.push(`terrain patches built: ${builds} · shadows re-baked: ${(app.terrain.rebakes || 0) - this.rebakesFrom} · patch cap at the end: ${app.terrain.maxChunks}`);
     L.push(`screen ${window.innerWidth}x${window.innerHeight} CSS px · pixel ratio ${(+(window.devicePixelRatio || 1).toFixed(3))} · refresh ${g.vsync ? Math.round(1000 / g.vsync) : '?'} Hz`);
     if (app.shaderErrors?.length) L.push(`SHADERS THAT FAILED ON THIS DEVICE: ${app.shaderErrors.length} — ${app.shaderErrors.join(' / ')}`);
-    L.push(`GPU: ${app.gpuName}${g.gpuMs != null ? ` · GPU time ${g.gpuMs.toFixed(1)} ms` : ''}`);
+    L.push(`GPU: ${app.gpuName}${g.gpuMs != null ? ` · GPU time ${g.gpuMs.toFixed(1)} ms` : g.ext ? ' · the GPU timer gave no answer' : ' · no GPU timer in this browser'}`);
     if (app.hiddenCount !== this.hiddenFrom) L.push('note: the page was in the background for part of this run, so the numbers are not reliable');
     L.push(navigator.userAgent);
     return L.join('\n');
@@ -282,7 +299,7 @@ export class Benchmark {
 // first bookmark's). The clock is held while a view is measured, so every saving meets the same sky.
 // Savings that are not built yet (a step's `has`: the clouds plan's, until their packages land) are
 // not measured.
-const WARM = 5, TAKE = 16, HELD = 2.07e6;
+const WARM = 4, TAKE = 12, HELD = 2.07e6;
 // Whole parts of the picture left out, one at a time (configs -10 and below): what the
 // savings cannot say. The fourth benchmark with a cost test showed a frame that took as
 // long with every saving on and at any size: the cost was in none of the things a saving
@@ -290,6 +307,14 @@ const WARM = 5, TAKE = 16, HELD = 2.07e6;
 // pixel read back), to be taken off the rest. A row with `has` is measured only where the
 // part is there (the sky's parts: sky/skySystem.js SKY_PARTS; their packages say when).
 const skyPart = (id, label) => ({ id, label, set: (app, out) => app.sky?.partOut(id, out), has: (app) => !!app.sky?.hasPart(id) });
+// Takes things out of their scene, or puts back the ones it took (a part of the cost test).
+function inScene(scene, things, out) {
+  for (const o of things) {
+    if (!o) continue;
+    if (out) { if (o.parent) { o.userData.costParent = o.parent; o.parent.remove(o); } }
+    else if (o.userData.costParent) { o.userData.costParent.add(o); o.userData.costParent = null; }
+  }
+}
 export const PARTS_OUT = [
   { id: 'grass', label: 'grass', set: (app, out) => app.grass?.setFraction(out ? 0 : 1) },
   // (hidden, not shortened: shortened, the far forest drew every tree from 5 m as a card,
@@ -297,10 +322,21 @@ export const PARTS_OUT = [
   { id: 'trees', label: 'trees', set: (app, out) => { if (app.trees) app.trees.hidden = out; } },
   { id: 'far-forest', label: 'the far forest', set: (app, out) => app.farForest?.setFraction(out ? 0 : 1) },
   { id: 'figure', label: 'the figure', set: (app, out) => { app.heroScene.visible = !out; app.dustScene.visible = !out; } },
+  { id: 'rocks', label: 'rocks near and far', set: (app, out) => { app.rocks?.setFraction(out ? 0 : 1); app.farRocks?.setFraction(out ? 0 : 1); } },
+  { id: 'glow', label: 'glow and beams', set: (app, out) => { app.post.bloomEnabled = !out; } },
   // (the shadows of trees, rocks and the figure: drawn into their own maps before the picture)
   { id: 'shadow-maps', label: 'the shadow maps', set: (app, out) => { app.nearShadow.off = out; } },
   // (the ground in one flat tone: its triangles are still drawn, its shading is not)
   { id: 'ground-shading', label: "the ground's shading", set: (app, out) => { app.terrain.shared.uPlain.value = out ? 1 : 0; } },
+  // (The ground not drawn at all, where 'ground-shading' leaves its triangles in a flat tone: the
+  // two apart are what its triangles cost. On the thirteenth results a frame with every group
+  // out still took 31 to 39 ms and one with nothing drawn 11 to 24: between the two stood the
+  // ground in its flat tone and the small things below, which no row asked about, and the
+  // drift of the test, the two being plain numbers from different moments of it. Taken out of
+  // their scene, not hidden: the game sets what is visible each frame.)
+  { id: 'ground-mesh', label: 'the ground not drawn at all', set: (app, out) => inScene(app.nearScene, [app.terrain?.group], out) },
+  // (what flies and lies about and belongs to no other row: leaves, petals, pollen, waterfalls, the lander)
+  { id: 'small-things', label: 'leaves, petals, pollen, falls, the lander', set: (app, out) => inScene(app.nearScene, [app.leaves?.mesh, app.petals?.mesh, app.treeLeaves?.mesh, app.kicked?.mesh, app.pollen?.mesh, app.falls?.mesh, app.lander?.mesh], out) },
   { id: 'ground', label: 'the ground and all on it', set: (app, out) => { app.nearScene.visible = !out; } },
   { id: 'sky', label: 'the sky', set: (app, out) => { app.farScene.visible = !out; } },
   // (the clouds of every kind and all they do: shell, volume, shadows; then their parts one by one)
@@ -311,22 +347,63 @@ export const PARTS_OUT = [
   skyPart('rain-shafts', 'rain shafts'),
   skyPart('fog', 'fog and mist'),
   skyPart('lenses', 'lens clouds over the peaks'),
+  // (sky-faults: the volume alone, the far shell alone, and the field's own uploads and blend)
+  skyPart('cloud-march', "the clouds near the traveller (the march and its layers)"),
+  skyPart('cloud-shell', 'the far low cloud'),
+  skyPart('sky-field', "the weather field's maps"),
+  skyPart('sky-all', 'every pass of the sky'),
   // (the last pass over the canvas at the picture's size, as it now is, instead of the screen's: App.fitCanvas)
-  { id: 'last-pass', label: "the last pass at the picture's size, not the screen's", set: (app, out) => { app.canvasHold = out ? 'fit' : 'full'; } },
+  // (the canvas is held at the picture's size through the test, as play has it; this row is the
+  // one that costs: the same pass over the whole screen. Printed as what it adds.)
+  { id: 'last-pass', label: "the last pass over the whole screen instead of the picture's size (what it adds)", adds: true, set: (app, out) => { app.canvasHold = out ? 'full' : 'fit'; } },
+  // (the far trees' Sun light and air at every pixel, as they were, instead of at each picture's
+  // corners: what the old way adds, so that the phone itself says whether the move was a gain)
+  { id: 'far-air-pixel', label: "the far forest's light and air at every pixel instead of at its corners (what it adds)", adds: true, has: (app) => !!app.farForest?.def, set: (app, out) => { app.farForest.shared.uShadow.value.z = out ? 1 : 0; } },
+  { id: 'tree-air-pixel', label: "the near trees' light and air at every pixel instead of at their vertices (what it adds)", adds: true, has: (app) => !!app.trees?.def, set: (app, out) => { app.trees.shared.uTreeOld.value = out ? 1 : 0; } },
+  // (the middle and high cloud's Sun and sky light at every pixel, as it was, instead of at the shells' vertices)
+  { id: 'upper-light-pixel', label: "the middle and high cloud's light at every pixel instead of at its vertices (what it adds)", adds: true, has: (app) => !!app.sky?.hasPart('clouds-all'), set: (app, out) => { if (app.sky?.upper) app.sky.upper.lightAtPixel = out; } },
+  // (the ground's two cuts that a switch can put back, docs/briefs/ground-cost-report.md: what the old way adds)
+  { id: 'ground-sky-pixel', label: "the sky's light on the ground at every pixel instead of at its vertices (what it adds)", adds: true, set: (app, out) => { app.terrain.shared.uGroundOld.value.x = out ? 1 : 0; } },
+  { id: 'ground-both-maps', label: "a patch's own maps read wherever its parent's are (what it adds)", adds: true, set: (app, out) => { app.terrain.shared.uGroundOld.value.y = out ? 1 : 0; } },
+  // (things standing in a lake's mist going into it by their own depth: lightingGlsl.js mistShare, at the ground's and the trees' vertices; out, the sheet alone hides them)
+  { id: 'mist-depth', label: 'things in the mist going into it by their own depth', has: (app) => !!app.sky?.hasPart('fog'), set: (app, out) => { if (app.sky?.fog) app.sky.fog.noDepth = out; } },
   // (last: what is left with nothing drawn at all)
-  { id: 'everything', label: 'everything', set: (app, out) => { app.nearScene.visible = app.farScene.visible = app.heroScene.visible = app.dustScene.visible = !out; } },
+  // (and every pass the sky makes into targets of its own: with the scenes alone hidden those all ran)
+  { id: 'everything', label: 'everything', set: (app, out) => { app.nearScene.visible = app.farScene.visible = app.heroScene.visible = app.dustScene.visible = !out; if (app.sky?.hasPart('sky-all')) app.sky.partOut('sky-all', out); } },
 ];
 export class CostTest {
   constructor(bench) {
     const app = bench.app, g = app.governor, w = WORLDS[bench.first];
     this.bench = bench; this.app = app; this.g = g;
     const b0 = bench.names[bench.first][0];
-    // (the parts there are to leave out here: the sky's only where the world has them)
-    this.parts = PARTS_OUT.filter((p) => !p.has || p.has(app));
     this.views = [{ world: bench.first, name: `${w.name}, ${b0}`, bookmark: b0 }, ...(w.scene.costViews || []).map((v) => ({ world: bench.first, bookmark: b0, ...v, name: `${w.name}, ${v.name}` }))];
     // everything on, the governor still
     this.level = g.featureLevel; this.resLevel = g.resLevel; this.fixedBefore = g.fixed;
     this.savings = g.allOn();
+    this._plan();
+    // (the canvas at the picture's size while the parts are measured, as in play: held at the
+    // screen's own size, as it was, every measure carried a last pass over 3.74 MP that play
+    // does not pay: App.fitCanvas)
+    app.canvasHold = 'fit';
+    // (the clock held while a view is measured: the same sky, Sun and shadows for every saving)
+    this.pausedBefore = app.paused; app.paused = true;
+    this.off = []; this.out = []; this.lines = []; this.px = new Uint8Array(4); this.vi = -1; this.state = 'settle';
+    this._next();
+  }
+
+  // What there is to measure HERE: the parts and the savings the world underfoot has, in their
+  // groups and families, and the order of the measures. Made when the test is, and made again
+  // when the test has arrived at its first view: it is begun at the end of the route, on
+  // another world (the Moon has no clouds, no trees), and asked there the sky's parts said "not
+  // here" (the phone's table of 2026-11-27 had no row for all the clouds, their shadows, the
+  // march, the far shell, the field's maps or every pass of the sky, the sky's group was
+  // measured without them, and "nothing drawn" with the sky's own passes still running).
+  _plan() {
+    const app = this.app, g = this.g;
+    // (the parts there are to leave out here: the sky's only where the world has them)
+    this.parts = PARTS_OUT.filter((p) => !p.has || p.has(app));
+    // (the groups: of the parts there are here)
+    this.groups = GROUPS.map((g) => ({ ...g, idx: g.parts.map((id) => this.parts.findIndex((p) => p.id === id)).filter((i) => i >= 0) })).filter((g) => g.idx.length);
     const held = Math.min(1, Math.sqrt(HELD / g.nativePixels)), small = Math.min(1, Math.sqrt(1.0e6 / g.nativePixels));
     // [what is switched off (-1 nothing, -2 everything, else that step), the picture's scale]
     // (not the steps that draw fewer patches: the ground would have to settle again each time)
@@ -334,19 +411,11 @@ export class CostTest {
     // minute of this, from heat and from ground still arriving, and each saving is set against
     // the measures of "everything on" on either side of it, not against the first)
     const steps = FEATURE_STEPS.map((f, i) => i).filter((i) => !FEATURE_STEPS[i].id.startsWith('terrain-') && (!FEATURE_STEPS[i].has || FEATURE_STEPS[i].has(app)));
-    this.configs = [[-1, held]];
-    steps.forEach((i, k) => { this.configs.push([i, held]); if (k % 3 === 2 || k === steps.length - 1) this.configs.push([-1, held]); });
-    // (a part left out is set against "everything on" measured just before it)
-    this.parts.forEach((p, k) => this.configs.push([-1, held], [-10 - k, held]));
-    this.configs.push([-2, held], [-1, held], [-1, small], [-1, 1]);
-    // (the canvas at the screen's own size while the parts are measured, so that the one
-    // part that changes it is seen against the rest: App.fitCanvas)
-    app.canvasHold = 'full';
-    // (the clock held while a view is measured: the same sky, Sun and shadows for every saving)
-    this.pausedBefore = app.paused; app.paused = true;
-    this.off = []; this.lines = []; this.px = new Uint8Array(4); this.vi = -1; this.state = 'settle';
-    this._next();
+    // (the savings in families: of the savings there are here)
+    this.families = SAVING_GROUPS.map((g) => ({ ...g, idx: g.steps.map((id) => FEATURE_STEPS.findIndex((f) => f.id === id)).filter((i) => steps.includes(i)) })).filter((g) => g.idx.length);
+    this.configs = costConfigs(steps, this.parts, this.groups, held, small, this.families);
   }
+
 
   get status() { const v = this.views[this.vi]; return `${v ? v.name : ''} ${this.state === 'settle' ? '(waiting for the ground)' : `${this.ci + 1}/${this.configs.length}`}`; }
 
@@ -363,14 +432,16 @@ export class CostTest {
   _set(which, scale) {
     const app = this.app, g = this.g;
     for (const i of this.off) FEATURE_STEPS[i].apply(app, false);
-    if (this.partOut != null) { this.parts[this.partOut].set(app, false); this.partOut = null; }
-    if (which <= -10) { this.partOut = -10 - which; this.parts[this.partOut].set(app, true); }
-    this.off = which === -2 ? FEATURE_STEPS.map((f, i) => i).filter((i) => !FEATURE_STEPS[i].id.startsWith('terrain-')) : which >= 0 ? [which] : [];
+    for (const i of this.out) this.parts[i].set(app, false);
+    // (parts left out: one, a group's, or every group's at once)
+    this.out = which <= -200 ? [] : which <= -100 ? this.groups[-100 - which].idx.slice() : which <= -10 ? [-10 - which] : which === -3 ? [...new Set(this.groups.flatMap((g) => g.idx))] : [];
+    for (const i of this.out) this.parts[i].set(app, true);
+    this.off = which <= -200 ? this.families[-200 - which].idx.slice() : which === -2 ? FEATURE_STEPS.map((f, i) => i).filter((i) => !FEATURE_STEPS[i].id.startsWith('terrain-')) : which >= 0 ? [which] : [];
     for (const i of this.off) FEATURE_STEPS[i].apply(app, true);
     g.fixed = scale; g._applyScale();
   }
 
-  _config(ci) { this.ci = ci; this._set(this.configs[ci][0], this.configs[ci][1]); this.state = 'measure'; this.k = 0; this.n = 0; this.sum = 0; }
+  _config(ci) { this.ci = ci; this._set(this.configs[ci][0], this.configs[ci][1]); this.state = 'measure'; this.k = 0; this.n = 0; this.sum = 0; this.take = framesFor(this.configs[ci][0]); }
 
   // Every frame, at its start. False when the test is over.
   update() {
@@ -388,12 +459,16 @@ export class CostTest {
         return true;
       }
       const s = (now - this.t0) / 1000;
-      if (s > 2.5 && (app.terrain.idle || s > 14)) this._config(0);
+      if (s > 2.5 && (app.terrain.idle || s > 14)) {
+        // (on the view's own world now: see _plan)
+        if (this.planned !== v.world) { this._set(-1, this.configs[0][1]); this._plan(); this.planned = v.world; this.ms = new Float32Array(this.configs.length); }
+        this._config(0);
+      }
       return true;
     }
     // (a software renderer, a second a frame: two frames each tell as much)
     // (and it cannot wait for frames without new ground there: sixty frames at most here, six there)
-    if (this.n >= (this.slow ? 2 : TAKE) || this.k >= (this.slow ? 6 : 60)) {
+    if (this.n >= (this.slow ? 2 : this.take || TAKE) || this.k >= (this.slow ? 6 : 60)) {
       this.ms[this.ci] = this.n ? this.sum / this.n : NaN;
       if (this.ci + 1 < this.configs.length) this._config(this.ci + 1);
       else { this._report(); if (!this._next()) { this.restore(); return false; } }
@@ -416,23 +491,39 @@ export class CostTest {
     const v = this.views[this.vi], g = this.g, c = this.configs, ms = this.ms, f = (x) => (isNaN(x) ? '?' : x.toFixed(1));
     const mp = (scale) => (g.nativePixels * scale * scale / 1e6).toFixed(2);
     const n = c.length, held = c[0][1], isOn = (k) => c[k][0] === -1 && c[k][1] === held;
-    // "everything on" at config k: between the measures of it on either side
-    const onAt = (k) => {
-      let a = k, b = k; while (a > 0 && !isOn(a)) a--; while (b < n - 1 && !isOn(b)) b++;
-      if (!isOn(b)) b = a;
-      return a === b ? ms[a] : ms[a] + (ms[b] - ms[a]) * (k - a) / (b - a);
-    };
+    const onAt = (k) => baselineAt(c, ms, k);
     const ons = []; for (let k = 0; k < n; k++) if (isOn(k) && !isNaN(ms[k])) ons.push(ms[k]);
     const on = ons.length ? ons.reduce((x, y) => x + y, 0) / ons.length : NaN;
     this.lines.push(`what each thing costs to draw · ${v.name} (ms a frame, from the frame's start until it is drawn; picture held at ${mp(held)} MP):`);
     this.lines.push(`  everything on ${f(on)} (from ${f(Math.min(...ons))} to ${f(Math.max(...ons))} over the test) · every saving on ${f(ms[n - 4])} · everything on at ${mp(c[n - 2][1])} MP ${f(ms[n - 2])} · at native (${mp(1)} MP) ${f(ms[n - 1])}`);
+    // (the groups: each take against everything on just before and after it)
+    {
+      const takes = this.groups.map(() => []); let all = NaN;
+      for (let k = 1; k < n - 4; k++) { if (c[k][0] <= -100 && c[k][0] > -200) takes[-100 - c[k][0]].push(onAt(k) - ms[k]); else if (c[k][0] === -3) all = onAt(k) - ms[k]; }
+      const mean = (t) => t.reduce((x, y) => x + y, 0) / Math.max(1, t.length);
+      const rows = this.groups.map((g, i) => [g.label, mean(takes[i]), takes[i]]).filter((r) => r[2].length && !isNaN(r[1])).sort((x, y) => y[1] - x[1]);
+      this.lines.push(`  saved by leaving a group out (twice each, against everything on just before and after; the two takes in brackets):`);
+      for (const r of rows) this.lines.push(`    ${r[0]}: ${f(r[1])} (${r[2].map(f).join(' · ')})`);
+      // (the sky's own parts are inside the sky's group, and the ground's shading inside "the ground
+      // not drawn at all": not added a second time)
+      const sum = rows.reduce((x, r) => x + (r[0].startsWith('of the ') || r[0].startsWith('with ') ? 0 : r[1]), 0);
+      this.lines.push(`    every group out at once: ${f(all)} saved (the groups one by one add up to ${f(sum)}) · what is left then: ${f(on - all)}`);
+    }
+    // (the savings in families, the same way)
+    if (this.families.length) {
+      const takes = this.families.map(() => []);
+      for (let k = 1; k < n - 4; k++) if (c[k][0] <= -200) takes[-200 - c[k][0]].push(onAt(k) - ms[k]);
+      const rows = this.families.map((g, i) => [g.label, takes[i].reduce((x, y) => x + y, 0) / Math.max(1, takes[i].length), takes[i]]).filter((r) => r[2].length && !isNaN(r[1])).sort((x, y) => y[1] - x[1]);
+      this.lines.push(`  saved by a family of savings switched on whole (twice each, the same way):`);
+      for (const r of rows) this.lines.push(`    ${r[0]}: ${f(r[1])} (${r[2].map(f).join(' · ')})`);
+    }
     const saved = [];
     for (let k = 1; k < n - 4; k++) { if (c[k][0] < 0) continue; const d = onAt(k) - ms[k]; if (!isNaN(d)) saved.push([FEATURE_STEPS[c[k][0]].id, d]); }
     // (what leaving each part out saves, against "everything on" just before it; the last is
     // what is left with nothing drawn at all: the measuring itself and the page's own work)
-    const parts = []; let none = NaN;
-    for (let k = 1; k < n - 4; k++) if (c[k][0] <= -10) { const p = this.parts[-10 - c[k][0]]; if (p.id === 'everything') none = ms[k]; else parts.push(`${p.label} ${f(ms[k - 1] - ms[k])}`); }
-    this.lines.push(`  saved by leaving a part out: ${parts.join(' · ')} · (with nothing drawn at all a frame still takes ${f(none)})`);
+    const parts = []; let none = NaN, noneSaved = NaN;
+    for (let k = 1; k < n - 4; k++) if (c[k][0] <= -10 && c[k][0] > -100) { const p = this.parts[-10 - c[k][0]]; if (p.id === 'everything') { none = ms[k]; noneSaved = ms[k - 1] - ms[k]; } else parts.push(`${p.label} ${f(p.adds ? ms[k] - ms[k - 1] : ms[k - 1] - ms[k])}`); }
+    this.lines.push(`  saved by leaving a part out: ${parts.join(' · ')} · (with nothing drawn at all a frame still takes ${f(none)}: ${f(noneSaved)} less than everything on just before it, the number to set beside "every group out at once")`);
     saved.sort((a, b) => b[1] - a[1]);
     this.lines.push(`  saved by one saving alone: ${saved.filter((x) => Math.abs(x[1]) >= 0.3).map((x) => `${x[0]} ${x[1].toFixed(1)}`).join(' · ') || 'nothing over 0.3'}`);
   }
@@ -442,7 +533,8 @@ export class CostTest {
     const app = this.app, g = this.g;
     for (const i of this.off) FEATURE_STEPS[i].apply(app, false);
     this.off = [];
-    if (this.partOut != null) { this.parts[this.partOut].set(app, false); this.partOut = null; }
+    for (const i of this.out) this.parts[i].set(app, false);
+    this.out = [];
     app.paused = this.pausedBefore ?? app.paused;
     g.fixed = this.fixedBefore ?? null; g.resLevel = this.resLevel; g._applyScale();
     app.canvasHold = null;

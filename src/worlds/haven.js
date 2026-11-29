@@ -16,6 +16,12 @@ export default {
   radius: 250000,
   gravity: 9.81,
   dayHours: 24,
+  // Its year, for everything that lives by the season (life/season.js): 48 of its days from
+  // one spring to the next, twelve to a season, short enough to live through. `at`: on that
+  // date the life's calendar reads that day of 365.25 (counted as in the northern half): the
+  // scene's morning reads what Earth's calendar read on its date, the first day of spring at
+  // the opening place in the south. The Sun is not on this year: it stays on its orbit.
+  year: { days: 48, at: ['2024-09-22T17:00:00Z', 265] },
 
   terrain: {
     maxLevel: 14,               // ~24 m chunks (a cube face is 393 km across)
@@ -61,6 +67,10 @@ export default {
     reliefMap: { url: 'data/haven_slopes_4096.jpg', strength: 2.0, latFade: [84, 89] },
     // Its colours from the air, made by the same rule as the mosaics round the traveller
     // (scripts/make-world-maps.mjs prints `mean`: the land's mean, in linear light).
+    // (2026-11-28: the map made again with the woods' colours lifted, tiles/madeLand.js; its mean is
+    // now 0.1346, 0.1439, 0.0585, and the number here is kept as it was ON PURPOSE: it is what the
+    // map is divided by, and with the new mean every meadow and mountain would have turned darker
+    // and less green to pay for the woods.)
     albedoMap: { url: 'data/haven_day_4096.jpg', encoding: 'srgb', mean: [0.1299, 0.1272, 0.0560], strength: 1.0, chroma: 1.0, range: [0.2, 4.5], steep: 0.35 },
     meanAlbedo: [0.14, 0.12, 0.07],
     dust: [0.19, 0.17, 0.115],         // dry soil, warm
@@ -119,7 +129,7 @@ export default {
       // The far forest (life/farForest.js): the same trees as those within `radius`, at the
       // same places, out to `radius` of their own. `full`: full density out to here, then
       // thinner as (full / distance)^2, the thinned ones standing a little wider.
-      far: { full: 450, radius: 5600, below: 6000 }, line: { base: 3548, perDeg: 38.7, from: 0 } },
+      far: { full: 450, radius: 5600, below: 6000 }, line: { base: 3548, perDeg: 38.7, from: 0, above: 260, band: 120 }, clear: [[-48.54992, 49.05567, 22]] },          // (above, band: the trees' own limit stands 260 m over the land rule's line and thins only in its last 120 m: the land rule's ragged line (madeLand.js, treeRag) is what ends a wood)
     grass: { below: 90, mid: 220 },
     // Which flowers grow where (life/grassRules.js: the floras by name): by the land rule's
     // class, and above the tree line the alpine ones (cushions, gentians).
@@ -172,19 +182,43 @@ export default {
     costViews: [
       { name: 'in the forest', lat: 22.983, lon: 129.507, heading: 6, pitch: -4 },
       { name: 'from the air', lat: -48.54992, lon: 49.05567, alt: 5000, heading: 235, pitch: -14 },
+      // (the owner's screenshot of 2026-11-28: 90 m over the wood on the shore of the mist view's
+      // lake at dawn, 14 fps with 14 savings on)
+      { name: 'over the wood at dawn', lat: -58.68, lon: 26.99, alt: 580, heading: 185, pitch: -28, timeOffsetHours: 0.75 },
     ],
+    // The stops of the benchmark's route from the air (perf/benchmark.js, the kind `havenair`;
+    // five views, each a bookmark below): what one sees flying, from 90 m to 3 km.
+    airStops: ['woodDawn', 'wood300', 'air1k', 'air3k', 'mist'],
     bookmarks: {
       ledge: { label: 'The first morning', heading: 222, pitch: -2, fov: 60 },
       sun: { label: 'The Sun coming up', heading: 64, pitch: 12, fov: 40 },
       wall: { label: 'The range across the valley', heading: 250, pitch: 3, fov: 26 },
       ship: { label: 'The lander', east: -20, north: -12, heading: 230, pitch: 3, fov: 50 },
       dusk: { label: 'Evening', heading: 275, pitch: 0, fov: 60, timeOffsetHours: 9.6 },
-      // The day's weather (sky A's model, seed 23; the hours from find-weather --scene, the
-      // places and headings asked of the model): not benchmarked (only the first five are).
-      mist: { label: 'Morning mist', heading: 240, pitch: -14, fov: 55, timeOffsetHours: -0.5 },
-      storm: { label: 'Afternoon storm', heading: 243, pitch: 4, fov: 45, timeOffsetHours: 8.25 },
-      front: { label: 'A front coming', heading: 280, pitch: 4, fov: 55, timeOffsetHours: 33 },
-      crown: { label: 'Wind on the Crown', lat: 13.362, lon: 68.95, heading: 0, pitch: 8, fov: 45, timeOffsetHours: 53 },
+      // The day's weather (sky A's model, seed 23; the hours from find-weather --scene). Each
+      // looks AT its weather from a place with the view open (docs/briefs/sky-faults-report.md,
+      // fault 4: the places by scripts/find-overlook.mjs, sketched by scripts/peek.mjs, the
+      // weather's own place and hour by scripts/sky-scan.mjs; `alt`: m over the sea, a view
+      // from the air where all the ground that looks at the thing is wood). Not benchmarked
+      // (only the first five are).
+      // the mist in the valley 75 km south-west of the opening place, 140 m deep an hour after the
+      // Sun is up there (the model's only mist of that morning that lies over ground one can see:
+      // nearer the opening place its hollows are lakes, and their mist would be under the water)
+      mist: { label: 'Morning mist', lat: -58.5, lon: 28.2, alt: 1500, heading: 250, pitch: -11, fov: 55, timeOffsetHours: 0.75 },
+      // the storm from the air 30 km to its north-north-east (on a world this small a tower 60 km off
+      // is mostly under the horizon), the Sun to the right of it: its lit side, its shade side, its
+      // rain; clear sky overhead there at that hour
+      storm: { label: 'Afternoon storm', lat: -47.26, lon: 32.06, alt: 2600, heading: 208, pitch: 6, fov: 40, timeOffsetHours: 8.25 },
+      // the rain deck down on the range across the valley, the Sun going down behind it
+      front: { label: 'A front coming', lat: -48.51554, lon: 48.64021, heading: 264, pitch: 9, fov: 60, timeOffsetHours: 33 },
+      // the Crown from 14 km to the east-south-east, its lee side: cloud banked on the windward side and over the top
+      crown: { label: 'Wind on the Crown', lat: 13.90909, lon: 71.95116, alt: 1950, heading: 297, pitch: 7, fov: 50, timeOffsetHours: 53 },
+      // From the air (the benchmark's route from the air; the first is the owner's view of
+      // 2026-11-28). Hours from the scene's moment; `alt`: m over the sea.
+      woodDawn: { label: 'Over the wood at dawn', lat: -58.68, lon: 26.99, alt: 580, heading: 185, pitch: -28, fov: 60, timeOffsetHours: 0.75 },
+      wood300: { label: 'The wood from 400 m', lat: -58.68, lon: 26.99, alt: 900, heading: 185, pitch: -35, fov: 60, timeOffsetHours: 4 },
+      air1k: { label: 'The opening country from 1 km', lat: -48.54992, lon: 49.05567, alt: 2513, heading: 200, pitch: -8, fov: 60, timeOffsetHours: 4.1 },
+      air3k: { label: 'Among the heaps, 3 km up', lat: -48.54992, lon: 49.05567, alt: 4500, heading: 30, pitch: -12, fov: 60, timeOffsetHours: 4 },
     },
   },
   places: [

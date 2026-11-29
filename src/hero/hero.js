@@ -8,7 +8,7 @@
 // Local frame of the figure: +Y = toward the head, +Z = chest, +X = its left. Metres.
 import * as THREE from 'three';
 import { lightingUniforms } from '../render/lightingGlsl.js';
-import { torsoGeometry, upperArmGeometry, forearmGeometry, thighGeometry, shinGeometry, ELBOW, HAND, KNEE, ANKLE, SHOULDER, HIP, HERO_VERT, HERO_FRAG } from './heroModel.js';
+import { torsoGeometry, upperArmGeometry, forearmGeometry, thighGeometry, shinGeometry, ELBOW, HAND, KNEE, ANKLE, SHOULDER, HIP, SCULPT_ARM, SCULPT_LEG, HERO_VERT, HERO_FRAG } from './heroModel.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { Robe } from './robe.js';
 
@@ -56,7 +56,7 @@ export class Hero {
     // (its "focus"), fine enough (7 mm) for the hard-edged shadow of a suited figure under
     // an airless sky.
     for (const m of this.casters) m.userData.shadowFocus = this.group;
-    this.group.visible = false;
+    this.group.visible = false; this.sculpt = null; this.rigMesh = null; this.shown = true;
     const tris = (m) => m.geometry.attributes.position.count / 3;
     this.triangles = this.robe.triangles + tris(this.torso) + 2 * (tris(this.arms[0]) + tris(this.forearms[0]) + tris(this.legs[0]) + tris(this.shins[0]));
 
@@ -79,6 +79,45 @@ export class Hero {
     this.started = false;
   }
 
+  // The owner's sculpt (heroSculpt.js) takes the place of the figure built in code: the
+  // parts and the cloth go on moving, and are no longer drawn themselves.
+  useSculpt(sculpt) {
+    this.sculpt = sculpt; this.group.add(sculpt.mesh);
+    this.robe.drawn = false;
+    this.show(this.shown);
+  }
+  // The owner's rigged character (heroRigMesh.js) takes the place of both: its own skeleton
+  // and clips pose it (heroAnim.js); this class still places it, faces it and lays it along
+  // its flight, and no longer leans, twists, bobs or crouches the body itself (the clips do),
+  // nor works out the cloth.
+  useRig(rigMesh) {
+    this.rigMesh = rigMesh; this.group.add(rigMesh.mesh);
+    this.robe.drawn = false;
+    this.show(this.shown);
+  }
+  dropRig() {
+    if (!this.rigMesh) return null;
+    const r = this.rigMesh; this.group.remove(r.mesh); this.rigMesh = null;
+    this.robe.drawn = !this.sculpt;
+    this.show(this.shown);
+    return r;
+  }
+  // ... and gives it back (a device that cannot make the sculpt's shaders).
+  dropSculpt() {
+    if (!this.sculpt) return null;
+    const sculpt = this.sculpt; this.group.remove(sculpt.mesh); this.sculpt = null;
+    this.robe.drawn = true;
+    this.show(this.shown);
+    return sculpt;
+  }
+  // The figure in the picture or out of it (its shadow stays either way).
+  show(on) {
+    this.shown = on;
+    this.body.visible = this.cape.visible = on && !this.sculpt && !this.rigMesh;
+    if (this.sculpt) this.sculpt.mesh.visible = on && !this.rigMesh;
+    if (this.rigMesh) this.rigMesh.mesh.visible = on;
+  }
+
   // Meshes that should cast into the near shadow map.
   get casters() { return [this.torso, ...this.arms, ...this.forearms, ...this.legs, ...this.shins, this.cape]; }
 
@@ -96,12 +135,27 @@ export class Hero {
     c[o + 7] = j.x; c[o + 8] = j.y; c[o + 9] = j.z; c[o + 10] = e.x; c[o + 11] = e.y; c[o + 12] = e.z; c[o + 13] = r1;
   }
 
+  // The figure standing as the owner's sculpt stands (arms out and down, legs a little apart,
+  // nothing bent, the body upright at the origin): the pose the sculpt is bound in
+  // (scripts/hero/heroBind.mjs) and the one its parts' rest places are taken from (heroSculpt.js).
+  sculptPose() {
+    this.body.position.set(0, 0, 0); this.body.quaternion.identity();
+    this._limb(this.arms[0], this.forearms[0], 0, SCULPT_ARM, 0, ELBOW, HAND, 0.065, 0.06, 0);
+    this._limb(this.arms[1], this.forearms[1], 0, -SCULPT_ARM, 0, ELBOW, HAND, 0.065, 0.06, 2);
+    this._limb(this.legs[0], this.shins[0], 0, SCULPT_LEG, 0, KNEE, ANKLE, 0.085, 0.078, 4);
+    this._limb(this.legs[1], this.shins[1], 0, -SCULPT_LEG, 0, KNEE, ANKLE, 0.085, 0.078, 6);
+    this._sleevePins(0, 'sleeveL'); this._sleevePins(1, 'sleeveR');
+    for (const m of this.parts) m.updateMatrix();
+  }
+  // The nine rigid parts, in the order the sculpt's binding names them.
+  get parts() { return [this.torso, this.arms[0], this.forearms[0], this.arms[1], this.forearms[1], this.legs[0], this.shins[0], this.legs[1], this.shins[1]]; }
+
   // The wide sleeve of arm i lies over the arm from the upper arm to the wrist: the line it
   // is fixed along, in the body's frame, on the outer side of the limb as posed this frame.
   _sleevePins(i, name) {
     const up = this.arms[i], lo = this.forearms[i], pts = this._pins, v = this._pv, n = 6, sx = i ? -0.05 : 0.05;
     for (let k = 0; k < n; k++) {
-      const along = 0.10 + (k / (n - 1)) * 0.52;
+      const along = 0.08 + (k / (n - 1)) * 0.47;
       if (along <= ELBOW) v.set(sx, -along, 0).applyQuaternion(up.quaternion).add(up.position);
       else v.set(sx, -(along - ELBOW), 0).applyQuaternion(lo.quaternion).add(lo.position);
       pts[k * 3] = v.x; pts[k * 3 + 1] = v.y; pts[k * 3 + 2] = v.z;
@@ -187,9 +241,15 @@ export class Hero {
     this.body.rotateY(this.bank * (0.4 + 0.6 * fs) * (1 - 0.5 * b) * (1 - this.foot));     // lean into turns (about the head axis)
     // Running leans forward (a sprinter's lean, more at super speed); braking leans back.
     const run = THREE.MathUtils.smoothstep(hspeed, 2.5, 6.5), sup = THREE.MathUtils.smoothstep(hspeed, 8, 40);
-    const leanTarget = onFoot && !motion.airborne ? 0.10 * run + 0.42 * sup : 0;
+    const leanTarget = onFoot && !motion.airborne ? 0.15 * run + 0.40 * sup : 0;
     this.lean += (leanTarget - this.lean) * (1 - Math.exp(-dt * 6));
-    this.body.rotateX((this.lean + KNEEL_LEAN * this.kneel) * this.foot);
+    const own = this.rigMesh ? 0 : 1;            // (the rigged character's clips lean, twist, bob and crouch by themselves)
+    this.body.rotateX((this.lean + KNEEL_LEAN * this.kneel) * this.foot * own);
+    // A step turns and tips the body: the shoulders against the legs, the weight over the
+    // foot on the ground (from the gait as the last frame left it).
+    const going = this.foot * (1 - this.air) * Math.min(1, hspeed / 1.6) * (1 - this.kneel), gs = Math.sin(this.gait);
+    this.body.rotateY(-(0.05 + 0.07 * run) * gs * going * (1 - 0.6 * sup) * own);
+    this.body.rotateZ((0.025 + 0.02 * run) * Math.cos(this.gait) * going * (1 - 0.6 * sup) * own);
     this.body.updateMatrix();
     this._m3.setFromMatrix4(this.body.matrix);
 
@@ -211,11 +271,13 @@ export class Hero {
     // hovering: arms a little out from the sides with relaxed elbows, knees slightly bent,
     //   one more than the other, everything swaying a little; speeding up or braking
     //   swings the legs;
-    // cruising: the right arm reaches ahead, the left lies back along the body, one knee
-    //   bent (the classic flying pose); a turn swings the outside arm out and drops the
-    //   inside one;
-    // boosting: streamlined, both arms straight ahead and together, legs straight and
-    //   together.
+    // cruising: both arms swept back and a little out from the sides, so the wide sleeves
+    //   stream behind them, the legs trailing with one knee a little bent, all of it alive
+    //   (the arms ride the air, the legs trade places slowly); a turn lifts the outside arm
+    //   and tucks the inside one. (It was one arm reaching ahead, "the classic flying pose":
+    //   right for a caped suit, wrong for a robe: the sleeve hid the hand and hung forward of
+    //   the head.)
+    // boosting: streamlined, the arms tight back along the body, legs straight and together.
     const hov = 1 - fs, sway = Math.sin(this.time * 1.7) * 0.04 * hov, breathe = Math.sin(this.time * 1.1 + 0.6) * 0.03 * hov;
     const swingTarget = THREE.MathUtils.clamp(this.lag.dot(chest) * 1.4, -0.45, 0.45) * hov;
     this.legSwing += (swingTarget - this.legSwing) * (1 - Math.exp(-dt * 6));
@@ -223,16 +285,22 @@ export class Hero {
     const H = this._hovPose || (this._hovPose = new Float32Array(12)), C = this._cruisePose || (this._cruisePose = new Float32Array(12));
     const B = this._boostPose || (this._boostPose = new Float32Array(12));
     const lean = this.bank * 0.35, flutter = Math.sin(this.time * 2.3) * 0.03;
-    H.set([-0.16 + sway, 0.13 + Math.max(0, lean), -0.42 - breathe,
-      -0.16 - sway, -0.13 + Math.min(0, lean), -0.34 + breathe,
+    // (the arms hang a little out from the sides: OUT. The sculpt holds them much further
+    // out, 0.585; a figure that stood, ran and flew like that was "doing a constant T pose",
+    // the owner said. What lets them come in is the binding: a sleeve gives way to the skirt
+    // where they join, scripts/hero/heroBind.mjs)
+    const OUT = 0.24;
+    H.set([-0.06 + sway, OUT + 0.5 * breathe + Math.max(0, lean), -0.20 - breathe,
+      -0.06 - sway, -OUT + 0.5 * breathe + Math.min(0, lean), -0.16 + breathe,
       -0.12 + sway - this.legSwing, 0.04, 0.50 + this.legSwing * 0.5,
       -0.05 - sway - this.legSwing, -0.04, 0.16 + Math.max(0, this.legSwing)]);
-    C.set([0.30 + flutter, Math.max(0.03, 0.16 + lean * 1.4), -0.30,          // (the trailing arm swings out in a right turn, tucks in a left one)
-      -(Math.PI - 0.22), -0.06 + Math.min(0, lean), -0.14,
-      0.06, 0.06, 0.62 + flutter,
-      -0.06, -0.03, 0.10]);
-    B.set([-(Math.PI - 0.10), -0.07, -0.04,
-      -(Math.PI - 0.10), 0.07, -0.04,
+    const ride = Math.sin(this.time * 1.3) * 0.05, ride2 = Math.sin(this.time * 0.9 + 1.7) * 0.04, kick = Math.sin(this.time * 0.75) * 0.10;
+    C.set([0.42 + ride, Math.max(0.08, OUT + ride2 + lean * 1.4), -0.22 - ride2,     // (x > 0: back from the shoulder; z: out from the side)
+      0.42 - ride * 0.7, Math.min(-0.08, -OUT + ride2 * 0.6 + lean * 1.4), -0.22 + ride2,
+      0.05 + kick, 0.05, 0.42 + flutter - kick * 1.2,
+      0.02 - kick, -0.04, 0.22 - flutter + kick * 1.2]);
+    B.set([0.34, 0.10, -0.05,
+      0.34, -0.10, -0.05,
       0.02, -0.012, 0.05,
       0.02, 0.012, 0.05]);
     for (let i = 0; i < 12; i++) P[i] = H[i] + (C[i] + (B[i] - C[i]) * b - H[i]) * fs;
@@ -247,8 +315,10 @@ export class Hero {
       if (onFoot && !motion.airborne && hspeed > 1.2 && Math.floor(this.gait / Math.PI - 0.5) !== Math.floor(g0 / Math.PI - 0.5)) {
         this.steps = (this.steps || 0) + 1; this.stepSide = this.stepSide ? 0 : 1; this.stepSpeed = hspeed;
       }
-      const amp = Math.min(1, hspeed / 1.6), legA = 0.34 + 0.40 * run, armB = 0.30 + 0.55 * run;
-      const kneeK = 0.30 + 0.95 * run, elbow = 0.30 + 1.05 * run;
+      // (the arms work with the legs: a walker's easy swing, a runner's bent arms driving
+      // forward and back; at super speed they trail, swept back)
+      const amp = Math.min(1, hspeed / 1.6), legA = 0.36 + 0.44 * run, armB = (0.30 + 0.50 * run) * (1 - 0.7 * sup);
+      const kneeK = 0.34 + 1.10 * run, elbow = 0.10 + 0.14 * amp + 1.05 * run * (1 - 0.75 * sup);
       // In the air: legs tucked while rising, reaching down for the ground while falling.
       this.air += ((motion.airborne ? 1 : 0) - this.air) * (1 - Math.exp(-dt * 10));
       const rising = THREE.MathUtils.clamp((motion.vUp || 0) / 2, 0, 1);
@@ -266,18 +336,22 @@ export class Hero {
       this.kneel = motion.airborne || !onFoot ? this.kneel * Math.exp(-dt * 10)
         : since >= 0 && since < 2.2 ? hard * (since < hold ? 1 : Math.exp(-(since - hold) * 6)) * (1 - THREE.MathUtils.smoothstep(hspeed, 0.5, 2.0)) : 0;
       crouch *= 1 - hard;
-      // Up still held after a jump: the launch into flight, fist up, legs together.
+      // Up still held after a jump: the launch into flight, arms pressed down, legs together.
       this.launch += ((motion.airborne ? THREE.MathUtils.smoothstep(motion.upHeld || 0, 0.06, 0.3) : 0) - this.launch) * (1 - Math.exp(-dt * 12));
       const ga = (1 - this.air) * amp;
       for (let i = 0; i < 2; i++) {
         const ph = this.gait + i * Math.PI, sn = Math.sin(ph), cs = Math.cos(ph), sd = i ? -1 : 1;
         // legs (index 2 + i): forward swing is a negative hip angle; the knee bends most mid-swing
-        const hip = -legA * sn * ga - this.lean * 0.55 - crouch * 0.7 - this.air * (0.35 + 0.45 * rising);
-        const knee = 0.06 + ga * (kneeK * Math.max(0, cs) + 0.12 * run) + crouch * 1.4 + this.air * (0.35 + 0.95 * rising);
+        // (the thigh swings further forward than back, and quicker forward: a stride, not a
+        // pendulum; the knee folds as the leg comes through, and gives a little as the foot
+        // takes the weight just after it lands)
+        const swing = sn + 0.22 * Math.sin(2 * ph) * run, off = (((ph - 2.2 + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI, give = Math.exp(-off * off / 0.5);
+        const hip = -(legA * swing + 0.10 * run) * ga - this.lean * 0.55 - crouch * 0.7 - this.air * (0.35 + 0.45 * rising);
+        const fold = Math.max(0, cs), knee = 0.06 + ga * (kneeK * fold * fold * (3 - 2 * fold) + 0.10 * run + 0.22 * run * give) + crouch * 1.4 + this.air * (0.35 + 0.95 * rising);
         F[6 + i * 3] = hip; F[7 + i * 3] = sd * (0.04 + 0.05 * this.air); F[8 + i * 3] = knee;
         // arms (index i) swing against the leg on the same side
-        F[i * 3] = armB * sn * ga + 0.06 - this.air * 0.55 + crouch * 0.3;
-        F[1 + i * 3] = sd * (0.10 + 0.30 * this.air + 0.08 * run);
+        F[i * 3] = armB * sn * ga + 0.04 + 0.50 * sup * ga - this.air * 0.45 + crouch * 0.3;
+        F[1 + i * 3] = sd * (OUT - 0.06 + 0.22 * this.air + 0.04 * run + 0.10 * sup);
         F[2 + i * 3] = -(elbow * (0.6 + 0.4 * ga) + 0.15 * this.air);
       }
       // (angles are relative to the torso, which leans KNEEL_LEAN forward with the hips
@@ -289,8 +363,9 @@ export class Hero {
         -1.12, -0.14, -0.05,      // right arm straight down to the ground
         -2.70, 0.10, 1.55,        // left leg: foot planted ahead
         -0.95, -0.06, 1.40]));    // right leg: knee on the ground, shin along it
+      // (rising: the arms pressed down and out a little, as if pushing off the air; it was a fist up)
       const L = this._launchPose || (this._launchPose = new Float32Array([
-        0.12, 0.12, -0.25,  -(Math.PI - 0.12), -0.04, -0.05,  0.05, 0.02, 0.08,  0.03, -0.02, 0.06]));
+        0.14, 0.32, -0.18,  0.14, -0.32, -0.18,  0.05, 0.02, 0.10,  0.02, -0.02, 0.22]));
       for (let i = 0; i < 12; i++) F[i] += (K[i] - F[i]) * this.kneel + (L[i] - F[i]) * this.launch * (1 - this.kneel);
       const k = this.foot;
       for (let i = 0; i < 12; i++) P[i] += (F[i] - P[i]) * k;
@@ -307,7 +382,9 @@ export class Hero {
     const p = this.group.position;
     if (onFoot || (rig._relBlend > 0.01 && motion === rig)) {
       p.copy(motion.heroRel || rig.heroRel);
-      p.addScaledVector(up, -(crouch * 0.30 + 0.05 * run * (1 - this.air) + KNEEL_DROP * this.kneel) * this.foot);
+      // (and the body rides the stride: lowest as a foot takes the weight, highest between steps)
+      const bob = (0.012 + 0.030 * run) * Math.cos(2 * this.gait - 1.4) * Math.min(1, hspeed / 1.6) * (1 - this.air) * (1 - this.kneel);
+      p.addScaledVector(up, -(crouch * 0.30 + 0.05 * run * (1 - this.air) + KNEEL_DROP * this.kneel + bob) * this.foot * own);
       // The chase offsets of flight fade out on foot instead of dropping (the figure jumped
       // up to 0.7 m on landing while the view turned, and again after the next take-off),
       // and the pitch is tracked so it is never stale when flight resumes.
@@ -335,6 +412,22 @@ export class Hero {
       }
     }
 
+    if (this.rigMesh) {
+      // (the rigged character: its clips by this state; no cloth is worked out)
+      this.rigMesh.pose(dt, { foot: this.foot, speed: hspeed, air: this.air, vUp: motion.vUp || 0, fly: fs, since: (motion.clock ?? 0) - (motion.landedAt ?? -99), landSpeed: motion.landSpeed || 0 });
+      // What hangs loose of its bones (the skirt, the sleeves, the hair) trails down the air
+      // going past and flutters (heroRig.js, flowed): this far for free cloth (m, the group's
+      // frame), eased so that a turn or a stop swings it round instead of snapping it. Standing
+      // still a breeze from ahead and a little to one side keeps it alive (as the old cloth's did).
+      const F = this.flow || (this.flow = new Float32Array(4)), sp = THREE.MathUtils.smoothstep;
+      const amt = speed > 0.3 ? (onFoot ? 0.03 + 0.11 * sp(hspeed, 1, 6) + 0.08 * sp(hspeed, 8, 40) : 0.05 + 0.17 * sp(speed, 2, 30)) : 0;
+      const bz = this._bz.set(0.45 + 0.2 * Math.sin(this.time * 0.21), 0.05, -0.65).applyMatrix3(this._m3).multiplyScalar((0.022 + 0.012 * Math.sin(this.time * 0.53)) * (1 - fs));
+      const ke = 1 - Math.exp(-dt * 4), wx = (speed > 0.3 ? -motion.velocity.x / speed * amt : 0) + bz.x, wy = (speed > 0.3 ? -motion.velocity.y / speed * amt : 0) + bz.y, wz = (speed > 0.3 ? -motion.velocity.z / speed * amt : 0) + bz.z;
+      if (!this.started) { F[0] = wx; F[1] = wy; F[2] = wz; } else { F[0] += (wx - F[0]) * ke; F[1] += (wy - F[1]) * ke; F[2] += (wz - F[2]) * ke; }
+      F[3] = this.time;
+      this.started = true;
+      return;
+    }
     // The cloth: gravity, inertia, and the air streaming past. In vacuum there is no air, but
     // it is still made to trail the direction of flight a little (owner's request).
     const g = this._g.copy(up).multiplyScalar(-env.gravity);
@@ -349,7 +442,7 @@ export class Hero {
     // upright figure flipped the robe up round the waist and the hair over the head.
     {
       const al = wind.dot(head), cx = wind.x - head.x * al, cy = wind.y - head.y * al, cz = wind.z - head.z * al;
-      const cl = Math.hypot(cx, cy, cz), lim = (1.1 + 1.9 * this.foot) * env.gravity / (0.9 + 5.5 * air);     // (running, it streams out behind: three times its weight)
+      const cl = Math.hypot(cx, cy, cz), lim = (1.1 - 0.5 * this.foot + 0.9 * this.foot * sup) * env.gravity / (0.9 + 5.5 * air);     // (on foot the robe trails behind a runner at some thirty degrees, it does not fly: 0.6 of its weight; it was three times, right for a short cloak and a flag on this gown; at super speed 1.5)
       if (cl > lim) { const k = lim / cl - 1; wind.x += cx * k; wind.y += cy * k; wind.z += cz * k; }
     }
     // A breeze is always blowing through the robe and the hair (gently, from ahead and a
@@ -357,10 +450,16 @@ export class Hero {
     // owner wants the robe flowing. Like the cloak trailing in vacuum before it, a
     // deliberate departure from physics.
     // (its push is a share of this world's gravity, so the cloth leans and ripples instead
-    // of standing straight out: about a third of its weight, gusting to a half)
-    const bt = this.time, push = env.gravity * (0.30 + 0.14 * Math.sin(bt * 0.53) + 0.08 * Math.sin(bt * 1.37 + 1.0));
+    // of standing straight out)
+    // (a fifth of its weight, gusting to a third: at a third to a half, a wide sleeve of the
+    // sculpt stood out sideways like a flag on a figure standing still)
+    const bt = this.time, push = env.gravity * (0.20 + 0.09 * Math.sin(bt * 0.53) + 0.05 * Math.sin(bt * 1.37 + 1.0));
     const bs = push / (0.9 + 5.5 * air);                  // (cloth follows the air at this rate: robe.js)
-    const bl = this._bz.set((0.75 + 0.2 * Math.sin(bt * 0.21)) * bs, 0.1 * bs, -0.65 * bs).applyMatrix3(this._m3);
+    // ("From ahead" is toward the back of an upright figure and toward the feet of a flying
+    // one: left blowing at its back in flight, it blew upward, and stood a sleeve on end
+    // over the back like a fin.)
+    const bx = (0.45 + 0.2 * Math.sin(bt * 0.21)) * (1 - 0.8 * fs);
+    const bl = this._bz.set(bx * bs, (0.1 - 0.8 * fs) * bs, -0.65 * (1 - fs) * bs).applyMatrix3(this._m3);
     wind.add(bl);
     if (!this.started) { this.robe.reset(this._m3); this.started = true; }
     // the ground under the figure, as a plane for the cloth (kneeling put half a metre of the

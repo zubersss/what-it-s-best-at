@@ -23,13 +23,7 @@ export const NATIVE = 3088 * 1440, VS = 1000 / 60;
 // (3.0, 4.1), cloud-volume (2.0 ledge, 3.7 air), grass-mid (1.4, 4.5), pollen (1.3, 9.1 ->
 // taken as 1.5). Everything else 0 (cloak is page work: it cannot shorten a GPU-bound frame).
 // cloud-steps buys only while the cloud volume is drawn.
-// (sky C: the clouds' shadows are now one atlas, fixed to the world, that every lit thing reads:
-// the plan's estimate is 0.5 to 1.2 ms where the tenth table had 2.7 to 5.5. Until the phone
-// measures it, the ground views below are taken ATLAS_SAVES ms lighter than the tenth results,
-// and the 'clouds' step - which took every shadow away - is gone; 'cloud-shade-coarse' buys
-// the plan's 0.5 of what is left.)
-export const ATLAS_SAVES = 1.7;
-const GROUND_BUYS = { 'far-relief': 3.5, 'cloud-shade-coarse': 0.5, 'far-rock-shadows': 2.0, 'cloud-volume': 2.0, 'grass-mid': 1.4, pollen: 1.0, grass: 0.5, 'cloud-steps': 0.6 };
+const GROUND_BUYS = { 'far-relief': 3.5, clouds: 2.5, 'far-rock-shadows': 2.0, 'cloud-volume': 2.0, 'grass-mid': 1.4, pollen: 1.0, grass: 0.5, 'cloud-steps': 0.6 };
 const AIR_BUYS = { 'cloud-volume': 3.7, 'far-relief': 2.1, 'cloud-steps': 0.6 };
 
 // Two readings of the same phone results (they cannot be told apart from frame lengths that
@@ -38,11 +32,11 @@ const AIR_BUYS = { 'cloud-volume': 3.7, 'far-relief': 2.1, 'cloud-steps': 0.6 };
 //  pixels: they are mostly the mean GPU time sitting at the 33 ms line (pixels and savings cure)
 export const MODELS = {
   own: {
-    'haven:ledge': { A: 22.5, S: 2.06, sd: 1.6, q: 0.17, buys: GROUND_BUYS, trees: false, ff: false },
-    'haven:sun': { A: 21.3, S: 2.06, sd: 1.6, q: 0.06, buys: GROUND_BUYS, trees: true, ff: true },
-    'haven:wall': { A: 19.3, S: 2.06, sd: 1.6, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
-    'haven:ship': { A: 22.8, S: 2.06, sd: 1.6, q: 0.20, buys: GROUND_BUYS, trees: false, ff: true },
-    'haven:dusk': { A: 19.3, S: 2.06, sd: 1.6, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:ledge': { A: 24.2, S: 2.06, sd: 1.6, q: 0.17, buys: GROUND_BUYS, trees: false, ff: false },
+    'haven:sun': { A: 23.0, S: 2.06, sd: 1.6, q: 0.06, buys: GROUND_BUYS, trees: true, ff: true },
+    'haven:wall': { A: 21.0, S: 2.06, sd: 1.6, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:ship': { A: 24.5, S: 2.06, sd: 1.6, q: 0.20, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:dusk': { A: 21.0, S: 2.06, sd: 1.6, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
     'haven:flight': { A: 21.0, S: 0.75, sd: 1.6, q: 0.04, buys: AIR_BUYS, trees: false, ff: false, grass: false },
     'moon:descend': { A: 20.0, S: 1.5, sd: 1.6, q: 0.03, buys: {}, moon: true },
     'moon:ledge': { A: 21.5, S: 1.5, sd: 1.6, q: 0.24, buys: {}, moon: true },
@@ -53,11 +47,11 @@ export const MODELS = {
   },
   mixed: null,
   pixels: {
-    'haven:ledge': { A: 29.1, S: 2.06, sd: 2.0, q: 0.03, buys: GROUND_BUYS, trees: false, ff: false },
-    'haven:sun': { A: 29.5, S: 2.06, sd: 2.0, q: 0.02, buys: GROUND_BUYS, trees: true, ff: true },
-    'haven:wall': { A: 24.3, S: 2.06, sd: 2.0, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
-    'haven:ship': { A: 34.7, S: 2.06, sd: 2.0, q: 0.03, buys: GROUND_BUYS, trees: false, ff: true },
-    'haven:dusk': { A: 24.3, S: 2.06, sd: 2.0, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:ledge': { A: 30.8, S: 2.06, sd: 2.0, q: 0.03, buys: GROUND_BUYS, trees: false, ff: false },
+    'haven:sun': { A: 31.2, S: 2.06, sd: 2.0, q: 0.02, buys: GROUND_BUYS, trees: true, ff: true },
+    'haven:wall': { A: 26.0, S: 2.06, sd: 2.0, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:ship': { A: 36.4, S: 2.06, sd: 2.0, q: 0.03, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:dusk': { A: 26.0, S: 2.06, sd: 2.0, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
     'haven:flight': { A: 27.5, S: 0.75, sd: 2.0, q: 0.01, buys: AIR_BUYS, trees: false, ff: false, grass: false },
     'moon:descend': { A: 24.0, S: 1.5, sd: 2.0, q: 0.01, buys: {}, moon: true },
     'moon:ledge': { A: 29.6, S: 1.5, sd: 2.0, q: 0.03, buys: {}, moon: true },
@@ -69,6 +63,44 @@ export const MODELS = {
 };
 
 MODELS.mixed = Object.fromEntries(Object.keys(MODELS.own).map((k) => [k, k.startsWith('haven:') && k !== 'haven:flight' ? MODELS.pixels[k] : MODELS.own[k]]));
+
+// The thirteenth phone results (build daa009f, Sharp, 60 Hz, the picture held at 1.88 MP,
+// paced, everything on, the governor taking no step: docs/benchmarks/2026-11-27-haven-daa009f-fixed-size-paced.txt).
+// The phone as it is since the grass is handed over by blocks and the sky's packages landed:
+// the model the governor's order of 2026-11-27 is checked against (the tenth's models above
+// stay as their readers wrote them). What a saving buys is the FAMILIES' table (each twice,
+// both takes alike), shared out among a family's steps by the single numbers that repeat:
+//   the opening view: the sky's 5.0 (the cloud volume 3.5, its coarser steps 1.5; none of the
+//     sky's small steps showed anything alone), glow 4.2 (the Sun's beams, where the Sun is in the picture), the
+//     trees' 2.3 (full shapes less far 1.3, the far forest thinned 1.0); the grass's, the
+//     shadows', the ground's and the rocks' families nothing;
+//   from the air: the sky's 13.6 (10.0 and 2.6 at most), the ground's 7.2 (far relief 4.9, close-up detail 1.5).
+// A and S: every stop ran at 1.88 MP with 3 to 31 % of its frames three refreshes long
+// (27.1, 29.5, 25.5 and 26.7 frames a second at the steady stops): the mean GPU time sits
+// under the 33.3 ms line by 0.5 to 1.9 of its spread there; some 5 ms a megapixel (the cost
+// test's 1.00 against 2.07 MP, the least of its three views; 4 from the air). The Moon is
+// a flat 30.0: as the tenth's.
+const LEDGE13 = { 'cloud-volume': 3.5, 'cloud-steps': 1.5, 'sun-beams': 4.2, 'trees-far': 1.3, 'far-trees': 1.0 };
+const NOSUN13 = { 'cloud-volume': 3.5, 'cloud-steps': 1.5, 'trees-far': 1.3, 'far-trees': 1.0 };
+const AIR13 = { 'cloud-volume': 10.0, 'cloud-steps': 2.6, 'far-relief': 4.9, detail: 1.5 };
+export const BUYS13 = { ledge: LEDGE13, nosun: NOSUN13, air: AIR13 };
+MODELS.thirteenth = {
+  'haven:ledge': { A: 22.2, S: 5, sd: 2.0, q: 0.02, buys: LEDGE13, trees: true, ff: true, sun: true, sky: true },
+  'haven:sun': { A: 22.2, S: 5, sd: 2.0, q: 0.02, buys: LEDGE13, trees: true, ff: true, sun: true, sky: true },
+  'haven:wall': { A: 20.1, S: 5, sd: 2.0, q: 0.0, buys: NOSUN13, trees: false, ff: true, sky: true },
+  'haven:ship': { A: 22.9, S: 5, sd: 2.0, q: 0.02, buys: NOSUN13, trees: false, ff: true, sky: true },
+  'haven:dusk': { A: 22.4, S: 5, sd: 2.0, q: 0.0, buys: LEDGE13, trees: false, ff: true, sun: true, sky: true },
+  'haven:flight': { A: 22.7, S: 4, sd: 2.0, q: 0.01, buys: AIR13, trees: false, ff: false, grass: false, sky: true },
+  ...Object.fromEntries(Object.keys(MODELS.own).filter((k) => k.startsWith('moon:')).map((k) => [k, MODELS.pixels[k]])),
+};
+// The sky as the game has it, for the models that say so (`sky`): its savings go through its
+// setter, the built ones are live while clouds are drawn, and with the cloud volume switched
+// off its coarser steps can buy nothing (the step's own `live` reads cloudVolume.enabled).
+const SKY_LIVE = ['cloud-far', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'cloud-shade-coarse'];
+export function skyStub(app) {
+  return { live: (id) => SKY_LIVE.includes(id) && !!app.clouds.mesh.visible, hasSaving: () => true,
+    setSaving(id, off) { if (id === 'cloud-volume') app.cloudVolume.enabled = !off; } };
+}
 const STOPS = ['ledge', 'sun', 'wall', 'ship', 'dusk'];
 // Where the route is at benchmark time t: { key, jumpAt, u (s into the stop), world }
 export function where(t) {
@@ -102,6 +134,9 @@ export function setScene(app, m) {
   app.pollen.mesh.visible = grass;
   app.cloudVolume.wanted = !m.moon; app.clouds.mesh.visible = !m.moon;
   app.terrain.shared.uRelief.value.x = 1;
+  // (the Sun in the picture: its beams are drawn; and the sky's own steps, where the model has them)
+  app.post.shafts = m.sun ? 1 : 0; app.post.sunUv = [0.5, 0.5, m.sun ? 1 : 0];
+  if (m.sky && !m.moon) app.sky ??= skyStub(app); else if (!m.sky) { if (app.sky) app.cloudVolume.enabled = true; app.sky = undefined; }
 }
 
 // One run. opts: { model, seed, start (Haven's remembered level), known, seconds, onFrame }

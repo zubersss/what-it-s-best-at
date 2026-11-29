@@ -35,11 +35,12 @@ import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { localFrame } from '../core/ephemeris.js';
 import { VARIANTS } from './treeGeometry.js';
-import { SPECIES, bloomOf } from './cover.js';
+import { SPECIES, treeLook, COLOUR_TOP } from './cover.js';
 import { TREE_FLOATS } from './treeBlock.js';
 import { BASE_BLOCKS, BAND, LEVELS, band, levelReach, wantedTiles, GROW } from './farTiles.js';
 import { ATLAS_W, ATLAS_H } from './treeAtlasLayout.js';
-import { PAINT_LEAF, TREE_WOOD } from './trees.js';
+import { PAINT_LEAF, TREE_WOOD, TREE_THIN, ROSETTE_THIN } from './trees.js';
+import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
 import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE } from './farTreeForm.js';
 
@@ -83,17 +84,22 @@ const MARGIN = 1.5;           // a tile is filled with rather more trees than ar
 // Leaves and bark are dark (0.03 to 0.6 of the light that falls on them): the byte covers
 // that range, not 0 to 1, so that a far tree's green is the near one's to within a part in
 // three hundred and the two cannot differ at the line where they meet.
-const COLOUR_TOP = 0.75;
+// (COLOUR_TOP: life/cover.js, with treeLook, which the near trees ask too)
 // A tree in flower, far off: its leaf colour gone over to its petals' as far as it is in
 // flower (near by the picture says which texels are petals: life/trees.js; here the whole
-// crown takes the colour). own: the tree's own number (it flowers a few days before or after its neighbours).
-function inFlower(sp, day, own, south) { const k = bloomOf(sp, day + (own - 0.5) * 8, south ? -1 : 1).open * 0.8; return sp.leaf.map((v, i) => v + (sp.blossom.colour[i] * 0.5 - v) * k); }
-function pack(c) { const b = (v) => Math.round(Math.min(1, Math.max(0, v / COLOUR_TOP)) * 255); return b(c[0]) * 65536 + b(c[1]) * 256 + b(c[2]); }
-// The colours packed once: a species' leaves and bark, and a flowering species' crown by its
-// tree's own number in this many steps (an eighth of a day of flowering apart), worked out
-// again when the day changes. (Worked out tree by tree in every fill, a flowering wood made
+// crown takes the colour).
+const b8 = (v) => Math.round(Math.min(1, Math.max(0, v / COLOUR_TOP)) * 255);
+function pack(c) { return b8(c[0]) * 65536 + b8(c[1]) * 256 + b8(c[2]); }
+// A tree's leaves on a day, packed (tl: treeLook's answer for it)
+function packLook(sp, tl) {
+  if (!sp.blossom) return b8(tl.r) * 65536 + b8(tl.g) * 256 + b8(tl.b);
+  const k = tl.open * 0.8, c = sp.blossom.colour;
+  return b8(tl.r + (c[0] * 0.5 - tl.r) * k) * 65536 + b8(tl.g + (c[1] * 0.5 - tl.g) * k) * 256 + b8(tl.b + (c[2] * 0.5 - tl.b) * k);
+}
+// The colours that never change, packed once: a species' bark, and the leaves of a species
+// that neither drops them nor flowers. (A tree that does either is asked about in every fill,
+// into one object kept for it: worked out into new arrays tree by tree, a flowering wood made
 // thousands of short-lived objects a frame in flight: review farforest-8.)
-const OWN_STEPS = 64;
 const PACK_LEAF = SPECIES.map((sp) => pack(sp.leaf)), PACK_TRUNK = SPECIES.map((sp) => pack(sp.trunk));
 
 
@@ -120,9 +126,10 @@ export class FarForest {
     // (and a fourth, 3: the tree's shadow on the ground, drawn only for a traveller in the air: update())
     for (let q = 0; q < 4; q++) { for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) corner.push(q, u, v); index.push(q * 4, q * 4 + 2, q * 4 + 1, q * 4 + 1, q * 4 + 2, q * 4 + 3); }
     this.corner = new THREE.BufferAttribute(new Float32Array(corner), 3); this.index = new THREE.BufferAttribute(new Uint16Array(index), 1);
-    this.bloom = new Map(); this.bloomDay = null; this.bloomSouth = null;
+    this.seasonDay = null; this._tl = {};
     // Shared by every tile; only where a tile stands is its own (uTileRel and its frame).
     this.shared = {
+      ...SNOW_UNIFORMS,
       ...lightingUniforms(),
       tTreeAtlas: trees.shared.tTreeAtlas,
       uSeason: trees.shared.uSeason,
@@ -133,18 +140,39 @@ export class FarForest {
       uFar: { value: new THREE.Vector4(450, 5600, 240, 1) },
       // y: 1 paints every tree by the Sun it is left (?debug=treeshade)
       // (how much of a tree's shadow on the ground is drawn is each tile's own: uTileShadow)
+      // z: 1 works the Sun's light and the air out at every pixel, as it was before they were
+      // worked out at each picture's corners (?debug=farairpixel, and the benchmark's row);
+      // w: 1 throws no tree out for standing outside the picture (?debug=farwhole)
       uShadow: { value: new THREE.Vector4(0, 0, 0, 0) },
     };
+    // What the vertices hand the pixels, declared once for both shaders. Packed: a phone
+    // must offer no more than 15 rows of these, and each declaration takes a row (13 here).
+    const vary = (io) => /* glsl */`
+      ${io} vec3 vRel; ${io} vec3 vN; ${io} vec3 vLeafC; ${io} vec3 vTrunkC;
+      ${io} vec4 vUvOwn;     // xy: where in the trees' picture, zw: the tree's own number, and how much of its picture is thinned away (+ 4 if it flowers)
+      ${io} vec3 vBits;      // x: how much of the Sun the land and the clouds leave it, y: a shadow's share (the fourth quad), z: new snow lying where the tree stands (render/snowGlsl.js)
+      ${io} vec3 vDome;      // the crown's top seen from above: where in it (xy, -1..1), how much (z)
+      ${io} vec2 vTone;      // x: the tone it shares with its neighbours (a clump), y: 1 for a fir's spire
+      ${io} vec3 vDomeE; ${io} vec3 vDomeN;     // ... and its two axes
+      ${io} vec3 vSun;       // the Sun's light where the tree stands (lightingGlsl.js, directSun)
+      ${io} vec3 vAirT; ${io} vec3 vAirL;       // the air between it and the eye: colour x vAirT + vAirL
+      #define vUv vUvOwn.xy
+      #define vOwn vUvOwn.zw
+      #define vShade vBits.x
+      #define vShadowA vBits.y
+      #define vSnow vBits.z`;
+    const VARY_OUT = vary('out'), VARY_IN = vary('in');
     this.vertexShader = /* glsl */`
+#define HAZE_UV 1
+${LIGHTING_PARS}
       in vec4 iA;            // xyz: the tree's foot from the tile's origin (m, planet axes), w: its height (m)
-      in vec4 iB;            // x: crown width, y: turn (radians), z: which picture (shape x variants + variant), w: a number of its own
+      in vec4 iB;            // x: crown width, y: turn (radians), z: which picture (shape x variants + variant), w: a number of its own (under 1) + how much of its picture is thinned away, in 255 steps (whole)
       in vec4 iC;            // x: its rank, and beside it the chance its site had of a tree (2 x that in DENS_STEPS steps + the rank), y: leaf colour packed, z: trunk colour packed, w: 4 x (1 or 2 if it drops its leaves) + 3 x how much of the Sun the land leaves it + 16 x (in 15 steps) how much sunlight the ground at its feet takes by its slope + 256 if its species flowers
       uniform vec3 uTileRel, uTileEast, uTileNorth, uTileUp;
       uniform vec4 uRectTree[CELLS], uRectRose[CELLS], uRoseGeo[CELLS];
       uniform float uCellMid[CELLS];
       uniform vec4 uFar, uShadow;
       uniform float uTileShadow;
-      uniform vec3 uCamPlanetPos;
       // (a value noise over the world's place, for the tones neighbouring crowns share)
       float toneHash(vec3 c) { return fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float toneNoise(vec3 p) {
@@ -152,15 +180,13 @@ export class FarForest {
         return mix(mix(mix(toneHash(i), toneHash(i + vec3(1, 0, 0)), u.x), mix(toneHash(i + vec3(0, 1, 0)), toneHash(i + vec3(1, 1, 0)), u.x), u.y),
                    mix(mix(toneHash(i + vec3(0, 0, 1)), toneHash(i + vec3(1, 0, 1)), u.x), mix(toneHash(i + vec3(0, 1, 1)), toneHash(i + vec3(1, 1, 1)), u.x), u.y), u.z);
       }
-      uniform vec3 uSunDir;
       ${TREE_SHADE_VERT}
       ${SHADOW_GLSL}
-      out vec3 vRel; out vec3 vN; out vec3 vLeafC; out vec3 vTrunkC; out vec2 vUv; out vec2 vOwn; out float vShade; out float vShadowA;
-      out vec3 vDome; out vec3 vDomeE; out vec3 vDomeN;     // the crown's top seen from above: where in it (xy, -1..1), how much (z); its two axes
-      out vec2 vTone;        // x: the tone it shares with its neighbours (a clump), y: 1 for a fir's spire
+      ${VARY_OUT}
+      ${SNOW_GLSL}
       vec3 unpack(float p) { float r = floor(p / 65536.0), g = floor((p - r * 65536.0) / 256.0); return vec3(r, g, p - r * 65536.0 - g * 256.0) * (${COLOUR_TOP.toFixed(3)} / 255.0); }
       // (not drawn: thrown out of the picture whole, never left as a sliver of no size)
-      #define NONE { vRel = vec3(0.0); vN = vec3(0.0, 0.0, 1.0); vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vUv = vec2(0.0); vOwn = vec2(0.0); vShade = 0.0; vShadowA = 0.0; vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec2(1.0, 0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      #define NONE { vRel = vec3(0.0); vN = vec3(0.0, 0.0, 1.0); vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vUv = vec2(0.0); vOwn = vec2(0.0); vShade = 0.0; vShadowA = 0.0; vSnow = 0.0; vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec2(1.0, 0.0); vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       void main() {
         vec3 foot = uTileRel + iA.xyz;
         float d = length(foot);
@@ -177,6 +203,21 @@ export class FarForest {
         float grow = smoothstep(rank * ${GROW.toFixed(3)}, rank + 1e-5, keep) * (1.0 - smoothstep(uFar.y * mix(0.86, ${END_ABOVE.toFixed(2)}, smoothstep(${TOP0.toFixed(3)}, ${TOP1.toFixed(3)}, down)), uFar.y, d));
         // (inside the trees one walks among nothing here is drawn: they are the same trees)
         if (grow <= 0.0 || d < uFar.z) NONE
+        // A tree no part of which can be in the picture is thrown out here, before the work
+        // below (the clouds' shade, the shared tone, the snow, the Sun and the air): a tile is
+        // handed over whole when any of it is in view, and of the trees of such a tile a good
+        // half stand beside the picture or behind the eye. The test is of a ball round the
+        // tree's middle that holds its pictures, its crown's top spread as wide as it ever is
+        // (TOP_MAX) and, for the fourth quad, its shadow at its longest: wider than anything
+        // drawn, so the picture is the same. (?debug=farwhole: none thrown out, for a pair.)
+        if (uShadow.w < 0.5) {
+          vec4 gq = uRoseGeo[int(iB.z + 0.5)];
+          float ball = iA.w * (1.0 + max(iB.x * max(gq.x * ${(TOP_MAX * 1.5).toFixed(2)}, 1.5 * gq.z), position.x > 2.5 ? ${SHADOW_LONG.toFixed(1)} * gq.w + gq.z * iB.x : 0.0)) + 0.4 + 0.0015 * d;
+          vec4 fc = projectionMatrix * viewMatrix * vec4(foot + uTileUp * (iA.w * 0.5), 1.0);
+          if (fc.w < -ball
+            || abs(fc.x) > fc.w + ball * (abs(projectionMatrix[0][0]) + abs(projectionMatrix[2][0]) + 1.0)
+            || abs(fc.y) > fc.w + ball * (abs(projectionMatrix[1][1]) + abs(projectionMatrix[2][1]) + 1.0)) NONE
+        }
         // What the angle makes of its three quads (life/farTreeForm.js): the thinned ones
         // stand a little wider, so a wood keeps its cover, and from above the rosette is the
         // crown's top, spread over the ground of the trees it stands for.
@@ -187,7 +228,7 @@ export class FarForest {
         float mid = uCellMid[cell];
         float flowers = floor(iC.w / 256.0), rest = iC.w - 256.0 * flowers;
         float groundQ = floor(rest / 16.0), packed = rest - 16.0 * groundQ;
-        float fall = floor(packed * 0.25 + 1e-3), sunLeft = clamp((packed - fall * 4.0) / 3.0, 0.0, 1.0) * cloudShade(foot + uTileUp * (iA.w * 0.7));
+        float fall = floor(packed * 0.25 + 1e-3), thinQ = floor(iB.w), sunLeft = clamp((packed - fall * 4.0) / 3.0, 0.0, 1.0) * cloudShade(foot + uTileUp * (iA.w * 0.7));
         if (position.x > 2.5) {
           // The fourth quad, drawn only from the air and in a draw of its own (the slot's shadow
           // mesh): the picture of the whole tree laid on the ground along the Sun's ray, the
@@ -200,8 +241,8 @@ export class FarForest {
           float stretch = min(len / max(sunUp, 0.12), ${SHADOW_LONG.toFixed(1)}), wideM = 2.0 * g.z * iB.x * iA.w * grow, longM = g.w * iA.w * grow * stretch;
           // (a little over the ground, and more far off, where the depth buffer is coarse)
           vRel = foot + across * ((position.y - 0.5) * wideM) + along * ((1.0 - position.z) * longM) + uTileUp * (0.4 + 0.0015 * d);
-          vN = uTileUp; vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vOwn = vec2(0.0); vShade = 0.0; vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec2(1.0, 0.0);
-          vShadowA = a * shadowAlpha(wideM * longM, dens, keep);
+          vN = uTileUp; vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vOwn = vec2(0.0); vShade = 0.0; vSnow = 0.0; vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec2(1.0, 0.0);
+          vShadowA = a * shadowAlpha(wideM * longM, dens, keep) * (1.0 - 0.8 * thinQ / 255.0);          // (a bare tree's shadow is its branches')
           rect = uRectTree[cell]; vUv = vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.z));
           gl_Position = projectionMatrix * viewMatrix * vec4(vRel, 1.0);
           return;
@@ -239,7 +280,7 @@ export class FarForest {
         l *= iA.w * grow;
         vRel = foot + uTileEast * (l.x * c - l.z * s) + uTileUp * l.y + uTileNorth * (l.x * s + l.z * c);
         vN = normalize(uTileEast * (nl.x * c - nl.z * s) + uTileUp * nl.y + uTileNorth * (nl.x * s + nl.z * c));
-        vLeafC = unpack(iC.y); vTrunkC = unpack(iC.z); vOwn = vec2(iB.w, fall + 4.0 * flowers); vShade = sunLeft; vShadowA = 0.0;
+        vLeafC = unpack(iC.y); vTrunkC = unpack(iC.z); vOwn = vec2(iB.w - thinQ, thinQ / 255.0 * (position.x > 1.5 ? ${ROSETTE_THIN.toFixed(1)} : 1.0) + 4.0 * flowers); vShade = sunLeft; vShadowA = 0.0;
         // (the crown's top: lit as a dome pixel by pixel in the fragment shader; by its four
         // corners alone it was one flat tone, no lit cap and no shaded side)
         vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0);
@@ -247,11 +288,26 @@ export class FarForest {
         // or three tones (a noise of the place some 150 m to a cell, and finer, 55 m), lighter
         // and warmer on the slopes turned to the Sun, darker on those turned from it.
         vec3 wp = uCamPlanetPos + foot;
+        { vec3 ups = normalize(wp); vSnow = snowSeason(length(wp) - uPlanetRadius, ups, ups, 0.0, 0.0).x; }
         float tn = smoothstep(0.3, 0.7, toneNoise(wp / 150.0)) + 0.3 * (toneNoise(wp / 55.0 + 7.3) - 0.5);
         vTone = vec2(0.66 + 0.55 * tn + 0.6 * (groundQ / 15.0 - 0.6), cell < ${VARIANTS} ? 1.0 : 0.0);
         if (position.x > 1.5) { vDome = vec3((position.y - 0.5) * 2.0, (0.5 - position.z) * 2.0, smoothstep(${TOP0.toFixed(3)}, ${TOP1.toFixed(3)}, down) * smoothstep(uFar.z, uFar.z + 200.0, d)); vDomeE = uTileEast * c + uTileNorth * s; vDomeN = uTileNorth * c - uTileEast * s; }
         vUv = vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.z));
         gl_Position = projectionMatrix * viewMatrix * vec4(vRel, 1.0);
+        // The Sun's light on the tree and the air between it and the eye, worked out here, at
+        // the picture's corners: over a picture some metres wide, hundreds of metres off, they
+        // change by next to nothing, and at every pixel they were eight looks into the tables
+        // for each of the layers of trees behind trees (2.5 whole pictures of them at the
+        // opening view). The rules are the same ones (directSun, forestAirParts, hazeAffine:
+        // what aerialPerspective does for an eye inside the air).
+        vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0);
+        if (uShadow.z < 0.5 && length(uCamPlanetPos) * 0.001 <= uRTop) {
+          vec3 pv = uCamPlanetPos + vRel, upv = normalize(pv), air, T, L0, Lg; float k;
+          vSun = directSun(pv);
+          forestAirParts(vRel, upv, 1.0 - smoothstep(300.0, 1000.0, length(vRel)), air, k);
+          hazeAffine(vRel, gl_Position.xy / max(abs(gl_Position.w), 1e-6) * 0.5 + 0.5, T, L0, Lg);
+          vAirT = (1.0 - k) * T; vAirL = air * k * T + L0;
+        }
       }`;
     // The picture is the near trees' own far mesh, and this draws it as they do (life/trees.js,
     // the card path of its fragment shader): the same cut-out, the same greens, the same
@@ -260,11 +316,11 @@ export class FarForest {
       uniform sampler2D tTreeAtlas;        // r cover, g tone, b wood (life/treeAtlasGen.js)
       uniform vec3 uSeason;                // x: how far the leaves have turned, y: how bare, z: time
       uniform vec4 uShadow, uFar;
-      in vec3 vRel; in vec3 vN; in vec3 vLeafC; in vec3 vTrunkC; in vec2 vUv; in vec2 vOwn; in float vShade; in float vShadowA;
-      in vec3 vDome; in vec3 vDomeE; in vec3 vDomeN; in vec2 vTone;
+      ${VARY_IN}
       layout(location = 0) out vec4 fragColor;
       ${PAINT_LEAF}
       ${TREE_WOOD}
+      ${TREE_THIN}
       ${FAR_GREEN_GLSL}
       void main() {
         vec3 cut = texture(tTreeAtlas, vUv).rgb;
@@ -283,8 +339,10 @@ export class FarForest {
         // reviews farforest-6, farforest2-2); a tree that flowers is its petals' colour all
         // over from here, see inFlower)
         bool flowers = vOwn.y > 3.5;
-        float fall = vOwn.y - (flowers ? 4.0 : 0.0);
+        float thin = vOwn.y - (flowers ? 4.0 : 0.0);
         bool wood = treeWood(cut);          // (one rule with the near trees: TREE_WOOD, life/trees.js)
+        // (leaves off the tree: its picture thinned clump by clump, the near trees' rule, TREE_THIN)
+        if (!wood && treeThinned(vUv, cut.g, lod, vOwn.x, thin)) discard;
         vec3 planetPos = uCamPlanetPos + vRel, up = normalize(planetPos), V = -normalize(vRel), N = normalize(vN);
         // Seen from above, the crown's top is a dome: its cap faces the sky, its rim leans out,
         // so the Sun's side is lit and the far side a crescent in the shade's colour (the
@@ -293,10 +351,8 @@ export class FarForest {
           float r2 = min(dot(vDome.xy, vDome.xy), 1.0);
           N = normalize(mix(N, normalize(vDomeE * vDome.x + vDomeN * vDome.y + up * (1.1 * sqrt(1.0 - 0.8 * r2))), vDome.z));
         }
-        // leaves in their season: green, then this tree's own gold, orange or red
-        float turn = fall > 0.5 ? clamp(uSeason.x * 1.6 - vOwn.x * 0.6, 0.0, 1.0) : 0.0;
-        vec3 autumn = fall > 1.5 ? vec3(0.42, 0.26, 0.03) : mix(vec3(0.40, 0.20, 0.03), vec3(0.30, 0.045, 0.02), smoothstep(0.35, 0.8, fract(vOwn.x * 7.3)));
-        vec3 leafC = mix(vLeafC * (0.5 + 0.22 * fract(vOwn.x * 13.7)), autumn * 0.6, turn);
+        // (leaves in their season: vLeafC is this tree's leaves on this day, life/season.js)
+        vec3 leafC = vLeafC * (0.5 + 0.22 * fract(vOwn.x * 13.7));
         // (a tree in flower keeps its petals' pink at every distance: through the leaves'
         // painted green and the far olive it came out tan, "dead patches or litter")
         float bloomW = flowers ? smoothstep(-0.005, 0.03, vLeafC.r - vLeafC.g) : 0.0;
@@ -319,12 +375,19 @@ export class FarForest {
         // (wood on a card is the near trees' twig colour, trees.js: grey-brown, darker than the
         // trunk; as vTrunkC * 0.6 every bark pixel changed tone at the line, review farforest-6)
         vec3 albedo = wood ? mix(vTrunkC, dot(vTrunkC, vec3(0.333)) * vec3(1.06, 1.0, 0.9), 0.75) * 0.4 : leafC;
+        // (new snow on the crown, as the near trees have it)
+        if (vSnow > 0.0) albedo = mix(albedo, vec3(0.80, 0.83, 0.88), vSnow * smoothstep(0.1, 0.6, dot(N, up)) * (wood ? 0.45 : 0.85));
         float nl = dot(N, uSunDir), lit = wood ? max(nl, 0.0) : max(nl * 0.7 + 0.3, 0.0);
         if (uPaint.x > 0.0) { lit = mix(lit, paintLit(wood ? nl : nl * 0.75 + 0.25) * PI, uPaint.x); albedo = paintColour(albedo); leafC = paintColour(leafC); }
         // (seen against the Sun, foliage glows: the light comes through needles and leaves)
         float through = wood ? 0.0 : max(-nl, 0.0) * 0.28 + 0.4 * pow(max(dot(-V, uSunDir), 0.0), 4.0);
         float open = (wood ? 0.45 : mix(0.5, 1.0, smoothstep(-0.6, 0.8, dot(N, up)))) * (uPaint.x > 0.0 && !wood ? 0.8 : 1.0);
-        vec3 sun = directSun(planetPos) * vShade;          // (the land's own shadow, from the worker)
+        // (the Sun's light and the air come from the picture's corners; at every pixel, as it
+        // was, under ?debug=farairpixel and for an eye outside the air)
+        bool atCorners = uShadow.z < 0.5 && length(uCamPlanetPos) * 0.001 <= uRTop;
+        vec3 sun;
+        if (atCorners) sun = vSun; else sun = directSun(planetPos);
+        sun *= vShade;          // (the land's own shadow, from the worker)
         // (a crown's top in the land's shade takes the sky as the canopy round it does: open to
         // the sky it was a pale blue-grey disc on the darker canopy, a "ghost")
         open *= mix(1.0, mix(0.68, 1.0, vShade), vDome.z);
@@ -341,7 +404,8 @@ export class FarForest {
         // The air of a wood is row behind row of trees seen through one another: it belongs
         // to the near forest, and past a kilometre the air itself does that work. Carried all
         // the way out it made the far trees blue-grey specks on warm ground.
-        col = aerialPerspective(forestAir(col, vRel, up, 1.0 - smoothstep(300.0, 1000.0, dFar)), vRel);
+        if (atCorners) col = col * vAirT + vAirL;
+        else col = aerialPerspective(forestAir(col, vRel, up, 1.0 - smoothstep(300.0, 1000.0, dFar)), vRel);
         // (?debug=treeshade: how much of the Sun the land and the clouds leave each tree, red all of it, blue none)
         if (uShadow.y > 0.5) col = vec3(dot(col, vec3(0.6))) * mix(vec3(0.1, 0.3, 3.0), vec3(3.0, 0.4, 0.1), vShade);
         fragColor = vec4(col * uExposure, 1.0);
@@ -380,14 +444,14 @@ export class FarForest {
     const geo = geometry(0, 18), shadowGeo = geometry(18, 6);
     const own = { uTileRel: { value: new THREE.Vector3() }, uTileEast: { value: new THREE.Vector3(1, 0, 0) }, uTileNorth: { value: new THREE.Vector3(0, 1, 0) }, uTileUp: { value: new THREE.Vector3(0, 0, 1) }, uTileShadow: { value: 0 } };
     const material = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, defines: this.defines, side: THREE.DoubleSide,
+      name: 'FarForest', glslVersion: THREE.GLSL3, defines: this.defines, side: THREE.DoubleSide,
       uniforms: { ...this.shared, ...own },
       vertexShader: this.vertexShader, fragmentShader: this.fragmentShader,
     });
     // A shadow takes its alpha's share of what was drawn there, and writes no depth: where
     // several lie over one another each darkens what the others left.
     const shadowMaterial = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, defines: this.defines, side: THREE.DoubleSide, depthWrite: false,
+      name: 'FarForestShadow', glslVersion: THREE.GLSL3, defines: this.defines, side: THREE.DoubleSide, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       uniforms: { ...this.shared, ...own },
       vertexShader: this.vertexShader, fragmentShader: this.fragmentShader,
@@ -461,17 +525,9 @@ export class FarForest {
     const high = 0.7 * Math.max(0, rig.agl);
     // (a new day: the trees in flower are a day further on, as the near trees are; the tiles
     // that hold any are filled again)
-    const south = tr.anchor ? tr.anchor.z < 0 : false;
-    if (Math.floor(tr.day || 0) !== this.bloomDay || south !== this.bloomSouth || !this.bloom) {
-      const first = this.bloomDay == null; this.bloom ??= new Map();
-      this.bloomDay = Math.floor(tr.day || 0); this.bloomSouth = south;
-      for (let k = 0; k < SPECIES.length; k++) {
-        const sp = SPECIES[k]; if (!sp.blossom) continue;
-        const tab = this.bloom.get(k) || new Float64Array(OWN_STEPS + 1);
-        for (let o = 0; o <= OWN_STEPS; o++) tab[o] = pack(inFlower(sp, tr.day || 0, o / OWN_STEPS, south));
-        this.bloom.set(k, tab);
-      }
-      if (!first) for (const b of this.tiles.values()) if (b.flowering) b.fillEye = null;
+    if (tr.seasonDay !== this.seasonDay) {
+      const first = this.seasonDay == null; this.seasonDay = tr.seasonDay;
+      if (!first) for (const b of this.tiles.values()) if (b.seasonal) b.fillEye = null;
     }
     // How long since the last frame, for what eases (s; a frame of a second and more in a
     // headless picture is let through whole)
@@ -596,15 +652,17 @@ export class FarForest {
   // of it wants a twentieth of what the near side does.)
   _fill(tile, eyeRel, eye) {
     const s = tile.slot, T = tile.data, iA = s.iA.array, iB = s.iB.array, iC = s.iC.array;
+    this.filledMs = performance.now();          // (when: for the benchmark's hitch list, App.frameCause)
     localFrame([tile.origin.x, tile.origin.y, tile.origin.z], this._e, this._n, this._u);
     const u = s.material.uniforms;
     u.uTileEast.value.set(...this._e); u.uTileNorth.value.set(...this._n); u.uTileUp.value.set(...this._u);
     const uf = this.shared.uFar.value, full2 = uf.x ** 2, inner2 = uf.z ** 2, far2 = uf.y ** 2, thin = uf.w;
     const ex = eyeRel.x, ey = eyeRel.y, ez = eyeRel.z;
     const up = this._u, geoX = this.shared.uRoseGeo?.value || [], topPow = -0.25 - TOP_POW;
-    let n = 0, bound2 = 0, shown = 0, margin = MARGIN, tallest = 0, flowering = false, maxDown = -1, reach = 0;
+    const day = this.seasonDay ?? 0, R = this.world.radius, ox = tile.origin.x, oy = tile.origin.y, oz = tile.origin.z;
+    let n = 0, bound2 = 0, shown = 0, margin = MARGIN, tallest = 0, seasonal = false, maxDown = -1, reach = 0;
     for (let pass = 0; pass < 3; pass++) {
-      n = 0; bound2 = 0; shown = 0; tallest = 0; flowering = false; maxDown = -1; reach = 0;
+      n = 0; bound2 = 0; shown = 0; tallest = 0; seasonal = false; maxDown = -1; reach = 0;
       for (let k = 0, q = 0; k < tile.have; k++, q += TREE_FLOATS) {
         const x = T[q], y = T[q + 1], z = T[q + 2], rank = T[q + 8];
         const dx = x + ex, dy = y + ey, dz = z + ez, d2 = dx * dx + dy * dy + dz * dz;
@@ -615,9 +673,14 @@ export class FarForest {
         if (rank < keep && d2 > inner2 && d2 < far2) shown++;
         const spi = T[q + 6], sp = SPECIES[spi], own = T[q + 7];
         iA[n * 4] = x; iA[n * 4 + 1] = y; iA[n * 4 + 2] = z; iA[n * 4 + 3] = T[q + 3];
-        iB[n * 4] = T[q + 4]; iB[n * 4 + 1] = T[q + 5]; iB[n * 4 + 2] = sp.arch * VARIANTS + Math.min(VARIANTS - 1, Math.floor(((own * 7.31) % 1) * VARIANTS)); iB[n * 4 + 3] = own;
-        iC[n * 4] = rank + 2 * Math.round(Math.min(1, Math.max(0, T[q + 9])) * DENS_STEPS); iC[n * 4 + 1] = sp.blossom ? this.bloom.get(spi)[Math.round(own * OWN_STEPS)] : PACK_LEAF[spi]; iC[n * 4 + 2] = PACK_TRUNK[spi]; iC[n * 4 + 3] = sp.fall * 4 + 3 * tile.vis[k] + 16 * Math.round(15 * (tile.lit ? tile.lit[k] : 1)) + (sp.blossom ? 256 : 0);
-        if (sp.blossom) flowering = true;
+        iB[n * 4] = T[q + 4]; iB[n * 4 + 1] = T[q + 5]; iB[n * 4 + 2] = sp.arch * VARIANTS + Math.min(VARIANTS - 1, Math.floor(((own * 7.31) % 1) * VARIANTS)); iB[n * 4 + 3] = Math.min(own, 0.9999);
+        iC[n * 4] = rank + 2 * Math.round(Math.min(1, Math.max(0, T[q + 9])) * DENS_STEPS); iC[n * 4 + 1] = PACK_LEAF[spi]; iC[n * 4 + 2] = PACK_TRUNK[spi]; iC[n * 4 + 3] = sp.fall * 4 + 3 * tile.vis[k] + 16 * Math.round(15 * (tile.lit ? tile.lit[k] : 1)) + (sp.blossom ? 256 : 0);
+        if (sp.fall || sp.blossom) {
+          // (its leaves on this day, and how far in flower: the answer the near trees get)
+          const tl = treeLook(sp, day, ox + x, oy + y, oz + z, R, own, this._tl);
+          iC[n * 4 + 1] = packLook(sp, tl); iB[n * 4 + 3] += Math.round(tl.thin * 255);
+          seasonal = true;
+        }
         if (T[q + 3] > tallest) tallest = T[q + 3];
         // (how steeply it is seen, for its tile's shadows; and how far its parts reach out
         // from its foot: the rosette spread from above, the upright pictures widened)
@@ -634,7 +697,7 @@ export class FarForest {
       n = CAP; margin = pass === 0 ? 1.2 : 1.0;
     }
     n = Math.min(n, CAP);
-    tile.count = n; tile.shown = shown; tile.flowering = flowering; tile.maxDown = maxDown; tile.fillLen = eye.length();
+    tile.count = n; tile.shown = shown; tile.seasonal = seasonal; tile.maxDown = maxDown; tile.fillLen = eye.length();
     tile.fillEye = (tile.fillEye || new THREE.Vector3()).copy(eye);
     s.geo.instanceCount = n; s.shadowGeo.instanceCount = n;
     // (with the reach of its trees' parts: from above a closed wood's crown tops spread to
