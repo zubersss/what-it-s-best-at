@@ -287,7 +287,7 @@ export class SkySystem {
     if (this.fieldWanted) this._makeField(rig);
     f.here = null; f.cells = NONE; f.strikes = NONE;
     if (this.field.on) {
-      if (!this.out.has('sky-field') && !this.out.has('sky-all')) this.field.update(this.t);
+      if (!this.out.has('sky-field') && !this.out.has('sky-all')) this.field.update(this.t, c.paused ? 0 : (c.timeRate ?? 1));
       this.hereAt = [rig.pos.x, rig.pos.y, rig.pos.z];
       this.field.at(this.hereAt, this.t, this.here); f.here = this.here;
       f.cells = this._cellsInReach(rig);

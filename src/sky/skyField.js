@@ -48,7 +48,10 @@ import { makePassMaterial, fullscreenGeometry } from '../render/fullscreen.js';
 
 export const SLOTS = 3;             // snapshots held at once (the pair round the clock, and one spare)
 export const STRIP_ROWS = 32;       // rows of one map uploaded in a frame
-export const RATE_LEAD = 0.5;       // s of game time a snapshot is asked ahead per x of the clock's rate
+export const RATE_LEAD = 1.5;       // s of game time a snapshot is asked ahead per x of the clock's rate (a snapshot's making, half a second on a phone's core, and its upload at FAST_STRIPS, with room)
+export const FAST_STRIPS = 4;       // strips of a snapshot uploaded in a frame while the clock runs at FAST_FROM or faster
+export const FAST_FROM = 30;        // x: from this rate a snapshot goes up FAST_STRIPS strips a frame
+export const AHEAD_S = 10;          // s of real time: a step of the snapshots the clock crosses in less than this has its next snapshot asked ahead (x60 crossed one every 2 s, and a snapshot took 1.8 s to make and send up: the maps stood still for 1.8 s of every 2)
 export const RATE_WHOLE = 60;       // above this rate the 'now' maps are blended whole every frame
 export const FADE = 2;              // s of real time over which a new field fades in after a jump
 export const JUMP = 2.5 * SNAP_STEP; // s of game time between frames that counts as a jump
@@ -72,6 +75,8 @@ export class SkyField {
     this.bytesThisFrame = 0;         // what the last update() uploaded (the cost test reads it)
     this.loading = false;            // the land's file is on its way
     this._rt = null; this._mat = null; this._cpu = null;
+    this.faults = {};                // (scripts/sky-slots-test.mjs puts old faults back through this; empty in the game)
+    this._stepNow = 0; this.dir = 1;
   }
 
   // ---- the world ----------------------------------------------------------------------------
@@ -80,7 +85,7 @@ export class SkyField {
     this.id++;
     this.producer = null; this.opts = null; this.slots = []; this.held = []; this.asking = null; this._listsOf = null;
     this.uploaded = false; this.strip = 0; this.pair = null; this.fade = 1;
-    this.lastT = null; this.bytesThisFrame = 0; this.loading = false;
+    this.lastT = null; this.bytesThisFrame = 0; this.loading = false; this._stepNow = 0; this.dir = 1; this.rate = 1;
     SKY_UNIFORMS.uSkyLow.value[3] = 0;
     for (const k of ['tWxA', 'tWxB', 'tWxC']) SKY_UNIFORMS[k].value = null;
     if (this.worker) { this.worker.terminate(); this.worker = null; }
@@ -167,8 +172,7 @@ export class SkyField {
         const m = ev.data;
         // (and never from a worker since replaced: an Earth made before its maps came answers clear sky)
         if (m.id !== this.id || m.id !== id || gen !== this.gen) return;
-        this.asking = null;
-        this._take(m.t, checkSnapshot(m.s));
+        this._arrive(m.t, m.s);
       };
       // (a worker that cannot start: the snapshots are made here, as in Node; never a picture waiting for ever)
       this.worker.onerror = () => { if (this.id !== id) return; this.worker?.terminate(); this.worker = null; this.asking = null; };
@@ -275,6 +279,8 @@ export class SkyField {
 
   // ---- the snapshots ---------------------------------------------------------------------------
 
+  // a snapshot the worker was asked for has come
+  _arrive(t, snap) { this.asking = null; this._take(t, checkSnapshot(snap)); }
   // the slot of a time, if it is there
   _slot(t) { return this.slots.find((s) => s.t === t) || null; }
   // Keep it, newest first, and let go the one farthest in time from it (the pair round the clock
@@ -314,52 +320,73 @@ export class SkyField {
   }
 
   // How far apart the snapshots are asked for: wider while the clock runs fast, so that one is
-  // still useful when it arrives.
+  // still useful when it arrives. The step is kept until the rate has changed by a third: read
+  // straight off the rate it sat on a rounding edge at x600 (2.5 steps) and flipped between 240
+  // and 360 s with the frames' own jitter, and every flip threw the pair away.
   _step() {
-    const r = Math.abs(this.rate);
-    return Math.max(SNAP_STEP, Math.round(r * RATE_LEAD / SNAP_STEP) * SNAP_STEP);
+    const want = Math.abs(this.rate) * (this.faults.slow ? 0.5 : RATE_LEAD);
+    if (!(this._stepNow > 0) || want > 1.34 * this._stepNow || want < 0.66 * this._stepNow) this._stepNow = Math.max(SNAP_STEP, Math.round(want / SNAP_STEP) * SNAP_STEP);
+    if (want <= SNAP_STEP) this._stepNow = SNAP_STEP;
+    return this._stepNow;
   }
 
   // ---- the frame -------------------------------------------------------------------------------
 
-  update(t) {
+  // t: the weather clock (s). rate: the clock's own rate where the caller knows it (the game does:
+  // seconds of game time a second, signed, 0 when stopped); without it the rate is measured here.
+  update(t, rate = null) {
     this.bytesThisFrame = 0;
     if (!this.producer) return;
-    // the clock's rate, measured here (the field is handed only the time)
     const wall = now();
-    if (this.lastT != null && wall > this.lastWall) {
-      const dt = (wall - this.lastWall) / 1000;
-      if (dt > 0.002) this.rate = 0.6 * this.rate + 0.4 * Math.abs(t - this.lastT) / dt;
-    }
-    // a jump is a clock that has moved far more than its own rate would move it: at x600 the game
-    // clock runs 20 s a frame at 30 frames a second, and that is not a jump
+    // A jump is a clock that has moved far more than its rate BEFORE this frame would move it: at
+    // x600 the game clock runs 20 s a frame at 30 frames a second, and that is not a jump. (The
+    // test once took the rate after this frame's own step had been counted into it, so the
+    // threshold was always above the step: no jump was ever seen, nothing ever faded, and the
+    // spike in the rate asked the worker for snapshots twelve hours apart.)
     const dtWall = this.lastT != null ? Math.max(0.004, (wall - this.lastWall) / 1000) : 0;
-    const jumped = this.lastT != null && Math.abs(t - this.lastT) > Math.max(JUMP, 3 * this.rate * dtWall);
+    const moved = this.lastT != null ? t - this.lastT : 0;
+    const known = rate != null && Number.isFinite(rate) && !this.faults.rateFirst;
+    // (faults: a test's, put back - `rateFirst` the rate taken with this frame's step in it
+    // before the jump test; `slow` the old lead, one strip a frame and nothing asked ahead)
+    const before = this.faults.rateFirst ? 0.6 * this.rate + 0.4 * Math.abs(moved) / (dtWall || 1) : Math.abs(known ? rate : this.rate);
+    const jumped = this.lastT != null && Math.abs(moved) > Math.max(JUMP, 3 * before * dtWall);
+    // the clock's rate: the caller's, else measured here (a jump is no part of it)
+    if (known) this.rate = Math.abs(rate);
+    else if (this.lastT != null && wall > this.lastWall && !jumped && dtWall > 0.002) this.rate = 0.6 * this.rate + 0.4 * Math.abs(moved) / dtWall;
+    // which way the clock runs (kept while it stands still)
+    if (known ? rate !== 0 : (moved !== 0 && !jumped)) this.dir = (known ? rate : moved) < 0 ? -1 : 1;
     this.lastT = t; this.lastWall = wall;
     const step = this._step();
     const k = Math.floor(t / step), t0 = k * step, t1 = t0 + step;
     const f = (t - t0) / step;
-    // the pair round the clock, the newer one first (running backwards asks for the other side)
+    // the pair round the clock; then, on a fast clock, the one the clock comes to next, into the
+    // spare slot: a pair is then there when the clock reaches it, and each step of the clock
+    // costs one snapshot's making and upload, not two (AHEAD_S)
     this._ask(t0); this._ask(t1);
     const s0 = this._slot(t0), s1 = this._slot(t1);
-    if (jumped && (!s0 || !s1 || !s0.ready || !s1.ready)) this.fade = 0;      // (the old field keeps showing)
-    this._upload();
+    if (s0 && s1 && this.rate * AHEAD_S > step && !this.faults.slow) this._ask((this.dir || 1) < 0 ? t0 - step : t1 + step);
+    if (jumped && (!s0 || !s1 || !s0.ready || !s1.ready)) { this.fade = 0; this._fadeWall = null; }      // (the old field keeps showing)
+    this._upload(s0, s1);
     if (!s0 || !s0.ready || !s1 || !s1.ready) return;
     const whole = !this.uploaded || this.rate > RATE_WHOLE || this.fade < 1;
     this._blend(s0, s1, f, whole);
     this.pair = [t0, t1, f];
-    if (this.fade < 1) this.fade = Math.min(1, this.fade + (wall - (this._fadeWall || wall)) / (FADE * 1000) + 1e-3);
+    // (the fade's clock starts at the first blend after the jump, not at the last one before it)
+    if (this.fade < 1) this.fade = Math.min(1, this.fade + (this._fadeWall != null ? (wall - this._fadeWall) / (FADE * 1000) : 0) + 1e-3);
     this._fadeWall = wall;
   }
 
-  // One strip of one map of one slot (the plan's budget: at most 260 KB a frame). The FIRST
+  // One strip of one map of one slot a frame (the plan's budget: at most 260 KB a frame); while
+  // the clock runs fast (FAST_FROM), FAST_STRIPS of them (a snapshot is then up in a third of a second, and
+  // nobody watches a day go by in a minute for its smoothness). The FIRST
   // snapshot goes up whole: nothing is on screen from the field until it is there, a picture
   // waits for it, and a strip a frame would be five minutes of a headless browser's frames.
-  _upload() {
-    const s = this.slots.find((q) => !q.ready);
+  // (s0, s1: the pair round the clock, which goes up before one asked ahead)
+  _upload(s0, s1) {
+    const s = (s0 && !s0.ready ? s0 : null) || (s1 && !s1.ready ? s1 : null) || this.slots.find((q) => !q.ready);
     if (!s) return;
     if (!this.uploaded) { while (!s.ready) this._strip(s); return; }
-    this._strip(s);
+    for (let n = this.rate >= FAST_FROM && !this.faults.slow ? FAST_STRIPS : 1; n > 0 && !s.ready; n--) this._strip(s);
   }
   _strip(s) {
     const { width: W, height: H, cWidth: CW, cHeight: CH } = this.layout;
