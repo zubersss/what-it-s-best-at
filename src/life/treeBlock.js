@@ -10,6 +10,14 @@
 import { hash3, noise3 } from '../terrain/height/noise.js';
 import { speciesFor, floraFor, pick, treeLine, SPECIES } from './cover.js';
 
+// A closed wood's glades and stands (see treeBlock). size, country, ageSize: metres to a cell of
+// the noises; few, many: the noise's level over which a glade opens, in most of a wood (2 in a
+// hundred places) and in its glade country (12); edge: how wide the thinning at a glade's rim;
+// lean: how strongly a kind leads in its own stand (e to this, at the noise's full); age: a
+// stand's height, give or take this share.
+export const GLADE = { size: 110, country: 480, few: 0.78, many: 0.67, edge: 0.05 };
+export const STAND = { size: 230, lean: 5.0, ageSize: 310, age: 0.3 };
+
 export const BLOCK_DEG = 0.001;
 // A block is 111 m on any world: its height in degrees on one of radius R (BLOCK_DEG is
 // Earth's; on a world 250 km in radius 0.001 degrees would be four metres).
@@ -69,6 +77,15 @@ export function treeBlock(hs, bi, bj, spacing = 7, nominal = BLOCK_DEG, salt = 4
     // (clumps and clearings: the same class is not the same everywhere)
     const px = d[0] * R, py = d[1] * R, pz = d[2] * R;
     dens *= 0.55 + 0.9 * (0.5 + 0.5 * noise3(px / 140 + 3.7, py / 140, pz / 140 - 1.1));
+    // (and a closed wood has glades: openings some 40 to 120 m across where no tree stands, few
+    // in most of a wood, many in some stretches of it (half a kilometre across). Only in forest
+    // proper: open country is open already, and its trees are each seen alone. Seen from the
+    // air an unbroken wood was "an even rug"; its banks keep their trees, see `near` below.)
+    const forest = cls >= 1 && cls <= 5 || GLADE.everywhere === true;          // (everywhere: a fault put in by scripts/wood-stands-test.mjs)
+    if (forest) {
+      const gl = 0.5 + 0.5 * noise3(px / GLADE.size - 2.3, py / GLADE.size + 6.1, pz / GLADE.size + 0.7), part = 0.5 + 0.5 * noise3(px / GLADE.country + 9.1, py / GLADE.country - 3.3, pz / GLADE.country + 4.4);
+      dens *= 1 - smoothstep01((gl - (GLADE.few - (GLADE.few - GLADE.many) * smoothstep01((part - 0.45) / 0.2))) / GLADE.edge);
+    }
     if (dens <= 0.004 && cls !== 7 && cls !== 10 && cls !== 16 && cls !== 12) continue;        // (dry open classes still have trees along their rivers: asked below)
     const h = hs.height(d[0], d[1], d[2], 4);
     if (hs.waterDepth > 0) continue;
@@ -88,9 +105,16 @@ export function treeBlock(hs, bi, bj, spacing = 7, nominal = BLOCK_DEG, salt = 4
     // (by water too: a stream's banks in flower in stretches, not the whole of every bank)
     const grove = smoothstep01((0.5 + 0.5 * noise3(px / 130 + 1.7, py / 130 - 4.1, pz / 130 + 2.3) - 0.48) / 0.2);
     const drift = near ? 0.1 + 3.5 * grove : 0.05 + 14.0 * smoothstep01((0.5 + 0.5 * noise3(px / 420 - 5.3, py / 420 + 2.9, pz / 420 + 7.7) - 0.5) / 0.2) * grove;
-    const sp = pickDrift(flora ? floraFor(flora, cls, h / Math.max(1, line), near) : speciesFor(cls, lat, ((lon + 540) % 360) - 180, h, near), u4, drift), S = SPECIES[sp];
+    // (and in a closed wood the trees stand in stands of their kind: a grove of aspen, a stand
+    // of spruce, one kind leading for a couple of hundred metres with the others scattered
+    // through it. Two noises of the place, and each kind leans its own way between them (see
+    // pickDrift). In open country the kinds are mixed tree by tree, as they were. And a stand
+    // is of an age: taller here, lower there, so a wood's roof has a relief.)
+    const sa = forest ? noise3(px / STAND.size + 11.3, py / STAND.size - 7.7, pz / STAND.size + 5.9) : 0, sb = forest ? noise3(px / STAND.size - 4.1, py / STAND.size + 13.9, pz / STAND.size - 9.2) : 0;
+    const age = forest ? 1 + STAND.age * noise3(px / STAND.ageSize + 6.6, py / STAND.ageSize + 1.2, pz / STAND.ageSize - 8.4) : 1;
+    const sp = pickDrift(flora ? floraFor(flora, cls, h / Math.max(1, line), near) : speciesFor(cls, lat, ((lon + 540) % 360) - 180, h, near), u4, drift, sa, sb), S = SPECIES[sp];
     // height: the measured canopy's, more or less, and stunted toward the tree line
-    const base = Math.max(tall, near ? 9 : 2.5), height = Math.max(1.2, base * S.tall * (0.72 + 0.5 * u1) * (low > 0 ? 1 - 0.6 * low : 1));          // (low: stunted over the last 350 m under the tree line itself, wherever the limit stands)
+    const base = Math.max(tall, near ? 9 : 2.5), height = Math.max(1.2, base * S.tall * (0.72 + 0.5 * u1) * age * (low > 0 ? 1 - 0.6 * low : 1));          // (low: stunted over the last 350 m under the tree line itself, wherever the limit stands)
     const r = R + h, q = n * TREE_FLOATS;
     out[q] = d[0] * r - origin[0]; out[q + 1] = d[1] * r - origin[1]; out[q + 2] = d[2] * r - origin[2];
     out[q + 3] = height; out[q + 4] = S.wide * (0.85 + 0.35 * u2); out[q + 5] = u3 / Math.max(dens, 1e-3) * 6.2831853; out[q + 6] = sp; out[q + 7] = u4; out[q + 8] = rank; out[q + 9] = Math.min(1, dens);
@@ -154,9 +178,23 @@ export function treeTile(hs, ti, tj, blocks = 8, spacing = 7, lo = 0, hi = 1, no
 
 // pick (life/cover.js) with the weight of the species that flower times `drift`.
 function smoothstep01(x) { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); }
-function pickDrift(list, u, drift) {
-  let total = 0; for (const e of list) total += e[1] * (SPECIES[e[0]].blossom ? drift : 1);
+// One of a weighted list by a number in 0..1, the weights leaning with the place: a kind that
+// flowers by `drift` (its drifts and groves), any other by the stand it stands in (sa, sb: two
+// noises of the place in -1..1, both 0 in open country: the plain weights).
+// (Each kind's own way: the kinds of the list that do not flower stand evenly round the circle,
+// so where one leads its opposite is all but absent and its neighbours are as they were.)
+function pickDrift(list, u, drift, sa = 0, sb = 0) {
+  let kinds = 0; if (sa || sb) for (const e of list) if (!SPECIES[e[0]].blossom) kinds++;
+  let k = 0, total = 0; const w = pickW;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (SPECIES[e[0]].blossom) w[i] = e[1] * drift;
+    else if (kinds) { const a = 0.7 + 6.2831853 * (k++) / kinds; w[i] = e[1] * Math.exp(STAND.lean * (sa * Math.cos(a) + sb * Math.sin(a))); }
+    else w[i] = e[1];
+    total += w[i];
+  }
   let t = u * total;
-  for (const e of list) { t -= e[1] * (SPECIES[e[0]].blossom ? drift : 1); if (t <= 0) return e[0]; }
+  for (let i = 0; i < list.length; i++) { t -= w[i]; if (t <= 0) return list[i][0]; }
   return list[list.length - 1][0];
 }
+const pickW = new Float64Array(32);

@@ -237,18 +237,24 @@ void main() {
   // (from below: a heap's underside is light, a deck's is grey and a rain deck's nearly slate —
   // the same tones the volume gives them near the traveller, so the hand-over at its reach shows
   // no step)
-  float under = uCloud.w > 0.5 ? mix(1.0, mix(uVol.x > 0.0 ? 0.6 : 0.42, ${glf(0.32)}, smoothstep(0.1, 0.6, deck)), cover) : 1.0;
+  // FROM BELOW OR FROM ABOVE, pixel by pixel: is this place of the shell over the eye's own height?
+  // (One answer for the whole shell, by its mean height, turned every cloud to the horizon from its
+  // underside's tone to its top's in one frame as the traveller climbed through that height.)
+  float below = field ? smoothstep(-100.0, 100.0, length(planetPos) - length(uCamPlanetPos)) : uCloud.w;
+  float under = below > 0.5 ? mix(1.0, mix(uVol.x > 0.0 ? 0.6 : 0.42, ${glf(0.32)}, smoothstep(0.1, 0.6, deck)), cover) : 1.0;
   // (the field's heaps carry their own shade, the tone above: only its decks are greyed from below)
-  if (field) under = uCloud.w > 0.5 ? mix(1.0, ${glf(0.32)} / 0.64, smoothstep(0.1, 0.6, deck) * cover) : 1.0;
+  if (field) under = mix(1.0, mix(1.0, ${glf(0.32)} / 0.64, smoothstep(0.1, 0.6, deck) * cover), below);
   vec3 sun = directSun(planetPos) * smoothstep(-0.06, 0.08, mu0) * fwd * under;
+  // (a heap's shade side gives the Sun's own colour up for its grey before the lilac, as the volume's does: cloudLook.js SHADE_COOL)
+  sun = mix(sun, vec3(dot(sun, vec3(0.3, 0.55, 0.15))), ${glf(TONE.SHADE_COOL)} * (1.0 - glow));
   // (matched to the volume near the traveller, whose sunlit faces are white)
   // (... and as white without the volume, in the painted look: with the governor's last
   // saving on, the same clouds were grey)
-  vec3 col = vec3(0.86) * (sun * tone * (uVol.x > 0.0 ? 0.8 : mix(0.42, 0.8, uPaint.x)) + skyLight(uCloud.w > 0.5 ? -up : up, up) * 0.9 + skyLight(up, up) * 0.25) / PI;
+  vec3 col = vec3(0.86) * (sun * tone * (uVol.x > 0.0 ? 0.8 : mix(0.42, 0.8, uPaint.x)) + skyLight(below > 0.5 ? -up : up, up) * 0.9 + skyLight(up, up) * 0.25) / PI;
   // (... in two tones: its body, and its thick middle a step darker. From below only: seen
   // from above the thick middle of a heap is its sunlit top, and with it darkened a field
   // of heaps from 30 km was grey flakes with pale rims.)
-  if (uPaint.x > 0.0 && !field) col *= mix(1.0, mix(1.0, 0.8, smoothstep(0.55, 0.7, cover)), uPaint.x * (1.0 - far) * uCloud.w);
+  if (uPaint.x > 0.0 && !field) col *= mix(1.0, mix(1.0, 0.8, smoothstep(0.55, 0.7, cover)), uPaint.x * (1.0 - far) * below);
   col *= relief;
   col = aerialPerspective(col, vRel);
   fragColor = vec4(col * uExposure * alpha, alpha);
@@ -310,7 +316,9 @@ export class CloudLayer {
       // (the shell stands where the volume's masses are widest: a third of the way up them. With
       // a field each vertex stands over its own place, and this is only the mean, for the ground's
       // own shadow rule and for how far the layer reaches)
-      this.radius = worldRadius + volume.base + 0.3 * Math.max(500, (volume.top ?? 0) - volume.base || (v.thick ?? 3000));
+      // (the volume's looks round the traveller, not its march's bounds: those are every texel's, and wider)
+      const vb = volume.shellBase ?? volume.base, vt = volume.shellTop ?? volume.top;
+      this.radius = worldRadius + vb + 0.3 * Math.max(500, (vt ?? 0) - vb || (v.thick ?? 3000));
       this.uniforms.uShellR.value = this.radius;
       this.uniforms.tCloudNoise.value = volume.noise;
       this.uniforms.uVol.value.set(1 / (v.scale ?? 5200), worldRadius / (v.scale ?? 5200) * 0.11, this.radius, SKY_UNIFORMS.uCloudRise.value[0]);

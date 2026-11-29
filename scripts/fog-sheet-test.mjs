@@ -146,5 +146,33 @@ check('and at an anchor it moves by about one step, not by a swing of the whole 
   fog.partOut('fog', false);
 }
 
+
+// THE ANCHOR ON THE GROUND'S SPHERE (the sky review's finding): arriving from space, after a
+// jump, and after a long flight the lattice spans its own span over the ground, under the
+// traveller. (--break high: the anchor left at the traveller's own height; --break nojump: no
+// new lattice after a jump.)
+{
+  const BRK = process.argv.includes('--break') ? process.argv[process.argv.indexOf('--break') + 1] : '';
+  const f2 = new FogSheet(null);
+  f2.uniforms.tCloudNoise.value = {};
+  if (BRK === 'high') f2.breakAnchorHigh = true;
+  if (BRK === 'nojump') f2.breakNoJump = true;
+  const up0 = start.clone().normalize(), p2 = up0.clone().multiplyScalar(R * 12);       // from space, 11 radii up
+  const fr = () => f2.update({ rig: { pos: p2 }, sky: { R, t: 0, field, noClouds: false } });
+  fr();
+  const span = () => { const a = f2.uniforms.uAnchor.value; return FOG_LOOK.SPAN * R / a.length(); };
+  check('arriving from space, the sheet spans its own span over the ground', Math.abs(span() - FOG_LOOK.SPAN) < 1, `${(span() / 1000).toFixed(2)} km of ${(FOG_LOOK.SPAN / 1000).toFixed(0)}`);
+  // down to 2 km, then 300 km of flight north in steps of 200 m
+  p2.copy(up0).multiplyScalar(R + 2000); fr();
+  const n0 = new THREE.Vector3(f0.north[0], f0.north[1], f0.north[2]);
+  for (let i = 0; i < 1500; i++) { p2.addScaledVector(n0, 200); p2.setLength(R + 2000); fr(); }
+  check('after 300 km of flight the anchor is still on the ground\'s sphere', Math.abs(f2.uniforms.uAnchor.value.length() - R) < 1, `${(f2.uniforms.uAnchor.value.length() - R).toFixed(2)} m off it`);
+  // a jump to the other side of the world
+  p2.copy(up0).multiplyScalar(-(R + 2000)); fr();
+  const a = f2.uniforms.uAnchor.value, under = p2.clone().setLength(R);
+  check('after a jump the lattice is set anew under the traveller', a.distanceTo(under) < 2 * step && Math.abs(a.length() - R) < 1, `${(a.distanceTo(under) / 1000).toFixed(1)} km from under the traveller`);
+  f2.reset();
+  check('a new world keeps nothing of the old lattice', f2._anchor === null && f2.ready === false);
+}
 console.log(fails ? `fog-sheet-test: ${fails} FAILED` : 'fog-sheet-test: all passed');
 process.exit(fails ? 1 : 0);
