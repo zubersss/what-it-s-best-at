@@ -305,10 +305,10 @@ ${LIGHTING_PARS}
           float stretch = min(len / max(sunUp, 0.12), ${SHADOW_LONG.toFixed(1)}), wideM = 2.0 * g.z * iB.x * iA.w * grow, longM = g.w * iA.w * grow * stretch;
           // (a little over the ground, and more far off, where the depth buffer is coarse)
           vRel = foot + across * ((position.y - 0.5) * wideM) + along * ((1.0 - position.z) * longM) + uTileUp * (0.4 + 0.0015 * d);
-          vN = uTileUp; vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vOwn = vec2(0.0); vShade = 0.0; vSnow = 0.0; vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec2(1.0, 0.0);
+          // (vOwn.x 1: a near tree's shadow, which the pixels fade by the near shadows' own two
+          // numbers: see the fragment shader)
+          vN = uTileUp; vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vOwn = vec2(d < uFar.z && uShadowParams.z > 0.5 ? 1.0 : 0.0, 0.0); vShade = 0.0; vSnow = 0.0; vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec2(1.0, 0.0);
           vShadowA = a * shadowAlpha(wideM * longM, dens, keep) * (1.0 - 0.8 * thinQ / 255.0);          // (a bare tree's shadow is its branches')
-          // (a near tree's: only where the near shadows have faded, by their own two numbers)
-          if (d < uFar.z && uShadowParams.z > 0.5) vShadowA *= smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, length(vRel));
           rect = uRectTree[cell]; vUv = vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.z));
           gl_Position = projectionMatrix * viewMatrix * vec4(vRel, 1.0);
           return;
@@ -418,7 +418,10 @@ ${LIGHTING_PARS}
 #endif
         // (a tree's shadow on the ground: it takes this share of what is drawn there; see the
         // material's blending)
-        if (vShadowA > 0.0) { fragColor = vec4(0.0, 0.0, 0.0, vShadowA); return; }
+        // (a near tree's shadow: only where the near shadows have faded, pixel by pixel, by
+        // their own two numbers. Faded at the quad's corners, a shadow a hundred metres long
+        // was half there over its whole length, on top of the near map's own.)
+        if (vShadowA > 0.0) { fragColor = vec4(0.0, 0.0, 0.0, vShadowA * (vOwn.x > 0.5 ? smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, length(vRel)) : 1.0)); return; }
         // (what a texel is: the near trees' rule itself, TREE_WOOD from trees.js, so that the
         // two cannot differ at the line where the near trees end (they crossed over twice:
         // reviews farforest-6, farforest2-2); a tree that flowers is its petals' colour all

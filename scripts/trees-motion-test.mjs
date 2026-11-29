@@ -148,9 +148,9 @@ const { trees, rig, place } = W;
     const out = new Function('v', `const { grow, d, shadowQuad } = v, uFar = { z: v.inner }, uShadowParams = { x: v.R, z: v.on }, iA = { w: v.tall }; return ${cond};`);
     const v = { grow: 1, inner: 240, R: 150, on: 1, tall: 20 };
     const ring = !out({ ...v, d: 200, shadowQuad: true }), tree = out({ ...v, d: 200, shadowQuad: false }), under = out({ ...v, d: 15, shadowQuad: true }), beyond = !out({ ...v, d: 300, shadowQuad: false }) && !out({ ...v, d: 300, shadowQuad: true });
-    const fadeFar = has('if (d < uFar.z && uShadowParams.z > 0.5) vShadowA *= smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, length(vRel));'), fadeNear = shadowSrc.includes('return mix(s, 1.0, smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, d));');
+    const fadeFar = has('vShadowA * (vOwn.x > 0.5 ? smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, length(vRel)) : 1.0)') && has('vOwn = vec2(d < uFar.z && uShadowParams.z > 0.5 ? 1.0 : 0.0, 0.0);'), fadeNear = shadowSrc.includes('return mix(s, 1.0, smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, d));');
     check(ring && tree && under && beyond && fadeFar && fadeNear,
-      `the far forest draws the shadow of a near tree 200 m off (${ring}) and not the tree (${tree}), nor a shadow the near map has whole (${under}); its weight comes in where the near map's goes out, by the same two numbers (${fadeFar && fadeNear})`);
+      `the far forest draws the shadow of a near tree 200 m off (${ring}) and not the tree (${tree}), nor a shadow the near map has whole (${under}); its weight comes in where the near map's goes out, pixel by pixel, by the same two numbers (${fadeFar && fadeNear})`);
   }
   // the governor's share
   {
