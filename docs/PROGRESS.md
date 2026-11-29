@@ -6,7 +6,52 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Sent 2026-11-29 (afternoon): a link with the trees from the air and the sky's faults mended (read this first)
+### After the evening's link (2026-11-29, 21:35 UTC) (read this first)
+
+- df9b4f3: **the ground under a wood looked down on is one answer near and far** (the first
+  wood helper's last work, cc1bb79: `terrainMaterial.js` block 1; a glade where `gladeAt` says
+  so, the dark between the crowns everywhere else in a closed wood, with or without the raised
+  canopy; pair `docs/shots/wood-above/wood160_ground_before.png` / `_after.png`: the bright
+  lawn under the near crowns is gone and the 240 m line with most of it). Not in the link.
+  All 47 Node checks pass on it; its smoke, the opening view and the wood from 400 m are
+  being taken here on the frozen build of df9b4f3.
+- **The first wood helper's context ran out; a fresh one has the rest**:
+  `session_01XG1DZ3Wk8jEjXHcLJACVyC` on `ccr-aa39490a-wood-roof`, from
+  `docs/briefs/wood-from-above-4.md` (points 2 to 5: the roof closed where far trees are left
+  out, a stand shows as a stand, tones 2 to 1 (1.5 to 1 now), the crowns at the 240 m line).
+  The sky helper and the land helper are as in the section below.
+- The machine here restarted at 21:23 UTC in the middle of a picture (the dawn view on the
+  link's build): the queue was picked up from its log.
+- **Next link** (task): the roof, the near cloud and the storm, the mountain's faces, the
+  water's pairs; then the big benchmark is asked for.
+
+### Sent 2026-11-29 (evening): the second link of the day
+
+**The link** carries this branch at 6f539bd (pull request 48 into `main`, merged as 8836f5f at
+20:50 UTC, the deploy succeeded; `main` was 659e55a, the afternoon's link). What is in it, in the owner's terms: clouds beyond a
+kilometre as clean shapes in two tones; the far land paler than the near, the lake paling to
+its far shore, with shallows, wind on it and a path of sunlight; woods with stands, glades and
+groves of blossom; trees that keep their size as one flies past, cast shadows seen from the
+air, have rounded crowns in flower and lace crowns when bare. The list below ("Since the
+link") has each change with its commit; `docs/briefs/trees-motion-review.md` ends with the
+behaviour changes of the review's fixes.
+**Checked**: all 47 Node checks; `smoke --no-bench` on the frozen build of eae23ba (the same
+code as this commit); pictures of the join in `docs/shots/join-2026-11-29/`.
+**The owner was told**: this link is to look at; **the big benchmark is asked for on the next
+one**, when the wood's roof and the storm are in (both change what the ground and the sky
+cost). Nothing was asked of the owner.
+**Known problems told to the owner**: the cloud nearest the eye at about 1 km is still a grey
+blur (and some cloud tops have thin spires); from 400 m a wood is still light crowns standing
+apart, not a closed roof, and the near trees change kind at 240 m; mountain shade is in blots
+(the faces are on the land helper's branch, not yet merged); foliage 60 to 150 m off is soft
+at the phone's sharpness.
+**Helpers at the time of the link** (all three working): wood (`session_01XG1DZ42mux7Fz6wnfXdPwP`:
+the ground under a wood one answer near and far, the roof closed, tones 2 to 1, the 240 m
+line), sky (`session_01XG1DZ5LptxT8KJ3M4B21ho`: the cloud within 900 m, the spires, then
+`storm-look.md`), land and water (`session_01XG1DZ7Cnko1LKh2uZML4dx`: the mountain's faces at
+6f6aeed waiting for its pairs and smoke, then the water's pairs and counts).
+
+### Sent 2026-11-29 (afternoon): a link with the trees from the air and the sky's faults mended
 
 **The link** carries this branch at the commit of this note (PR into `main`; `main` was beba48b):
 everything the other session held back (the mist from close above), the trees from above (the
@@ -86,9 +131,12 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   (936 000 vertices a frame for none that could show); a solid and its near mesh covered
   different ground at the 60 m line. The behaviour changes are listed at the end of that
   file. Held by `scripts/trees-motion-test.mjs` (the shader's own lines) and
-  `tree-solid-test`. **The far forest's halves are the wood helper's**: no shadow from trees
-  150 to 240 m from the eye seen from the air (the most visible of all), its own pinch and
-  bare trees, the governor's thinning beginning at the line.
+  `tree-solid-test`. **The far forest's halves were fixed here too, later the same day** (to
+  keep the wood helper on the wood's look): the shadow of a near tree 150 to 240 m from the
+  eye, seen from the air, is the far forest's shadow quad where the near map has faded (the
+  most visible of all: a shadowless ring that travelled with the flier); its own pinch and
+  bare trees; the governor's thinning eased in over the 180 m beyond the line. Not pictured
+  yet: a view from 150 m over parkland at a low Sun is the one to take.
 - **The count** (`scripts/overdraw.mjs`, 880 x 412; today's build of bcbafbe against beba48b,
   the build before the trees from above): 90 m over the wood at dawn the near trees hand over
   183 542 triangles (was 14 724) in 1.23 layers a pixel (was 1.28), the far forest 932 606
@@ -102,9 +150,55 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   governor's `trees-far` and `tree-leaves` steps take the near meshes back: what all this
   costs there is for the big benchmark (its stop over the wood at dawn is the first of these
   two views; the rows `tree-solid-off`, `trees-far`).
-- Running here (17:00 UTC): pictures of the join on the frozen build of 9bbb9ac (wood300, 160 m
-  over the wood, air1k, air3k, the opening view); then two close-ups of the foliage at the
-  phone's density (`fov=21`: 24 pixels a degree, as 1 440 rows over 60 degrees).
+- bccadf1: **the glades by a rule a shader can work out** (`life/glade.js`: a sum of plain
+  waves, the same in JavaScript and `gladeGlsl()`), so the ground's raised canopy can open
+  where the trees stand back; the grass asks it too (a glade grows the wood's edge country's
+  grass and flowers). fee701a: **a crown in flower is a rounded mass** (pale top, deep sides, a
+  dome's rim dark under its petals; `docs/shots/join-2026-11-29/cherries_90m_fee701a.png`).
+  d9b231d: **a bare tree has a crown top** (two more crown-top pictures, the broadleaf's and
+  the blossom tree's boughs and twigs alone, `CROWN_BARE`; the trees' picture made again):
+  with the stands the opening spring has groves of bare aspen, which from above were a
+  clearing strewn with sticks.
+- a72cd9b: **the land helper's far land merged** (0b1c656: the air's own light paler and
+  warmer over a long path from the air, `look.aloft.pale`; far slopes in two tones with one
+  shade colour; the snow line cut; the rock bands gone from the air; `src/render/fromAir.js`,
+  `scripts/from-air-test.mjs`). Its pairs are good for the plain and the lake's far shore;
+  the mountain's shade is still blots on round normals (asked next: planes cut along the
+  land's ridges). Its water (bands of depth, the wind on it, the sky by the angle, the Sun's
+  path) is in the code; its pairs are to come.
+- **The join pictured** (`docs/shots/join-2026-11-29/`, bccadf1): the opening view keeps its
+  look; the clouds beyond 900 m are clean; **the cloud within 900 m is still a grey blurred
+  slab** (air1k: sent to the sky helper, with the spires on the heaps' tops seen in the land
+  helper's mountain pair); **from 160 m the ground between the near trees is a bright lawn
+  and beyond the line it is the dark between the crowns** (two woods; sent to the wood
+  helper as "one answer for the ground under a wood looked down on", before the roof); the
+  wood's lightest fifth against its darkest is 1.3 to 1 (asked: 2 to 1, warm against cool).
+  `smoke --no-bench` passes on the frozen build of fee701a.
+- **The link waits** for the ground under the wood (it makes the 240 m line plainer than on
+  the owner's present link) and is to carry the request for the big benchmark.
+- **The foliage at the phone's density** (`foliage_at_phone_density_55m_fee701a.png`: 55 m over
+  the wood, `fov=21`, which is the phone's 24 pixels a degree): the critic's "fuzzy and
+  smeared, not finely cut" is true there. The crowns' outlines are cut clean; what is soft is
+  their inside: trees 60 to 150 m off are a picture 512 pixels tall drawn up to twice its size
+  on the phone (a 25 m tree 60 m off is 1 100 pixels tall there), and the patches of tone laid
+  over it (`leafCells`) are soft blobs. Not taken up yet (the critic's fifth gap; a picture of
+  it takes this machine half an hour): the cures to weigh are patches with a cut edge at a
+  leaf's own scale, or the near meshes further out on Sharp.
+- 84e874b: **the wood helper's third hand-back merged** (746141d: the dark between the crowns
+  taken from the Sun's light on the canopy, not from its colour (in the colour a wood under a
+  cloud was darkened twice); the far pictures take half their neighbours' shadow; the solids'
+  tones matched to the near domes). Its own report's first known problem, "far crowns small
+  and apart", is what the owner sees: it was sent one list in order (the ground under a wood
+  one answer near and far; the roof closed; a stand shows as a stand; tones 2 to 1; the 240 m
+  line's crowns).
+- 8d9fabc: the far shadow of a near tree fades pixel by pixel (the first form, at the quad's
+  corners, doubled long shadows near the eye: seen in the difference of a before and after).
+  eae23ba: **a bare crown top is a lace over the whole crown** (the first form, limbs and
+  drawn twigs alone, was a small pale star: a bare grove from 90 m was a clearing with pale
+  splats, `docs/shots/trees-above/bare_crown_tops_sheet.png` is the picture now).
+- Running here (19:15 UTC): the shadows of the near trees from the air at a higher Sun, before
+  and after; the far land on the join (air1k); the bare grove, the wood from 160 m and from
+  400 m on eae23ba.
 
 ### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 

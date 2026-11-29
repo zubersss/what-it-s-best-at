@@ -248,6 +248,7 @@ node scripts/hero-cost.mjs   # what the character costs the page each frame, wit
 node scripts/grass-place-test.mjs   # a place's blades and tussocks are the place's, never the anchor's: anchor steps, the 2 560 m wrap, a grass saving on (no browser, seconds)
 node scripts/grass-flowers-pixels-test.mjs   # the far blades' flowers fade in where the single flowers fade out (no circle), pixel sizes by the drawn picture, pollen's clock (no browser)
 node scripts/grass-light-test.mjs   # the grass's light table: each pixel works out only the number it keeps, and only the rows something drawn reads (no browser)
+node scripts/from-air-test.mjs [--break foot|blot|bands|dim]   # the land and the water from the air (render/fromAir.js), the shaders' own text run in Node: nothing changes on foot, the air's light never dimmed, one shade colour on a far slope, water only darker with depth (no browser, a second)
 node scripts/far-ground-test.mjs   # the ground from afar: patterns a whole number of cycles over the detail tile, the means the shader uses, no repeat of the steppe's shrubs (no browser)
 node scripts/shadow-fine-rocks-test.mjs   # every rock whose shadow lies in the fine shadow tile is drawn into it, at a low Sun and a high one (no browser)
 node scripts/shadow-axes-test.mjs   # a still spot's shadow hardly moves when the light axes are renewed or the anchor resets (no browser)
@@ -904,6 +905,12 @@ finished benchmark leaves its text in `window.__benchResult`.
   (`docs/briefs/trees-motion-review.md`), after a day of pictures and two motion runs that
   had shown none of them; and make the checks ask the shader's own text
   (`scripts/lib/treesInNode.mjs`), not a copy of it by hand.
+- A helper on a long run reads the notes sent to it only when its turn ends: eleven notes
+  sent to the wood helper over three hours (corrections, a new list, a changed rule) reached
+  it as one batch after it had declared its brief done. A note that must be read during a run
+  is sent with `priority: "next"` (it joins the running turn); anything that is a job goes
+  into the repository as a brief, which also lets a fresh session take over when the
+  helper's context is used up (ask a helper for its context's state at each hand-back).
 - A wood is where its trees stand before it is how they are lit: three rounds on "the wood
   from above" worked on the crowns' light while every site of a wood was filled and the kinds
   were mixed tree by tree (an even rug by rule). Draw the thing from straight above by kind

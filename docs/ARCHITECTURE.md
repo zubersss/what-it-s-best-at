@@ -607,6 +607,32 @@ the air):
   it. Under a high Sun the two-tone light puts every slope in the light and the land was
   as flat as a carpet from the air. Nothing changes while the Sun is under 35 degrees.
 
+### The land and the water from the air (`src/render/fromAir.js`)
+
+What the look does only for an eye up in the air (`Look.aloft`: 0 on foot and up to 20 m over
+the ground, 1 from 150 m, gone again by 40 km), blended by height and by distance; on foot
+every term has weight zero. The rules that are plain arithmetic are GLSL text in
+`render/fromAir.js`, and `scripts/from-air-test.mjs` runs that very text in Node.
+
+- **The air's own light paler with distance** (`look.aloft.pale`, `G.uAirPale`, `airPale` in
+  the shared lighting text, called in `hazeAffine` and `hazeOverGroundFull`): the physical
+  air's light is one slate blue however long the path, so a sunlit plain sank into a dull
+  teal. From the air it is multiplied toward the look's pale warm colour by how much the air
+  hides (all of it from two fifths): the land grows lighter layer behind layer.
+- **A far slope in two tones** (the ground's shader, "THE GROUND FROM AFAR, 3", `kc`,
+  `airCut`): beyond 1.2 to 3 km a slope is in the light or out of it with a narrow edge where
+  it turns from the relief light's Sun; the planes' ramp and the rock bands fade out under
+  it. One shade colour: the land's shadow, a cloud's and a slope turned away get the same
+  share of the light (`AIR_SHADE`).
+- **The snow line** cut at a level beyond 0.7 to 2.2 km (`snowEdge`).
+- **Water** (`waterAir`): its own colour in bands of depth (`waterBands`); stretches the wind
+  has ruffled and long streaks down the wind (two noises by arithmetic, fixed to the water;
+  the streaks go with the governor's `water` step); the sky where one looks (the horizon's
+  colour is the air's own light over a long path, `vHazeL / (1 - vHazeT)`, which the ground's
+  vertices have already: no read) in place of the zenith's; the Sun's path, a lobe round the
+  Sun's mirror place on level water broken into points of light by the foam's lace and the
+  ripples' third channel (reads the water made already).
+
 ## Ground ready ahead of the traveller
 
 - `Terrain.update` works out a place ahead: three seconds along the traveller's velocity
@@ -835,7 +861,12 @@ as Earth is; what differs is where the maps come from.
   own middle mesh drawn from straight above into the trees' picture (`treeAtlasGen.js`,
   `addCrownTops`: eight of them, the sprays cut out, lighter the higher in the crown; a
   closed crown's middle filled with its own foliage drawn in and turned, lower and darker).
-  They were three discs drawn by rule, and read from the air as lily pads. Sheets:
+  They were three discs drawn by rule, and read from the air as lily pads. **A bare tree's
+  crown top is the bare picture of its kind** (two more cells, `CROWN_BARE`: the broadleaf's
+  and the blossom tree's limbs and twigs from above, with a third of their leaf places kept as
+  the twigs' fine ends, a lace over the whole crown; `CROWN_BARE_GLSL` moves a crown top's
+  corners to it, near and far): the leafy picture with every leaf thrown away was nothing,
+  and a leafless grove from above a clearing strewn with sticks. Sheets:
   `node scripts/tree-preview.mjs --solid [--down 35]`. Beyond the radius a tree is thrown
   out of the picture, the far forest's to draw. Bark is a rule on each tube's own
   coordinates, filtered to its mean where a furrow is smaller than a pixel; the shadow

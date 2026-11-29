@@ -14,8 +14,10 @@ import { SHADE_READ_GLSL, SHADE_WET_GLSL, CLOUD_SHADE_UNIFORMS, CLOUD_WET_UNIFOR
 import { GRASS_GLSL, FLOWERS_GLSL, GRASS_GROUND, KINDS } from '../life/grassRules.js';
 import { PAINT_LEAF } from '../life/trees.js';
 import { FAR_GREEN_GLSL, CROWN_GLSL } from '../life/farTreeForm.js';
+import { gladeGlsl } from '../life/glade.js';
 import { FAR_GROUND } from './farGround.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
+import { FROM_AIR_GLSL } from '../render/fromAir.js';
 
 // Holds an albedo map's brightness (relative to its mean) inside the range the real ground
 // spans, with soft knees: a mosaic also records the shading of steep slopes, haze and
@@ -409,6 +411,7 @@ ${ALBEDO_RANGE_GLSL}
 ${PAINT_LEAF}
 ${FAR_GREEN_GLSL}
 ${SNOW_GLSL}
+${FROM_AIR_GLSL}
 vec3 farCanopyColour(vec3 tint, vec3 c1, vec3 c2, float height, float absLat, float dist, float fwC) {
   vec3 leaf = vec3(0.045, 0.085, 0.03) * 0.61;
   if (uPaint.x > 0.0) leaf = paintLeaf(leaf);
@@ -444,23 +447,19 @@ float farCrownShade(vec4 cr, bool stand) {
 }
 float farCrownTilt(bool stand) { return stand ? 0.2 : 0.3; }
 // THE DARK BETWEEN CROWNS: where the far trees' crowns stand on the canopy (looked down on,
-// out to where the canopy has crowns of its own, 3 to 4.5 km), the canopy is what shows
-// BETWEEN them, and the gaps of a wood are in the shade of its trees. How much of the Sun a
-// gap keeps is the rule the crowns themselves ask for their neighbours' shadow
-// (life/farTreeForm.js, crownNeighbour: by the wood's cover and the Sun's height), at the
-// depth of a crown's skirt; this gives what is left of the canopy's colour, the shade a
-// little toward the sky's blue, never black. cover: how much of the ground is canopy; tall:
-// the trees' height (m); su: the sine of the Sun's height. (In the colour, not the light:
-// this block writes the canopy's colour. Arithmetic only.)
+// within 2 to 3.5 km), the canopy is what shows BETWEEN them, and the gaps of a wood are in
+// the shade of its trees. How much of the Sun a gap keeps is the rule the crowns themselves
+// ask for their neighbours' shadow (life/farTreeForm.js, crownNeighbour: by the wood's cover
+// and the Sun's height), at the depth of a crown's skirt. cover: how much of the ground is
+// canopy; tall: the trees' height (m); su: the sine of the Sun's height. It is taken from the
+// Sun's light on the canopy (the land's shadow there, which block 1 hands on), not from its
+// colour: taken from the colour, a wood already under a cloud's shade was darkened a second
+// time, and its crowns, cut-out pictures the canopy shows through, went dull with it.
+// Arithmetic only.
 uniform float uCrownTones;      // 1: this, 0: the canopy between the far trees as lit as their crowns, as before (?debug=crowntonesoff)
 ${CROWN_GLSL}
-vec3 farGapShade(float cover, float tall, float su) {
-  // (never under 0.3 of the Sun: at 0.12, the foot of a crown's own shade, a wood a few km off
-  // from 1 km up was a near-black patch beside its meadow)
-  float left = clamp(crownNeighbour(0.45 * tall, cover, su), 0.3, 0.85);
-  float k = 0.6 + 3.5 * max(su, 0.0);          // (the Sun's light against the sky's on a leaf)
-  return ((left * k + 1.0) / (k + 1.0)) * mix(vec3(0.9, 1.0, 1.06), vec3(1.0), left);
-}
+${gladeGlsl()}
+float farGapShade(float cover, float tall, float su) { return min(crownNeighbour(0.45 * tall, cover, su), 0.85); }
 // The grass the ground wears beyond its blades, and under them: dry 0..1, grain: a read of
 // the detail tile (0..1).
 // THE STEPPE FROM ABOVE: from 90 m up no blade is drawn, and the grass was one even ochre.
@@ -892,31 +891,30 @@ void main() {
     }
     albedo = mix(albedo, leaves, shellW * ownC);
     shellOut = shellW;
-    // (the dark between the far trees' crowns: farGapShade, above main)
-    {
-      // (looked down on from 17 degrees, all of it by 37, and out to 2 to 3.5 km: at a shallower
-      // angle one sees the crowns' sides one before another, not the gaps, and further off the
-      // far trees are too thin on the canopy to be its light: the wood from 1 km up, 3 km off
-      // at 15 degrees, went to dark teal blotches with no crowns in them)
-      float kGap = uCrownTones * shellW * smoothstep(0.3, 0.6, dot(V, up)) * smoothstep(250.0, 500.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
-      if (kGap > 0.0) albedo *= mix(vec3(1.0), farGapShade(vShell, canopyTall, dot(up, uSunDir)), 0.9 * kGap);
-    }
-    ao *= mix(1.0, 0.72 + 0.5 * clamp(c1.b + c2.b, -0.4, 0.5), vShell * ownC);
-    // (the clumps: their light and shade on whatever colour the wood has there, its own or,
-    // beyond 19 km, the map's; tilted a little toward their own light)
-    if (kz > 0.0) {
-      N = normalize(N + (uTanU * cz.x + uTanV * cz.y) * (0.25 * kz * shellW));
-      albedo *= mix(1.0, (0.48 + 0.8 * smoothstep(0.0, 0.55, cz.z)) * (0.8 + 0.4 * cz.w) / ${FAR_GROUND.clumpMean.toFixed(3)}, kz * shellW);
-    }
   }
-  // A clearing in a wood, seen from the air, is a glade: the meadow's gold and green, not the
-  // forest floor's grey-sage litter in the canopy's shade ("holes in the picture"). Wherever
-  // the land carries trees and the ground shows between them, from 250 m off and from above.
+  // THE GROUND UNDER A WOOD, LOOKED DOWN ON: one answer near and far, with the canopy raised
+  // or not. Where the trees' own rule leaves a glade (life/glade.js, gladeAt: the rule the
+  // trees are placed by) it is the meadow's gold and green in the Sun; everywhere else in a
+  // closed wood it is the dark between the crowns (farGapShade, above main: by the cover and
+  // the Sun, taken from the Sun's light). It was two answers with the near trees' radius
+  // between them: within it, where no canopy is raised, every gap of a closed wood was
+  // painted as a glade, a bright lawn under dark crowns; beyond it the gaps were dark.
+  // By how steeply the ground is looked down on (from the ground nothing changes), and from
+  // where the near shadow map's own shadows of the trees end (120 to 150 m) outward.
   if (canopyTall > 0.3) {
-    // (only where the canopy is open: the canopy's own weight is worked out at the vertices,
-    // and a little under full across a wood, so a share of it drew the glade's colour in
-    // straight-edged facets along the triangles)
-    float glade = smoothstep(0.45, 0.15, shellOut) * smoothstep(250.0, 500.0, dist) * smoothstep(0.15, 0.35, dot(V, up)) * flatW;
+    float downW = smoothstep(0.12, 0.7, dot(V, up));
+    // (how closed the wood is here: the raised canopy's share, or by the trees' height where none is raised)
+    float closedW = max(shellOut, smoothstep(6.0, 16.0, canopyTall) * flatW);
+    float gl = 0.0;
+    if (uCrownTones > 0.5 && downW > 0.0 && dist > 120.0 && dist < 6000.0) gl = gladeAt(up * uPlanetRadius);
+    float kGap = uCrownTones * closedW * (1.0 - gl) * downW * smoothstep(120.0, 150.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
+    if (kGap > 0.0) { float left = farGapShade(closedW, canopyTall, dot(up, uSunDir)); shadow *= mix(1.0, left, kGap); ao *= mix(1.0, 0.85, kGap * (1.0 - left)); }          // (and a little less of the sky: a gap is a hollow)
+    // (the glade's colour: where the rule says glade; and, as before, where the land's cover
+    // map leaves the canopy open beyond the near trees. Only where the canopy is open or a
+    // glade: the canopy's own weight is worked out at the vertices, and a little under full
+    // across a wood, so a share of it drew the glade's colour in straight-edged facets)
+    float open = uCrownTones > 0.5 ? max(gl, smoothstep(0.45, 0.15, closedW)) : smoothstep(0.45, 0.15, shellOut);
+    float glade = open * smoothstep(250.0, 500.0, dist) * smoothstep(0.15, 0.35, dot(V, up)) * flatW;
     if (glade > 0.0) {
       albedo = mix(albedo, grassColour(uGrassTone.x, 0.62) * mapTint * (0.85 + 0.3 * d0.b), 0.85 * glade);
       ao = mix(ao, ao / mix(1.0, 0.55, canopyShade), glade); canopyShade *= 1.0 - glade;
@@ -1028,10 +1026,16 @@ void main() {
   // white. Its colour came through the ground's palette, a pale grey with the dust's hue,
   // lilac in the shade, beside new snow that was white.)
   float snowOwn = snowHere.z * (1.0 - snowHere.y) * (snowHere.z > 0.0 ? snowOwnZone(vHeight, up) : 0.0);
+  // THE LAND FROM THE AIR (landAir: 0 on foot, 1 from some 60 m up; and far off): the snow's
+  // edge cut clean. The land's own snow is its colour map's paleness, a texel of it tens of
+  // metres wide: white ran into the rock over a hundred metres, a blur. Seen from the air a
+  // mountain's snow ends at a line, and lies on its steep faces too.
+  float landAir = smoothstep(0.0, 0.4, uAloft), snowCut = landAir * smoothstep(700.0, 2200.0, dist);
+  if (snowCut > 0.0 && snowOwn > 0.0) snowOwn = snowEdge(snowOwn, snowCut);
   if ((snowHere.x > 0.0 || snowOwn > 0.0) && waterDepth <= 0.0) {
     float lieS = 0.0;
     if (snowHere.x > 0.0) lieS = smoothstep(0.25, 0.75, snowHere.x + (texture(tDetail, vDetailUv * 3.0).g - 0.5) * 0.5 * (1.0 - smoothstep(200.0, 900.0, dist)));
-    albedo = mix(albedo, vec3(0.80, 0.83, 0.88), max(lieS, snowOwn * (1.0 - rockW)) * (1.0 - 0.45 * shellOut));
+    albedo = mix(albedo, vec3(0.80, 0.83, 0.88), max(lieS, snowOwn * (1.0 - rockW * (1.0 - 0.8 * snowCut))) * (1.0 - 0.45 * shellOut));
   }
 
   // --- the tide, and the wash of the waves up the shore. The map's shore is the highest
@@ -1057,10 +1061,10 @@ void main() {
   // (seen from the air, uAloft, and far off, the shore is a soft margin a metre and a half
   // deep: a patch's texel there is tens of metres, and a sharp edge drew lakes with
   // stair-stepped outlines)
-  float waterAir = smoothstep(0.0, 0.4, uAloft), waterFar = waterAir * smoothstep(1500.0, 6000.0, dist);
+  float waterAir = landAir, waterFar = waterAir * smoothstep(1500.0, 6000.0, dist);
   // (a river is water from bank to bank: a brook a hand deep was half ground colour)
   float water = uSea.x > 0.5 ? smoothstep(0.02, mix(0.22, 0.06, river) + 1.3 * waterFar, waterDepth) : 0.0;
-  float foam = 0.0, waveRough = 0.0;
+  float foam = 0.0, waveRough = 0.0, inlandW = 0.0, ruffle = 0.0, glitter = 0.0;
   if (water > 0.0) {
     // waves: the long ones as slopes (the surface itself rises with them near the
     // traveller, see the vertex shader), ripples from the detail texture on top
@@ -1073,11 +1077,12 @@ void main() {
     float inland = smoothstep(2.0, 6.0, vHeight - uSea.y);                  // lakes and rivers: small waves
     vec3 wv = wave(vDetailUv, uWave.z, wind2, uWave.x * shoal * (1.0 - 0.8 * inland), nw);
     waveRough = uWave.x * 0.5 * smoothstep(0.02, 0.3, fw);
+    inlandW = inland;
     vec2 drift = uWave.z * vec2(0.011, 0.006);
     float near = 1.0 - smoothstep(0.02, 0.4, fw);
-    vec2 rip = vec2(0.0);
+    vec2 rip = vec2(0.0); float ripB = 0.0;
     // (the wind's ripples: not where the whole pixel is river, which has its own)
-    if (river < 0.999) { vec3 r1 = texture(tDetail, vDetailUv * 3.0 + drift).rgb - 0.5, r2 = texture(tDetail, vDetailUv * 13.0 - drift * 2.3).rgb - 0.5; rip = (r1.rg + 0.6 * r2.rg) * (uSea.w * near * (0.4 + 0.1 * uWind.w)); }
+    if (river < 0.999) { vec3 r1 = texture(tDetail, vDetailUv * 3.0 + drift).rgb - 0.5, r2 = texture(tDetail, vDetailUv * 13.0 - drift * 2.3).rgb - 0.5; rip = (r1.rg + 0.6 * r2.rg) * (uSea.w * near * (0.4 + 0.1 * uWind.w)); ripB = r1.b + 0.5 * r2.b; }
     // --- living water, 2 of 2 (the water helper's block): a river runs (water/river.js)
     vec4 run = vec4(0.0);                       // xy its ripples' slope, z its streaks (0..1), w its speed (m/s)
     if (river > 0.0) {
@@ -1114,7 +1119,33 @@ void main() {
     // (and from the air, one fade from pale green shallows to the slate middle: red, green and
     // blue lost at three depths made a river of changing depth cycle through sand, yellow,
     // green and lilac, "an oily rainbow ribbon" from 1 km)
-    if (waterAir > 0.0) { float tg = exp(-0.16 * waterDepth * 2.3); body = mix(body, mix(deepC, vec3(0.10, 0.20, 0.19), tg), waterAir); }
+    // THE WATER FROM THE AIR, 1: its colour in bands of depth, and the wind on it. (A lake from
+    // 400 m was one fill of slate blue inside a rim of turquoise a few pixels wide: all depth
+    // beyond 5 m was one colour.) Bands with clean edges that follow the bed: pale green
+    // shallows, a blue-green shelf, the deep's slate (waterBands, render/fromAir.js). And the wind's work, by arithmetic alone
+    // (no read): stretches the wind has ruffled, darker and bluer, beside slick ones that
+    // mirror the sky, some 150 m across with soft cut edges; and long streaks down the wind.
+    // Fixed to the water (they do not travel: a field moved by the wind's speed times the clock
+    // would jump when the wind changes), fading where a streak is under a few pixels.
+    if (waterAir > 0.0) {
+      body = mix(body, waterBands(waterDepth, deepC), waterAir);
+      vec3 wdw = uWind.xyz - up * dot(uWind.xyz, up); float wlw = length(wdw); wdw = wlw > 1e-3 ? wdw / wlw : uTanU;
+      vec3 fqw = fwidth(planetPos); float mw = max(fqw.x, max(fqw.y, fqw.z));
+      float kRuf = 1.0 - smoothstep(25.0, 60.0, mw);
+      // (the governor's 'water' step, uWaterQ: the streaks left out, the ruffled stretches stay)
+      if (kRuf > 0.0) {
+        vec3 qr = planetPos / 140.0 + wdw * (dot(planetPos, wdw) * (1.0 / 420.0 - 1.0 / 140.0));
+        ruffle = smoothstep(0.40, 0.62, flNoise(qr + vec3(5.1, 2.7, 9.3)) + 0.12 * (uWind.w - 5.0) / 5.0) * kRuf;
+        float kStr = 1.0 - smoothstep(3.0, 8.0, mw);
+        if (kStr > 0.0 && uWaterQ > 0.5) { vec3 qs = planetPos / 9.0 + wdw * (dot(planetPos, wdw) * (1.0 / 110.0 - 1.0 / 9.0)); ruffle = clamp(ruffle + kStr * (flNoise(qs) - 0.5) * 0.7 * (0.35 + 0.65 * ruffle), 0.0, 1.0); }
+        body *= 1.0 - 0.16 * ruffle * waterAir;
+      }
+      // (the Sun's glitter: the lace already read for the foam and the ripples' third channel,
+      // as points of light; four scales of the detail tile with no common period under the
+      // tile itself, or the points stood in rows 13 m apart. Where the pattern is under a pixel
+      // it is its mean, and the path is an even sheen)
+      glitter = smoothstep(0.56, 0.74, lace + 0.7 * ripB) * (0.5 + 0.5 * ruffle);
+    }
     // (living water: a river's own colour, and the pale streaks its current draws out)
     // (its colour from the first of it in a pixel: at its banks, where a pixel is part river and
     // part bank, the sea's pale sand showed as a white hem.)
@@ -1169,6 +1200,23 @@ void main() {
     // put every face toward the Sun at one brightness: the big mountain of the opening view
     // was a smooth salmon dome with no shade side. Arithmetic only; no read.
     float kp = paint * smoothstep(1200.0, 3000.0, dist) * smoothstep(0.08, 0.25, 1.0 - dot(N, up)) * (1.0 - water);
+    // THE LAND FROM THE AIR: a far mountain in two tones cut clean. The planes' wide ramp on
+    // the far ground's round normals shaded every face into the next: brown and mauve clouds
+    // on the map's pink, "stains". Seen from the air (landAir) a far slope is in the light or
+    // out of it, with a narrow edge between: one light colour, and the shade's colour is the
+    // sky's light alone. The edge is where the slope turns from the relief light's Sun, so it
+    // follows ridges and gullies. Arithmetic only (airCut, render/fromAir.js).
+    float kc = paint * landAir * smoothstep(1200.0, 3000.0, dist) * smoothstep(0.02, 0.08, 1.0 - dot(N, up)) * (1.0 - water) * (1.0 - vShell);
+    if (kc > 0.0) {
+      vec3 Lc = uSunDir;
+      if (kr > 0.0) { vec3 Lh = uSunDir - up * su; float lh = length(Lh); Lc = normalize(mix(uSunDir, normalize((lh > 1e-3 ? Lh / lh : uTanU) * 0.819 + up * 0.574), kr)); }
+      float nlc = dot(N, Lc);
+      // (ONE shade colour: what the land's own shadow and a cloud's fall on is the same shade as
+      // a slope turned from the Sun, not a darker one inside it: a hollow in shadow was an ink blot)
+      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(nlc, shadow), kc);
+      shadow = mix(shadow, 1.0, kc);
+      kp *= 1.0 - kc;
+    }
     if (kp > 0.0) {
       vec3 Lp = uSunDir;
       if (kr > 0.0) { vec3 Lh = uSunDir - up * su; float lh = length(Lh); Lp = normalize(mix(uSunDir, normalize((lh > 1e-3 ? Lh / lh : uTanU) * 0.819 + up * 0.574), kr)); }
@@ -1212,7 +1260,32 @@ void main() {
     // straight down. Each ripple read the painted sky in its own direction, and a river
     // from 1 km was a rainbow of lilac, mint and pink.)
     Rv = normalize(mix(Rv, up, waterAir)); Fv = max(Fv, 0.1 * waterAir);
-    col += water * (1.0 - foam) * (sunHere * shadow * (a2 / (PI * dd * dd) * F * max(dot(N, uSunDir), 0.0) * 0.25 / max(dot(N, V), 0.2)) + Fv * skyLight(Rv, up, skyThereP) / (PI * mix(1.0, uSkyBoost, waterAir)));
+    vec3 skyIn = Fv * skyLight(Rv, up, skyThereP) / (PI * mix(1.0, uSkyBoost, waterAir));
+    vec3 glint = sunHere * shadow * (a2 / (PI * dd * dd) * F * max(dot(N, uSunDir), 0.0) * 0.25 / max(dot(N, V), 0.2));
+    // THE WATER FROM THE AIR, 2: the sky where one looks, and the Sun's path. The mirror of the
+    // zenith alone was five levels of 255 on a lake: a painted floor, navy to the far shore.
+    // Still water mirrors the sky as far above the horizon as the eye looks down on it: the
+    // deep blue overhead under the traveller, the pale sky of the horizon far off, more of it
+    // the flatter the look (and less where the wind has ruffled it). The horizon's colour is
+    // the air's own light over a long path, which the ground's vertices have already (vHazeL
+    // over what the air hides, 1 - vHazeT): no read. So a lake grows paler toward its far
+    // shore and the shore stands dark against it. The Sun's path: a broad lobe round the
+    // Sun's mirror place, wider along the line toward the Sun as waves draw it out, broken
+    // into points of light where a pixel is small enough to hold one.
+    if (waterAir > 0.0) {
+      float sinE = max(dot(V, up), 0.0);
+      float fair = 0.02 + 0.98 * pow(1.0 - min(sinE + 0.06, 1.0), 5.0);
+      vec3 zen = skyLight(up, up, skyThereP) / (PI * uSkyBoost);
+      float opq = 1.0 - vHazeT.g;
+      vec3 hor = mix(zen * 1.6, vHazeL / max(opq, 0.02), smoothstep(0.02, 0.12, opq));
+      vec3 skyAir = mix(hor, zen * 0.8, smoothstep(0.0, 0.55, sinE)) * max(fair, 0.06) * (1.0 - 0.45 * ruffle);
+      skyIn = mix(skyIn, skyAir, waterAir);
+      vec3 Hf = normalize(uSunDir + V);
+      float ra = 0.085 + 0.012 * min(uWind.w, 12.0) * (1.0 - 0.5 * inlandW), a2f = ra * ra, nhf = max(dot(up, Hf), 0.0), ddf = nhf * nhf * (a2f - 1.0) + 1.0;
+      vec3 path = sunHere * shadow * (a2f / (PI * ddf * ddf) * F * max(dot(up, uSunDir), 0.0) * 0.25 / max(sinE, 0.2)) * (0.35 + 2.2 * glitter);
+      glint = mix(glint, path, waterAir);
+    }
+    col += water * (1.0 - foam) * (glint + skyIn);
   } else if (uGloss.x > 0.0 || vCloud.z > 0.01) {
     // the Sun's sheen on ice, and on ground the rain has wetted: a broad glint toward the
     // Sun, strongest at a grazing view; it fades with distance into the far ground's plain

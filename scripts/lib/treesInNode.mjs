@@ -5,7 +5,7 @@
 // itself and not a copy of it. (From the cold review of 2026-11-29,
 // docs/briefs/trees-motion-review.md; scripts/tree-shadow-test.mjs builds Trees the same way.)
 import * as THREE from 'three';
-globalThis.fetch ??= () => new Promise(() => {}); globalThis.createImageBitmap ??= () => new Promise(() => {});      // (the trees' picture: not needed)
+globalThis.fetch = () => new Promise(() => {}); globalThis.createImageBitmap = () => new Promise(() => {});      // (the trees' picture: not needed)
 const { Trees, TREE_VERT } = await import('../../src/life/trees.js');
 const LOD = await import('../../src/life/treeLod.js');
 const FORM = await import('../../src/life/farTreeForm.js');

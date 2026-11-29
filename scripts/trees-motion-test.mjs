@@ -1,6 +1,6 @@
 // A tree one flies past (60 to 240 m: its pictures, its crown's top, its solid make), by the
 // vertex shader's own lines and the game's own lists, without a browser (20 s):
-//   node scripts/trees-motion-test.mjs [--break pinch|blossom|bare|shadow|thin|handed]
+//   node scripts/trees-motion-test.mjs [--break pinch|blossom|bare|shadow|thin|handed|ring|farpinch|farbare|share|baretop]
 //
 // From the cold review of 2026-11-29 (docs/briefs/trees-motion-review.md), whose findings no
 // picture from a standing camera could show. The promises, each asked of TREE_VERT's text made
@@ -20,7 +20,21 @@
 //   6. ONLY THE SOLIDS THAT CAN SHOW ARE HANDED OVER, and every one that can: walking and 25 m
 //      over a wood's floor none; higher, every tree whose solid the shader would draw is inside
 //      its list's count, on the first frame after empty lists too.
+//   7. THE FAR FOREST BY THE SAME RULES (life/farForest.js, its source's own lines): its solid
+//      and its pictures cross over by solidGrow and cardKeep; a bare tree keeps its upright
+//      pictures; the shadow of a near tree past the near shadows' reach is this forest's to
+//      draw, by the near map's own two numbers (from the air a ring of trees 150 to 240 m from
+//      the eye cast no shadow); the governor's share of the far trees comes in over 180 m
+//      beyond the line, and what a tile is handed holds whatever the shader keeps.
+//   8. A BARE TREE HAS A CROWN TOP. Its leafy crown-top picture with every leaf thrown away is
+//      nothing: a bare broadleaf's and a bare blossom tree's crown top is the bare picture of its
+//      kind (its boughs and twigs from above, all of it wood), near and far; a needle tree's
+//      stays its own.
 // Fails (exit 1) on a broken promise; --break puts a fault in to see its check fail.
+import { readFileSync } from 'node:fs';
+import { readPng } from './lib/png.mjs';
+import { ATLAS_W, ATLAS_H, CROWN, CROWNS, crownCell, crownRect, CROWN_BARE_GLSL } from '../src/life/treeAtlasLayout.js';
+import { NEAR_SHADOW_FADE } from '../src/shadows/nearShadow.js';
 import { makeTrees, shaderLines, shadowShapeLines, culled, instance, TREE_VERT, FORM, ss } from './lib/treesInNode.mjs';
 import { ROSETTE_THIN } from '../src/life/trees.js';
 
@@ -113,6 +127,60 @@ const { trees, rig, place } = W;
   place(0, 3, 120); trees.dirty = true; trees.update(rig, 265, 0);
   const first = count(), shown = trees.sets.flat(2).filter((s) => s.count > 0 && !s.mesh.visible).length;
   check(first.wanted > 100 && first.missed === 0 && shown === 0, `the first frame after empty lists, 120 m over the wood: ${first.wanted} solids wanted, ${first.missed} not handed over, ${shown} lists made and not shown`);
+}
+// 7. the far forest by the same rules
+{
+  let src = readFileSync(new URL('../src/life/farForest.js', import.meta.url), 'utf8');
+  const shadowSrc = readFileSync(new URL('../src/shadows/nearShadow.js', import.meta.url), 'utf8');
+  if (BREAK === 'farpinch') src = swap(swap(src, 'ls, solidGrow(gS))', 'ls, gS)'), 'wRose) * cardKeep(gS);', 'wRose) * (1.0 - gS);');
+  if (BREAK === 'farbare') src = swap(src, 'max(wCard * cardKeep(gS), wSide * smoothstep(0.35, 0.5, thinQ / 255.0))', 'wCard * cardKeep(gS)');
+  if (BREAK === 'ring') src = swap(src, '(d < uFar.z && (!shadowQuad || ', '(d < uFar.z && (true || ');
+  if (BREAK === 'share') src = swap(src, '* farShare(d, uFar.z, uFar.w);', '* uFar.w;');
+  const has = (t) => src.includes(t);
+  check(has('l = mix(vec3(0.0, mid, 0.0), ls, solidGrow(gS));') && has('wRose) * cardKeep(gS);') && has('wCard * cardKeep(gS)') && !/\* \(1\.0 - gS\)/.test(src),
+    'the far forest: its solid grows by solidGrow, its pictures and its crown top draw in by cardKeep, nothing by 1 - gS');
+  check(has('float w = max(wCard * cardKeep(gS), wSide * smoothstep(0.35, 0.5, thinQ / 255.0));'), 'the far forest: a bare tree keeps its upright pictures at every angle');
+  // the shadows of the near trees past the near map's reach: the line that throws a tree out, made into JavaScript
+  {
+    const line = src.split('\n').map((l) => l.trim()).find((l) => /^if \(grow <= 0\.0 \|\| /.test(l) && /NONE$/.test(l));
+    if (!line) throw new Error('farForest.js has no "if (grow <= 0.0 || ...) NONE" line any more: teach the test');
+    const cond = line.replace(/^if \(/, '').replace(/\) NONE$/, '').replace(/\$\{SHADOW_LONG\.toFixed\(1\)\}/g, String(FORM.SHADOW_LONG)).replace(/\$\{NEAR_SHADOW_FADE\.toFixed\(2\)\}/g, String(NEAR_SHADOW_FADE));
+    const out = new Function('v', `const { grow, d, shadowQuad } = v, uFar = { z: v.inner }, uShadowParams = { x: v.R, z: v.on }, iA = { w: v.tall }; return ${cond};`);
+    const v = { grow: 1, inner: 240, R: 150, on: 1, tall: 20 };
+    const ring = !out({ ...v, d: 200, shadowQuad: true }), tree = out({ ...v, d: 200, shadowQuad: false }), under = out({ ...v, d: 15, shadowQuad: true }), beyond = !out({ ...v, d: 300, shadowQuad: false }) && !out({ ...v, d: 300, shadowQuad: true });
+    const fadeFar = has('vShadowA * (vOwn.x > 0.5 ? smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, length(vRel)) : 1.0)') && has('vOwn = vec2(d < uFar.z && uShadowParams.z > 0.5 ? 1.0 : 0.0, 0.0);'), fadeNear = shadowSrc.includes('return mix(s, 1.0, smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, d));');
+    check(ring && tree && under && beyond && fadeFar && fadeNear,
+      `the far forest draws the shadow of a near tree 200 m off (${ring}) and not the tree (${tree}), nor a shadow the near map has whole (${under}); its weight comes in where the near map's goes out, pixel by pixel, by the same two numbers (${fadeFar && fadeNear})`);
+  }
+  // the governor's share
+  {
+    const m = FORM.FAR_SHARE_GLSL.match(/float farShare\(float d, float inner, float thin\) \{ return ([^;]+); \}/);
+    if (!m) throw new Error('FAR_SHARE_GLSL has no farShare this test can read: teach the test');
+    const glsl = new Function('d', 'inner', 'thin', `const mix = (a, b, t) => a + (b - a) * t, smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; return ${m[1]};`);
+    let worst = 0, superset = true, mono = true;
+    for (const thin of [0.45, 0.7]) for (const inner of [0, 100, 240]) { let last = 1; for (let d = 0; d <= 700; d += 5) { const a = FORM.farShare(d, inner, thin); worst = Math.max(worst, Math.abs(a - glsl(d, inner, thin))); if (a > last + 1e-12) mono = false; last = a; if (a > FORM.farShare(d, 240, thin) + 1e-12) superset = false; } }
+    const atLine = FORM.farShare(240, 240, 0.45), past = FORM.farShare(240 + FORM.SHARE_EASE, 240, 0.45);
+    check(worst < 1e-9 && mono && superset && atLine === 1 && Math.abs(past - 0.45) < 1e-12 && has('* farShare(d, uFar.z, uFar.w);') && has('* farShare(Math.sqrt(d2), nearFull, thin);'),
+      `the governor's share of the far trees: all of them at the line (${atLine}), its share ${FORM.SHARE_EASE} m beyond (${past.toFixed(2)}), in the shader and in what a tile is handed (which holds whatever the shader keeps: ${superset})`);
+  }
+}
+// 8. a bare tree has a crown top
+{
+  let glslText = CROWN_BARE_GLSL;
+  if (BREAK === 'baretop') glslText = swap(glslText, `vec2(${2 * CROWN}.0 / ${ATLAS_W}.0, ${CROWN}.0 / ${ATLAS_H}.0)`, `vec2(${CROWN}.0 / ${ATLAS_W}.0, 0.0 / ${ATLAS_H}.0)`);
+  const m = glslText.match(/vec2 crownBare\(vec2 uv\) \{\s*vec2 cell = floor\(\(uv \* vec2\(([\d.]+), ([\d.]+)\) - vec2\(([\d.]+), ([\d.]+)\)\) \/ ([\d.]+)\);\s*return ([^?]+)\? uv \+ vec2\(([\d.]+) \/ ([\d.]+), ([\d.]+) \/ ([\d.]+)\) : uv;/);
+  if (!m) throw new Error('CROWN_BARE_GLSL is written another way now: teach the test');
+  const [, W, H, X0, Y0, C, cond, sx, sw, sy, sh] = m;
+  const bareOf = (uv) => { const cell = { x: Math.floor((uv[0] * W - X0) / C), y: Math.floor((uv[1] * H - Y0) / C) }; return new Function('cell', `return ${cond};`)(cell) ? [uv[0] + sx / sw, uv[1] + sy / sh] : uv; };
+  const corners = (k) => { const r = crownRect(k); return [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]; }, same = (a, b) => a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-9 && Math.abs(p[1] - b[i][1]) < 1e-9);
+  const toLB = same(corners(CROWNS.L).map(bareOf), corners(CROWNS.LB)), toBB = same(corners(CROWNS.B).map(bareOf), corners(CROWNS.BB)), stay = ['N', 'P', 'T', 'U', 'J', 'S', 'LB', 'BB'].every((k) => same(corners(CROWNS[k]).map(bareOf), corners(CROWNS[k])));
+  // the pictures themselves: something drawn, and all of it wood
+  const img = readPng(new URL('../public/data/tree_atlas.png', import.meta.url).pathname), cells = {};
+  for (const k of ['LB', 'BB', 'L']) { const [x0, y0] = crownCell(CROWNS[k]); let cov = 0, leaf = 0; for (let y = 0; y < CROWN; y++) for (let x = 0; x < CROWN; x++) { const o = ((y0 + y) * ATLAS_W + x0 + x) * 3; if (img.data[o] > 107) { cov++; if (img.data[o + 2] < 190) leaf++; } } cells[k] = { cov: cov / (CROWN * CROWN), leaf }; }
+  const vs = trees.material.vertexShader, ff = readFileSync(new URL('../src/life/farForest.js', import.meta.url), 'utf8');
+  check(toLB && toBB && stay && cells.LB.cov > 0.03 && cells.BB.cov > 0.01 && cells.LB.leaf === 0 && cells.BB.leaf === 0 && cells.L.leaf > 1000
+    && vs.includes('if (rosette && smoothstep(0.35, 0.5, iB.w * (1.0 - max(iE.w, 0.0))) > 0.5) vUv = crownBare(aUv);') && ff.includes('if (!solid && position.x > 1.5 && thinQ / 255.0 > 0.5) vUv = crownBare(vUv);'),
+    `a bare tree's crown top: the broadleaf's picture goes to its bare one (${toLB}), the blossom tree's to its (${toBB}), the others stay (${stay}); the bare pictures are drawn (${(100 * cells.LB.cov).toFixed(1)} and ${(100 * cells.BB.cov).toFixed(1)} in a hundred of their cells) and all wood (${cells.LB.leaf + cells.BB.leaf} leaf texels); near trees and far forest both ask`);
 }
 console.log(failed ? `trees-motion-test: ${failed} FAILED` : 'trees-motion-test: all passed');
 process.exit(failed ? 1 : 0);
