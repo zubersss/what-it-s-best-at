@@ -14,7 +14,7 @@ import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { localFrame } from '../core/ephemeris.js';
 import { makeTreeGeometries, VARIANTS, sharedCorners } from './treeGeometry.js';
-import { ATLAS_W, ATLAS_H } from './treeAtlasLayout.js';
+import { ATLAS_W, ATLAS_H, CROWN, CROWN_X0, CROWN_Y0 } from './treeAtlasLayout.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { EDGE0, EDGE1, TOP0, TOP1, SOLID0, SOLID1, SOLID_B0, SOLID_B1, solidLate } from './farTreeForm.js';
 import { SPECIES, bloomOf, treeLook, canopyYear, canopyFar } from './cover.js';
@@ -431,6 +431,11 @@ ${TREE_VERT}
           if (card) {
             if (uPaint.x > 0.0) leafC = paintLeaf(leafC) * mix(0.5, 1.12, smoothstep(-0.5, 0.6, dot(N, up)));
             leafC *= 0.46 + 0.6 * cut.g;
+            // (a crown seen from above, on a solid make's dome or the far make's rosette: the middle
+            // of its picture is the crown's top, toward its rim it hangs lower and is darker. Each
+            // dome then stands off the one under it, and a crown is a rounded mass with dark
+            // between it and the next, not a scrap in one tone.)
+            { vec2 cq = (vUv * vec2(${ATLAS_W}.0, ${ATLAS_H}.0) - vec2(${CROWN_X0}.0, ${CROWN_Y0}.0)) / ${CROWN}.0; if (cq.x > 0.0 && cq.y > 0.0) leafC *= mix(1.1, 0.48, smoothstep(0.3, 0.95, length(fract(cq) - 0.5) * 2.0)); }
             // (petals: their own colour, pale and bright whatever the leaf's green is)
             // From a deep tone of it inside the crown and on its under side to near white on the
             // flowers at the sprays' tips and where the crown looks up at the sky (the picture's

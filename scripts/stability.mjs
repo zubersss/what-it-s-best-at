@@ -113,12 +113,14 @@ const MOVES = [
   // (trees from above, docs/briefs/trees-above.md: over the wood on the mist lake's shore in
   // daylight, sinking from 200 m over it toward the treetops, and flying level 90 m over it:
   // nothing may pop where a tree's pictures give way to its solid make, by the angle it is
-  // looked down at, nor where the near mesh takes over at 60 m, nor at the far forest's line)
-  { id: 'haven_wood_sink', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=690&heading=250&pitch=-45&t=5', step: { up: -0.28 }, stride: 250, slow: true },
-  { id: 'haven_wood_over', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=580&heading=250&pitch=-40&t=5', step: { fwd: 0.25 }, stride: 200, slow: true },
-  // (the wood from 400 m, docs/briefs/wood-from-above-3.md: level flight over it at the view the critic judged, 0.25 m a frame:
+  // looked down at, nor where the near mesh takes over at 60 m, nor at the far forest's line.
+  // Heading 150: over the wood. At 250 both looked out over the lake, the trees a strip along
+  // the picture's foot, and the runs of 2026-11-29 said little.)
+  { id: 'haven_wood_sink', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=690&heading=150&pitch=-45&t=5', step: { up: -0.28 }, stride: 250, slow: true },
+  { id: 'haven_wood_over', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=580&heading=150&pitch=-40&t=5', step: { fwd: 0.25 }, stride: 200, slow: true },
+  // (the wood from 400 m, docs/briefs/wood-from-above-3.md: level flight over it 400 m up (the height of the view the critic judged, turned to look over the wood), 0.25 m a frame:
   // the far crowns' two tones, their neighbours' shadow and the dark between them must lie still as the eye passes over)
-  { id: 'haven_wood_400', world: 'haven', shot: 'wood300', query: '', step: { fwd: 0.25 }, stride: 200, slow: true },
+  { id: 'haven_wood_400', world: 'haven', shot: 'wood300', query: 'heading=150', step: { fwd: 0.25 }, stride: 200, slow: true },
   { id: 'haven_drift_still', world: 'haven', shot: 'ledge', query: '', step: { time: 0.5 }, stride: 600, slow: true },
   { id: 'haven_storm_pass', world: 'haven', shot: 'ledge', query: 'alt=2600&pitch=4&heading=45&t=6&debug=storm', step: { fwd: 1 }, stride: 300, slow: true },
   { id: 'earth_forest_flight', world: 'earth', shot: 'ledge', query: 'lat=36.3&lon=247.9&alt=3000&heading=0&pitch=-25&t=5', step: { fwd: 1.5 }, stride: 300, slow: true },
