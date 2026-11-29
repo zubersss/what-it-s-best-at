@@ -180,7 +180,7 @@ export const FEATURE_STEPS = [
   // (living water: a river's lanes are worked out once instead of four times blended. The water
   // still runs; where the flow turns its lanes change at a line. And the waterfalls' mist goes; their
   // white sheets stay.)
-  { id: 'water', buys: 0.3, label: "running water's lanes drawn more simply", live: (app) => !!app.world?.surface?.sea, apply: (app, off) => { const u = app.terrain?.shared?.uWaterQ; if (u) u.value = off ? 0 : 1; app.falls?.setMist(!off); } },
+  { id: 'water', buys: 0.3, label: "running water's lanes drawn more simply; from the air, no wind streaks on water", live: (app) => !!app.world?.surface?.sea, apply: (app, off) => { const u = app.terrain?.shared?.uWaterQ; if (u) u.value = off ? 0 : 1; app.falls?.setMist(!off); } },
   // (the noise that breaks the snow line's edge; the line stays, plain)
   { id: 'snow-edge', buys: 0.2, label: "the snow line's broken edge", apply: (app, off) => { app.snowEdgeOff = off; } },          // (App.updateSnow hands it to the shaders)
   // (the shadow map's fine tile, some 20 m round the traveller at 3.9 cm a texel: without it

@@ -43,6 +43,7 @@ export const VIEWS = [
   { id: 'shore', what: 'Haven, the eastern shore from 25 m up', q: 'world=haven&shot=ledge&lat=18.501&lon=133.348&alt=41&heading=90&pitch=-8' },
   { id: 'air300', what: 'Haven from 300 m up', q: 'world=haven&shot=ledge&alt=1813&heading=235&pitch=-10' },
   { id: 'air3k', what: 'Haven from 3 km up', q: 'world=haven&shot=ledge&alt=4513&heading=235&pitch=-14' },
+  { id: 'lake400', what: 'Haven, a lake and its wooded shore from 400 m up', q: 'world=haven&shot=wood300' },
   { id: 'air30k', what: 'Haven from 30 km up', q: 'world=haven&shot=ledge&alt=31513&heading=235&pitch=-30' },
   { id: 'meadow', what: 'Haven, the cornflower meadow', q: 'world=haven&shot=ledge&lat=-54.39501&lon=38.28479&t=5&heading=45' },
   { id: 'meadow1k', what: 'Haven, the cornflower meadow from 1 km up, 60 degrees down', q: 'world=haven&shot=ledge&lat=-54.39501&lon=38.28479&t=5&heading=45&alt=2468&pitch=-60' },
