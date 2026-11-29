@@ -215,6 +215,9 @@ node scripts/lake-shore-test.mjs [--break lattice|leak]   # a made world's lakes
 node scripts/find-haven-site.mjs [--open] [--lat 28,52]   # places on Haven to begin at: level ground over low ground and water, high ground near by
 node scripts/find-overlook.mjs --world haven --lat .. --lon .. --heading .. [--below 1500] [--sky]   # the very spot: level underfoot, the ground falling away in front, mountains on the far skyline (--sky: a LOW far skyline, for a view of the weather; then look with peek.mjs)
 node scripts/far-trees-test.mjs     # the far forest's trees are the near trees: a thinned tile is a subset of the full one, at the same places (no browser)
+node scripts/trees-motion-test.mjs [--break pinch|blossom|bare|shadow|thin|handed]   # a tree one flies past, by the vertex shader's own lines and the game's own lists (scripts/lib/treesInNode.mjs builds the real Trees over a made-up wood): no pinch where the solid takes over from the pictures, a tree in flower is not bare, a bare tree drawn from every angle, a shadow never from the eye, the crown's top thinned as the far forest's, only the solids that can show handed over (no browser, 20 s)
+node scripts/wood-sketch.mjs --lat .. --lon .. [--span 2000] [--px 2] [--out file.png]   # the trees of a place from straight above, each a dot of its kind, in two seconds: stands, glades, groves of blossom, the count of every species (water is not known there)
+node scripts/wood-stands-test.mjs [--break park|noglade|mixed|noblossom]   # a closed wood's glades, stands and blossom groves (life/treeBlock.js GLADE, STAND): open country as it was to the last number, the trees that stand back stand back together, a leading kind in every stand, blossom in groves (no browser, 10 s)
 node scripts/far-tree-above.mjs [--old] [--out file.png] [--dist 450,1200,3000] [--down 15,35,60,90] [--sun 25]   # the far trees seen from above, sketched without a browser in seconds: a closed wood and lone trees at three distances and four angles (the rule is life/farTreeForm.js)
 node scripts/far-tree-form-test.mjs  # that rule's promises (nothing changes from the ground, nothing switches, a wood's cover from above, a lone tree's size, shadows); node scripts/far-tree-shade-test.mjs [--was]   # the land's shadow on a far tile's trees against a ray from every tree (15 s)
 node scripts/far-forest-probe.mjs --distdir <build> --query "lat=..&lon=..&alt=..&pitch=.." [--out file.png] [--map file.png] [--eval ".."] [--print ".."]   # the far forest in the real game at a place: tiles, the land's shadow by tile, the clouds' shadow map the trees read, draw calls and triangles
@@ -245,6 +248,7 @@ node scripts/hero-cost.mjs   # what the character costs the page each frame, wit
 node scripts/grass-place-test.mjs   # a place's blades and tussocks are the place's, never the anchor's: anchor steps, the 2 560 m wrap, a grass saving on (no browser, seconds)
 node scripts/grass-flowers-pixels-test.mjs   # the far blades' flowers fade in where the single flowers fade out (no circle), pixel sizes by the drawn picture, pollen's clock (no browser)
 node scripts/grass-light-test.mjs   # the grass's light table: each pixel works out only the number it keeps, and only the rows something drawn reads (no browser)
+node scripts/from-air-test.mjs [--break foot|blot|bands|dim]   # the land and the water from the air (render/fromAir.js), the shaders' own text run in Node: nothing changes on foot, the air's light never dimmed, one shade colour on a far slope, water only darker with depth (no browser, a second)
 node scripts/far-ground-test.mjs   # the ground from afar: patterns a whole number of cycles over the detail tile, the means the shader uses, no repeat of the steppe's shrubs (no browser)
 node scripts/shadow-fine-rocks-test.mjs   # every rock whose shadow lies in the fine shadow tile is drawn into it, at a low Sun and a high one (no browser)
 node scripts/shadow-axes-test.mjs   # a still spot's shadow hardly moves when the light axes are renewed or the anchor resets (no browser)
@@ -260,6 +264,9 @@ node scripts/sky-scan.mjs [--t 4] [--lat .. --lon ..] [--span 120] [--stub fair]
 node scripts/sky-above.mjs [--t 4] [--span 120] [--stub fair] [--out file.png]   # the low cloud from straight above as the game cuts it: the hour's cover (left) and the cloud carved from it (right), with the share of the land under cloud (no browser, 20 s)
 node scripts/sky-probe.mjs --distdir <build> [--shot ledge] --query "alt=2500&heading=243&t=8.25" --out dir/name [--try "upper=__app.sky.partOut('cloud-upper',true);;flat=__app.sky.setSaving('cloud-far',true)"] [--size 440x206]   # one view of the real game loaded once, then pictured again with a switch tried each time (seconds a switch, where a page load is minutes): for telling WHICH part of the sky draws or hides a thing
 node scripts/sky-turns-test.mjs [--break always]   # what the sky draws every frame whatever is on screen: the shade map's windows only when their lattice has stepped, the Sun has moved or the clouds have drifted (a renderer that keeps count; no browser, seconds)
+node scripts/heap-sketch.mjs [--t 4] [--alt 4500 --heading 30 --pitch -12] [--sun 40,20] [--out f.png] [--check]   # the low heaps from a place in the air drawn AS A SURFACE (sky/heapHull.js: where a line of sight enters the cloud, its tone there, the edge cut clean), without a browser in 2 s, with the steps and texture reads a line took; --check: against a march in 10 m steps
+node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak]   # that surface's rule (4 s): the shader's text against its JS twin, no heap stepped over, a place on a heap the same tone from two eyes, the march's bounds never inside a heap (from every texel of the field), whole step counts, the rain's streaks down the local vertical
+node scripts/heap-count.mjs --distdir <build> [--query "world=haven&shot=air3k"]   # what a line of sight through the low cloud costs, counted by the shader itself in the real game: the heaps as a surface against marched as before (cloudVolume.hull = false; ?debug=heapsmarch), steps and texture reads a line, sheets laid (7 minutes)
 node scripts/sky-steer-test.mjs · node scripts/sky-format-test.mjs · node scripts/sky-cell-test.mjs   # each cloud layer's wind (closed form against a frame-by-frame sum), the weather field's snapshot format (JS and GLSL decoders), a storm cell's shape (JS against its GLSL) (no browser)
 ./scripts/all-node-checks.sh   # every check that needs no browser, one line each (five minutes; exit 1 if any fails): run it before a push
 node scripts/tree-shared-corners-test.mjs [--break merge|order]   # a tree's mesh with its corners shared is the same triangles to the last bit, from half the vertices (no browser, seconds)
@@ -310,6 +317,7 @@ frozen in mid-flight; `dust=run` with an on-foot pose: the puffs of the last foo
 `debug=contactx4` (the rocks' contact-darkening spheres four times larger, to see the effect),
 `debug=flash` (a stroke of lightning held at its brightest, on worlds with weather),
 `debug=noclouds` (a clear sky: no cloud layer, no cloud volume and none of their shadows; from 1.2 km over Haven's opening place one is in cloud),
+`debug=heapsmarch` (the low heaps beyond 900 m marched in four slices as before, not found as a surface: for before/after pictures; the benchmark has a row for it),
 `debug=treeshade` (the far trees painted by how much of the Sun the land and the clouds leave them: red all, blue none),
 `debug=nofar` (none of the from-space terrain changes; or one at a time: `norelief`,
 `nofarrough`, `noboost`) for before/after pictures, `debug=farrocksoff` (none of the far rocks, for before/after pictures), `debug=farwhole` and `debug=farairpixel` (the far forest as before its savings: no tree thrown out by the vertex shader for standing outside the picture; its Sun light and air at every pixel instead of at each picture's corners), `debug=treeairpixel` (the same for the near trees: light and air at every pixel instead of at the vertices), `debug=treesolidoff` (trees looked down on as their upright pictures and a flat rosette, as before the solid makes), `debug=grasswhole` (every cell of the grass and the flowers handed to the GPU, none chosen by the page: the picture must be the same, three times the triangles), `debug=groundskypixel`, `debug=groundbothmaps` (the ground's shading as before two of its cuts: the sky's light asked at every pixel; a patch's own maps read wherever its parent's are; the benchmark has a row for each), `debug=floor` (every saving of the
@@ -887,6 +895,20 @@ finished benchmark leaves its text in `window.__benchResult`.
   long as only the nearest mesh asked. And a rule's colours must be looked at after
   everything the look does to them (`paintLeaf`, `farGreen` pulled gold toward olive).
 
+- Two makes of one thing that cross over by a share (one times g, the other times 1 - g) are
+  both half size in the middle: every tree pinched to half and grew back as one flew past it.
+  Let the one be whole before the other begins to go (`solidGrow`, `cardKeep`). And a gate
+  asked two ways on the two sides of a line (bare by the leaves gone; bare by the leaves gone
+  and not in flower) is a step at the line: a cherry in flower was a plate inside 240 m and a
+  dome beyond. Have your own work read cold as well as a helper's: ten such faults of the
+  trees in motion were found in half an hour by one reviewer with replays in Node
+  (`docs/briefs/trees-motion-review.md`), after a day of pictures and two motion runs that
+  had shown none of them; and make the checks ask the shader's own text
+  (`scripts/lib/treesInNode.mjs`), not a copy of it by hand.
+- A wood is where its trees stand before it is how they are lit: three rounds on "the wood
+  from above" worked on the crowns' light while every site of a wood was filled and the kinds
+  were mixed tree by tree (an even rug by rule). Draw the thing from straight above by kind
+  first (`scripts/wood-sketch.mjs`, two seconds).
 - A threshold worked out from a number that already holds the thing it tests can never fire
   (the sky field's jump test took the clock's rate with the jump in it): test against the
   value from before. And a rule that asks its neighbours needs THEIR neighbours whole: a list

@@ -296,6 +296,10 @@ export class NearShadow {
 }
 
 // GLSL used by the shared lighting chunk.
+// The near shadows fade out between this share of their radius and the radius itself. Whatever
+// carries a shadow on beyond them (the far forest's shadow quads for the near trees past the
+// map's reach) comes in by the same two numbers, so the two add up to one shadow.
+export const NEAR_SHADOW_FADE = 0.8;
 export const NEAR_SHADOW_PARS = /* glsl */`
 uniform highp sampler2DShadow tNearShadow;
 uniform mat4 uShadowMatrix;     // camera-relative position -> light-space metres (xy) and depth 0..1 (z)
@@ -345,6 +349,6 @@ float nearShadow(vec3 rel, vec3 N) {
     vec2 qf = abs(p.xy - uShadowTile[2].xy) * uShadowTile[2].z;
     if (max(qf.x, qf.y) < 0.98) s *= nearShadowTile(2, p, pn, sinL);
   }
-  return mix(s, 1.0, smoothstep(uShadowParams.x * 0.8, uShadowParams.x, d));
+  return mix(s, 1.0, smoothstep(uShadowParams.x * ${NEAR_SHADOW_FADE.toFixed(2)}, uShadowParams.x, d));
 }
 `;

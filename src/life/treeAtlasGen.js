@@ -10,7 +10,7 @@
 // to be cut cleanly at any size.
 //
 // Plain JavaScript with no canvas: it runs in Node.
-import { ATLAS_W, ATLAS_H, SPRAY, SPRAY_COLS, SPRAYS, IMP_W, IMP_H, IMP_HALF, IMP_TALL, impostorCell, CROWN, CROWNS, CROWN_OF, crownCell } from './treeAtlasLayout.js';
+import { ATLAS_W, ATLAS_H, SPRAY, SPRAY_COLS, SPRAYS, IMP_W, IMP_H, IMP_HALF, IMP_TALL, impostorCell, CROWN, CROWNS, CROWN_OF, CROWN_BARE, crownCell } from './treeAtlasLayout.js';
 
 const WOOD = 2, PETAL = 1;          // what a polygon is (0: a leaf); halved when averaged down
 
@@ -334,7 +334,9 @@ export function addCrownTops(A, geos) {
     // drawn in toward the middle and turned, five times over, each lower and darker: between a tree's bunches one
     // looks down on more leaves, not on a hole (the middle mesh has a dozen bunches where a
     // tree has a hundred twigs). [how far drawn in, the turn, how far below, the tone's share]
-    const closed = CROWN_CLOSED[kind] || 0;
+    // (a bare crown: its boughs and the twigs of its sprays alone, no leaf and nothing closed)
+    const bare = !!CROWN_BARE[kind];
+    const closed = bare ? 0 : CROWN_CLOSED[kind] || 0;
     const layers = closed > 0 ? [[1, 0, 0, 1], [0.84, 1.3, 10, 0.82], [0.68, 2.9, 20, 0.72], [0.52, 4.3, 30, 0.63], [0.36, 0.7, 40, 0.56], [0.2, 2.1, 50, 0.5]] : [[1, 0, 0, 1]];
     for (const [sc, turn, under, share] of layers) {
       const co = Math.cos(turn) * sc, si = Math.sin(turn) * sc;
@@ -345,6 +347,7 @@ export function addCrownTops(A, geos) {
         const a = at(o), b = at(o + 3), c = at(o + 6);
         const ua = [U[t * 6], U[t * 6 + 1]], ub = [U[t * 6 + 2], U[t * 6 + 3]], uc = [U[t * 6 + 4], U[t * 6 + 5]], card = ua[0] >= 0;
         if (leaf < 0.5 && Math.max(a[2], b[2], c[2]) < yLo) continue;          // (the bole under the crown: not part of its top)
+        if (bare && leaf > 0.5 && !card) continue;          // (a bare crown has no lumps of leaves)
         const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(den) < 1e-9) continue;
         const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0]))), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -352,10 +355,21 @@ export function addCrownTops(A, geos) {
           if (u < 0 || w < 0 || r < 0) continue;
           const z = u * a[2] + w * b[2] + r * c[2], i = y * W + x; if (z <= zb[i]) continue;
           let tn = leaf < 0.5 ? 0.6 : leaf > 1.1 && leaf < 1.5 ? 0.3 : 0.85, wd = leaf < 0.5 ? WOOD : 0;
-          if (card) { const sm = sampleAtlas(A, u * ua[0] + w * ub[0] + r * uc[0], u * ua[1] + w * ub[1] + r * uc[1]); if (sm[0] < 0.42) continue; tn = sm[1] * (leaf > 3.1 && leaf < 3.5 ? 0.4 : 1); wd = sm[2] > 0.75 ? WOOD : sm[2] > 0.25 ? PETAL : 0; }
+          if (card) { const sm = sampleAtlas(A, u * ua[0] + w * ub[0] + r * uc[0], u * ua[1] + w * ub[1] + r * uc[1]); if (sm[0] < 0.42) continue; if (bare && !(sm[2] > 0.75)) continue; tn = sm[1] * (leaf > 3.1 && leaf < 3.5 ? 0.4 : 1); wd = sm[2] > 0.75 ? WOOD : sm[2] > 0.25 ? PETAL : 0; }
+          if (bare) { tn = 0.62; wd = WOOD; }
           const hN = Math.min(1, Math.max(0, (z + under - yLo) / Math.max(1e-3, yHi - yLo)));
           zb[i] = z; cov[i] = 1; tone[i] = Math.min(1, tn * (0.5 + 0.62 * hN ** 0.8) * share); wood[i] = wd;
         }
+      }
+    }
+    // (a bare crown's twigs are thinner than a pixel of the picture: drawn a little stouter, or
+    // from 100 m the lace of them was gone and the crown top with it)
+    if (bare) {
+      const c0 = Uint8Array.from(cov), t0 = Float32Array.from(tone);
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x; if (c0[i]) continue;
+        let best = 0; for (const j of [i - 1, i + 1, i - W, i + W]) if (c0[j] && t0[j] > best) best = t0[j];
+        if (best > 0) { cov[i] = 1; tone[i] = best; wood[i] = WOOD; }
       }
     }
     // (the closed middle: under everything, to so much of the reach, its rim a little uneven)

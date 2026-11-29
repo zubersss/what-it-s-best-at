@@ -18,6 +18,7 @@ import { makeSkyAt } from '../weather/sky/format.js';
 import { G } from '../render/globals.js';
 
 export const FOG_LOOK = Object.freeze({
+  JUMP_STEPS: 32,                 // the traveller this many of the lattice's steps from its middle in one frame has jumped: the lattice is set anew
   SPAN: 60000,       // m across the whole sheet
   N: 129,            // points a side
   EDGE0: 0.1, EDGE1: 0.7,   // the share of a place's texels with fog between which the sheet fades in
@@ -217,6 +218,9 @@ export class FogSheet {
     this._anchor = null;
   }
 
+  // A new world (or the same one begun again): nothing of the old lattice is kept.
+  reset() { this._anchor = null; this._landAnchor = null; this._lake = null; this._fogAt = null; this._fog = 0; this.ready = false; }
+
   // Before the main picture: where the lattice stands (snapped, so it does not slide), and
   // whether there is any fog in reach at all. c: { rig, sky }.
   update(c) {
@@ -240,10 +244,23 @@ export class FogSheet {
     let { east, north } = frameAt(a || [p.x, p.y, p.z]);
     const de = a ? (p.x - a[0]) * east[0] + (p.y - a[1]) * east[1] + (p.z - a[2]) * east[2] : 0;
     const dn = a ? (p.x - a[0]) * north[0] + (p.y - a[1]) * north[1] + (p.z - a[2]) * north[2] : 0;
-    if (!a || Math.abs(de) > step || Math.abs(dn) > step) {
-      const ne = a ? Math.round(de / step) : 0, nn = a ? Math.round(dn / step) : 0;
-      const base = a || [p.x, p.y, p.z];
-      a = this._anchor = [base[0] + east[0] * ne * step + north[0] * nn * step, base[1] + east[1] * ne * step + north[1] * nn * step, base[2] + east[2] * ne * step + north[2] * nn * step];
+    // THE ANCHOR STANDS ON THE GROUND'S SPHERE, whatever the traveller's height: the lattice is
+    // the anchor and whole steps along its axes, brought down onto the world, so its span over the
+    // ground is its own span times R over the anchor's distance from the middle. Left at the
+    // height the traveller had when it was first set, the sheet of someone arriving from space
+    // covered 3 km; moved by steps along a tangent, it rose off the sphere a little with every one.
+    // And after a JUMP (a bookmark, a GO trip: more than JUMP_STEPS steps in a frame) it is set
+    // anew under the traveller, with nothing kept of the land it held.
+    const onGround = (q) => { const l = Math.hypot(q[0], q[1], q[2]) || 1; return [q[0] * R / l, q[1] * R / l, q[2] * R / l]; };
+    const jump = !!a && !this.breakNoJump && (Math.abs(de) > F.JUMP_STEPS * step || Math.abs(dn) > F.JUMP_STEPS * step);
+    if (!a || jump) {
+      a = this._anchor = this.breakAnchorHigh ? [p.x, p.y, p.z] : onGround([p.x, p.y, p.z]);
+      this._landAnchor = null; this._lake = null; this._fogAt = null;
+      ({ east, north } = frameAt(a));
+    } else if (Math.abs(de) > step || Math.abs(dn) > step) {
+      const ne = Math.round(de / step), nn = Math.round(dn / step);
+      const q = [a[0] + east[0] * ne * step + north[0] * nn * step, a[1] + east[1] * ne * step + north[1] * nn * step, a[2] + east[2] * ne * step + north[2] * nn * step];
+      a = this._anchor = this.breakAnchorHigh ? q : onGround(q);
       ({ east, north } = frameAt(a));
     }
     // Is there fog within reach? (the field over a square of 81 places across the sheet; the

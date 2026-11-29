@@ -39,14 +39,28 @@ export function impostorRect(arch, variant) {
 // draws too, and what a tree's solid make carries on its domes): 256 pixels, in the whole
 // trees' free cells (shapes 9 x 3 variants fill 27 of the 32: room for ten).
 export const CROWN = 256, CROWN_X0 = IMP_X0 + 3 * IMP_W, CROWN_Y0 = 3 * IMP_H;
-export const CROWNS = { N: 0, L: 1, B: 2, P: 3, T: 4, U: 5, J: 6, S: 7 };
+export const CROWNS = { N: 0, L: 1, B: 2, P: 3, T: 4, U: 5, J: 6, S: 7, LB: 8, BB: 9 };
 // Each is its tree shape's own middle mesh seen from straight above (treeAtlasGen.js,
 // addCrownTops): N a fir (shape 0), L a broadleaf (2), B a tree in blossom (8), P a pine (1),
 // T a tropical crown (3), U an umbrella crown (4), J a bush (5), S a slender tree (7).
-export const CROWN_OF = { N: 0, L: 2, B: 8, P: 1, T: 3, U: 4, J: 5, S: 7 };
+// LB, BB: the broadleaf and the blossom tree BARE, their boughs and twigs alone: what a far
+// make's crown top is when its leaves are gone (a leafy top with every leaf thrown away was
+// nothing at all, and a bare grove seen from above a clearing strewn with sticks). Each lies
+// two cells along and one down from its leafy picture (CROWN_BARE_GLSL).
+export const CROWN_OF = { N: 0, L: 2, B: 8, P: 1, T: 3, U: 4, J: 5, S: 7, LB: 2, BB: 8 };
+export const CROWN_BARE = { LB: true, BB: true };
 export function crownCell(k) { return [CROWN_X0 + (k % 5) * CROWN, CROWN_Y0 + Math.floor(k / 5) * CROWN]; }
 export function crownRect(k) {
   const [x, y] = crownCell(k), m = 1.5;
   return [(x + m) / ATLAS_W, (y + m) / ATLAS_H, (x + CROWN - m) / ATLAS_W, (y + CROWN - m) / ATLAS_H];
 }
 
+// Where a crown top's bare picture is: vec2 crownBare(vec2 uv), uv a corner of a crown-top
+// picture (every corner lies inside its own cell: crownRect's margin). The broadleaf's and
+// the blossom tree's go to theirs; any other stays as it is (a needle tree keeps its needles).
+export const CROWN_BARE_GLSL = /* glsl */`
+vec2 crownBare(vec2 uv) {
+  vec2 cell = floor((uv * vec2(${ATLAS_W}.0, ${ATLAS_H}.0) - vec2(${CROWN_X0}.0, ${CROWN_Y0}.0)) / ${CROWN}.0);
+  return cell.y > -0.5 && cell.y < 0.5 && cell.x > 0.5 && cell.x < 2.5 ? uv + vec2(${(2 * CROWN)}.0 / ${ATLAS_W}.0, ${CROWN}.0 / ${ATLAS_H}.0) : uv;
+}
+`;

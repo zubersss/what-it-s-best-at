@@ -607,6 +607,32 @@ the air):
   it. Under a high Sun the two-tone light puts every slope in the light and the land was
   as flat as a carpet from the air. Nothing changes while the Sun is under 35 degrees.
 
+### The land and the water from the air (`src/render/fromAir.js`)
+
+What the look does only for an eye up in the air (`Look.aloft`: 0 on foot and up to 20 m over
+the ground, 1 from 150 m, gone again by 40 km), blended by height and by distance; on foot
+every term has weight zero. The rules that are plain arithmetic are GLSL text in
+`render/fromAir.js`, and `scripts/from-air-test.mjs` runs that very text in Node.
+
+- **The air's own light paler with distance** (`look.aloft.pale`, `G.uAirPale`, `airPale` in
+  the shared lighting text, called in `hazeAffine` and `hazeOverGroundFull`): the physical
+  air's light is one slate blue however long the path, so a sunlit plain sank into a dull
+  teal. From the air it is multiplied toward the look's pale warm colour by how much the air
+  hides (all of it from two fifths): the land grows lighter layer behind layer.
+- **A far slope in two tones** (the ground's shader, "THE GROUND FROM AFAR, 3", `kc`,
+  `airCut`): beyond 1.2 to 3 km a slope is in the light or out of it with a narrow edge where
+  it turns from the relief light's Sun; the planes' ramp and the rock bands fade out under
+  it. One shade colour: the land's shadow, a cloud's and a slope turned away get the same
+  share of the light (`AIR_SHADE`).
+- **The snow line** cut at a level beyond 0.7 to 2.2 km (`snowEdge`).
+- **Water** (`waterAir`): its own colour in bands of depth (`waterBands`); stretches the wind
+  has ruffled and long streaks down the wind (two noises by arithmetic, fixed to the water;
+  the streaks go with the governor's `water` step); the sky where one looks (the horizon's
+  colour is the air's own light over a long path, `vHazeL / (1 - vHazeT)`, which the ground's
+  vertices have already: no read) in place of the zenith's; the Sun's path, a lobe round the
+  Sun's mirror place on level water broken into points of light by the foam's lace and the
+  ripples' third channel (reads the water made already).
+
 ## Ground ready ahead of the traveller
 
 - `Terrain.update` works out a place ahead: three seconds along the traveller's velocity
@@ -792,6 +818,19 @@ as Earth is; what differs is where the maps come from.
 - **`treeBlock.js`** (in the terrain workers, job `trees`): the trees of a block of 0.001
   degrees: a jittered site every 7 m, taken by the class's chance, less on slopes, never
   in water or above the tree line; beside rivers and lakes the trees that follow water.
+  **A closed wood is not an even rug** (forest proper, classes 1 to 5; open country is mixed
+  tree by tree and every site by its chance, as it was): by noises of the place it has
+  glades (`life/glade.js`, `gladeAt`: a sum of plain waves through the world, so the page and
+  a shader work out the same answer from a place alone, `gladeGlsl()`; openings 40 to 120 m
+  where the trees stand back, few in most of a wood, many in its glade country; the grass asks
+  it too, and a glade grows the wood's edge country's grass and flowers), stands (`STAND`: each kind of the mix that does not flower
+  leans its own way round a circle between two noises 230 m to a cell, so one kind leads
+  for a couple of hundred metres and its opposite is all but absent; a stand is taller or
+  lower by its age) and, as everywhere, the trees that flower in drifts and groves
+  (`pickDrift`). The far forest's tiles are these trees, so the wood seen from the air has
+  them too; the ground's raised canopy beyond the far forest does not.
+  `node scripts/wood-sketch.mjs` draws a place's trees from above by kind in two seconds;
+  `node scripts/wood-stands-test.mjs` holds the promises.
 - **`trees.js`**: keeps the blocks within `radius` (240 m) of the traveller, asks for the
   nearest missing one when a worker is idle, and builds instance lists: one mesh per
   shape and make (`treeGeometry.js`: the close make, a skeleton of tapering limbs and
@@ -810,8 +849,15 @@ as Earth is; what differs is where the maps come from.
   **Looked down on, a tree of the far list is its solid make** (`treeGeometry.js`, `solidOf`,
   made from the tree's own middle mesh; `farTreeForm.js` has the angles; a fir is tiers of
   jagged cones, a broad crown shallow domes, a pine six shallow caps), growing out of each
-  mass's middle as its upright pictures draw in, by the angle from the eye's place to the
-  tree. The domes and the far makes' rosettes carry **the crown tops**: each tree shape's
+  mass's middle, whole by the middle of the band of angles, and only then do its upright
+  pictures and its crown's top draw in (`farTreeForm.js` `solidGrow`, `cardKeep`: one rule
+  with the far forest; crossed by one share both were half size in the middle), by the angle
+  from the eye's place to the tree. A tree in flower is not bare (its solid stands); a bare
+  tree has no solid and keeps its upright pictures at every angle. Each shape's solids are
+  handed over only up to the last tree of its list that can show one (`_lookDown`). Seen from
+  above a solid covers what its near mesh covers, within a sixth (`tree-solid-test`). In the
+  shadow pass nothing that shapes a tree reads where the eye is. (`node scripts/trees-motion-test.mjs`
+  holds these by the vertex shader's own lines; `docs/briefs/trees-motion-review.md`.) The domes and the far makes' rosettes carry **the crown tops**: each tree shape's
   own middle mesh drawn from straight above into the trees' picture (`treeAtlasGen.js`,
   `addCrownTops`: eight of them, the sprays cut out, lighter the higher in the crown; a
   closed crown's middle filled with its own foliage drawn in and turned, lower and darker).

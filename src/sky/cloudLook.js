@@ -6,6 +6,7 @@ export const CLOUD_LOOK = Object.freeze({
   SHADE: 0.42, LIT: 1.0,     // the two tones of a heap, with a clean line between them: the share of the Sun's light its shade side keeps ...
   SHADE_TINT: [0.8, 0.8, 1.12],   // ... and the lilac that light is turned to on the way through the cloud (the sky's own light is added to both)
   UNDER: 0.72,              // a heap's flat underside is this much darker again than its shade side
+  SHADE_COOL: 0.8,          // how much of the Sun's own colour a heap's shade side gives up for its grey before the lilac: under a low Sun the shade is the cool of the pair, not the Sun's orange dulled to brown (at noon the Sun is white and nothing changes)
   CELL_SHADE: 0.64,         // a tower's own two tones (as they were: its slate comes from its depth)
   CELL_DENSE: 1.45,         // a cell is this much more solid than a heap
   CELL_FACE0: 250, CELL_FACE1: 700,   // m of chord between which a tower's own face turns from the Sun's tone to its shade
@@ -21,6 +22,7 @@ export const CLOUD_LOOK = Object.freeze({
   CELL_HAZE: 0.3,           // the share of the air's veil a tower far off keeps (40 km and farther; all of it within half the reach)
   ROUND: 0.18, ROUND_K: 0.22,   // the light that comes round into a cloud from its sides, and how deep it reaches
   FLOOR_DECK: 0.3,              // the least light a deck's base keeps (coloured shade, never black)
+  DECK_TOP0: 0.5, DECK_TOP1: 0.92,   // the heights in a sheet's own depth between which the cloud counted over a place goes to nought (its top is lit, its underside grey)
   GROUND_HALF: 0.5,         // under a storm the light from the ground below is halved
   MID_K: 1.2, HIGH_K: 0.35, // the Sun left by the layers above: exp(-MID_K mid - HIGH_K high)
   SHAFT_K: 0.00014, SHAFT_P: 0.85,   // the rain's optical depth a metre: K rate^P
@@ -31,3 +33,71 @@ export const CLOUD_LOOK = Object.freeze({
   SHAFT_GLOW: 1.1,          // the silver glow with a low Sun behind it
   VIRGA: 2000,              // m: light rain under a base this far over the ground fades out
 });
+
+// The tones as GLSL, made from the numbers above: one text for the march's steps and for the
+// surface when it is laid (sky/cloudVolume.js), so a heap is the same two tones whichever draws it.
+const glf = (x) => { const s = String(x); return /[.eE]/.test(s) ? s : s + '.0'; };
+const K = CLOUD_LOOK;
+export const CLOUD_TONE_GLSL = /* glsl */`
+// What a place in the layer's own cloud takes of the light. d: how solid it is; inSun: 1 where
+// the Sun strikes it, 0 in its own shade; y: its height in the layer (0 base .. 1 top); yIn: the
+// height at which the line of sight entered the cloud it is in (a deck is lit by that); depth
+// metres deep; share: how much of the layer's depth is a sheet; cover: the heap cover there;
+// mu0: the Sun's height (sine); sigma: how fast full cloud takes light out (1/m); painted: the
+// field's cloud (false: a world without one, the rule as it was).
+//   lit: the share of the Sun that reaches it; sunTint: what the cloud has made of the Sun's
+//   colour on the way (a heap's shade side is lilac); glow: how much of the bright rim round the
+//   Sun it takes (none in a heap's shade); skyK: the share of the sky's light.
+void cloudTones(float d, float inSun, float y, float yIn, float depth, float share, float cover, float mu0, float sigma, bool painted, out float lit, out vec3 sunTint, out float glow, out float skyK) {
+  // how much cloud stands between this place and the Sun inside its own column
+  float above = sigma * (1.0 - y) * depth * max(d, share) * 0.35 / max(mu0, 0.25);
+  // Only a cover that is nearly whole stands between the Sun and what is under it: among
+  // scattered heaps the light comes down between them and goes round inside each one, so a fair
+  // heap is light all over. A sheet darkens by its own depth, however much sky is left beside
+  // it: that is what makes a deck grey and a rain deck nearly slate.
+  above *= max(smoothstep(0.74, 0.97, cover), share);
+  // (A DECK'S OWN TOP HAS NOTHING OVER IT. The column above was counted to the top of the LAYER,
+  // of which a sheet fills only its share: so a deck looked down on was as grey on top as it is
+  // underneath, a dull slab where the Sun should set it glowing. From the upper part of the
+  // sheet's own depth the count goes to nought at its top; its lower half, and what one sees of
+  // it from below, are as they were.)
+  // (by the height at which the line of sight ENTERED the cloud, yIn, not by the height of the step:
+  // a march's steps land at a different depth in every pixel, and the top's light then showed
+  // that as a weave)
+  above *= mix(1.0, 1.0 - smoothstep(${glf(K.DECK_TOP0)} * share, ${glf(K.DECK_TOP1)} * share, yIn), smoothstep(0.0, 0.3, share));
+  // (two tones with a clean line between them, the shade a light one: a poster's cloud)
+  float through = clamp(exp(-above) + ${glf(K.ROUND)} * exp(-${glf(K.ROUND_K)} * above), mix(1.0, ${glf(K.FLOOR_DECK)}, share), 1.0);
+  // (a heap, not a deck: a warm white where the Sun strikes, and a lilac shade side with the
+  // underside a step darker again; a deck keeps its greys. Without a field, the rule as it was.)
+  lit = mix(painted ? mix(${glf(K.SHADE)}, 0.64, share) : 0.64, ${glf(K.LIT)}, inSun) * through;
+  sunTint = vec3(1.0);
+  if (painted) sunTint = mix(vec3(1.0), vec3(${K.SHADE_TINT.map(glf).join(', ')}) * mix(${glf(K.UNDER)}, 1.0, smoothstep(0.02, 0.3, y)), (1.0 - inSun) * (1.0 - share));
+  glow = painted ? mix(inSun, 1.0, share) : 1.0;
+  // (a sheet shuts the sky's light out as well as the Sun's; among heaps it comes round between them)
+  skyK = mix(1.0, through, share);
+}
+// The light of a place from those: sunC the Sun's light there, skyC and skyDown the sky's from
+// above and from the ground below, phase the forward lobe (cloudPhase), groundK the share of the
+// ground's light (halved under a storm).
+vec3 cloudLightOf(vec3 sunC, vec3 skyC, vec3 skyDown, float phase, float lit, vec3 sunTint, float glow, float skyK, float y, float groundK) {
+  // (glow is 1 where the Sun strikes a heap, and everywhere on a deck and on a world without a
+  // field: only a heap's own shade gives the Sun's colour up)
+  vec3 sun = mix(sunC, vec3(dot(sunC, vec3(0.3, 0.55, 0.15))), ${glf(K.SHADE_COOL)} * (1.0 - glow));
+  return sun * sunTint * (lit * mix(0.85, min(0.6 + 0.4 * phase, 2.5), glow)) + (skyC * (0.45 + 0.55 * y) + skyDown * (1.0 - y) * 0.5 * groundK) * (0.55 * skyK);
+}
+// (forward: the bright rim round the Sun; back: a soft glow away from it. cs: the cosine of the angle to the Sun)
+float cloudPhase(float cs) { return 0.55 * (1.0 - 0.72 * 0.72) / pow(1.0 + 0.72 * 0.72 - 2.0 * 0.72 * cs, 1.5) + 0.45 * (1.0 - 0.04) / pow(1.04 + 0.4 * cs, 1.5); }`;
+
+// WHERE A RAIN SHAFT'S STREAKS ARE READ in the clouds' noise (noise units), for one line of sight.
+// upQ: the direction from the world's middle, in the low pattern's axes, of a place on the line
+// that is fixed to the world (where it crosses a set height under the base); rn: the world's
+// radius in noise units; hn: the height over the sea (noise units) of the middle of the line's
+// stretch through the rain; fall: how far the rain has fallen (0..1 of the noise's period).
+// Fine across the shaft (STREAK_ACROSS), long down it (STREAK_DOWN), and DOWN IS THE PLACE'S OWN
+// VERTICAL: the streaks were once stretched and made to fall along the pattern's third axis,
+// which at Haven's opening place leans 40 degrees from upright, and read at the middle of the
+// stretch, a place that moves with the eye (the streaks slid sideways as one walked).
+export const STREAK_ACROSS = 15.3, STREAK_DOWN = 1.7;
+export const shaftStreakQJS = (upQ, rn, hn, fall) => { const k = rn * STREAK_ACROSS + hn * STREAK_DOWN - fall; return [upQ[0] * k, upQ[1] * k, upQ[2] * k]; };
+export const SHAFT_STREAK_GLSL = /* glsl */`
+vec3 shaftStreakQ(vec3 upQ, float rn, float hn, float fall) { return upQ * (rn * ${glf(STREAK_ACROSS)} + hn * ${glf(STREAK_DOWN)} - fall); }`;

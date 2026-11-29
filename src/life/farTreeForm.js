@@ -46,6 +46,27 @@ export const SOLID_FAR0 = 1000, SOLID_FAR1 = 1500;
 // Whether a tile is handed its solids' draw: when the most steeply seen of its trees at its
 // last fill is near the angle solids begin at (as shadowGate, for the shadows).
 export function solidGate(maxDown, rise, near) { return maxDown * 1.05 + Math.max(0, rise) / Math.max(50, near) > SOLID_B0 - 0.03; }
+// How a tree's solid and its pictures cross over as the solid's share g goes from 0 to 1 (the
+// angle between SOLID0 and SOLID1, or the _B pair): the solid is whole by the middle of the
+// band, and only then do the pictures and the crown's top draw in. (Crossed by g and 1 - g, both
+// were half size in the middle of the band: every tree pinched to 50 or 60 in a hundred of
+// itself and grew back as one flew past it, a ring of thin trees at a set angle under the
+// flier. docs/briefs/trees-motion-review.md, 2.) One rule for the near trees and the far forest.
+export const solidGrow = (g) => ss(0, 0.5, g), cardKeep = (g) => 1 - ss(0.5, 1, g);
+export const SOLID_CROSS_GLSL = /* glsl */`
+float solidGrow(float g) { return smoothstep(0.0, 0.5, g); }
+float cardKeep(float g) { return 1.0 - smoothstep(0.5, 1.0, g); }
+`;
+// The governor's share of the far trees (its far-trees step draws 0.45 of them) comes in over
+// SHARE_EASE metres beyond the line where the near trees end, never at the line: at the line
+// half the trees ended and the rest stood 1.22 times as wide, a disc of full wood 240 m round
+// the flier inside a thinner one (docs/briefs/trees-motion-review.md, 9). d: a tree's distance
+// from the eye; inner: where the near trees end (the far forest's uFar.z); thin: the share.
+export const SHARE_EASE = 180;
+export const farShare = (d, inner, thin) => 1 + (thin - 1) * ss(inner, inner + SHARE_EASE, d);
+export const FAR_SHARE_GLSL = /* glsl */`
+float farShare(float d, float inner, float thin) { return mix(1.0, thin, smoothstep(inner, inner + ${SHARE_EASE.toFixed(1)}, d)); }
+`;
 export const TOP0 = 0.30, TOP1 = 0.72;        // the rosette spreads between these
 export const TOP_POW = 0.17;                  // ... by keep^-(1/4 + this) in a closed wood. (At 1/4 more the cover would be kept whole, and every
                                               // crown would look the same size on the screen at any distance: a forest with no depth.

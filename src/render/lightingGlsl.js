@@ -4,6 +4,7 @@
 import { G } from './globals.js';
 import { ATMO_UNIFORMS, ATMO_COMMON, ATMO_LUT_ACCESS } from '../atmosphere/atmosphereGlsl.js';
 import { NEAR_SHADOW_PARS } from '../shadows/nearShadow.js';
+import { AIR_PALE_GLSL } from './fromAir.js';
 
 // Call after the Atmosphere has been constructed (it publishes its uniforms into G).
 export const lightingUniforms = () => ({ ...G });
@@ -39,6 +40,7 @@ uniform vec4 uQuality;              // governor switches: x close-up detail, y s
 uniform vec4 uPaint;                // the painted look: x amount, y sky light on things, z colour, w facets (globals.js)
 uniform float uSkyBoost;           // the painted sky light's extra share from up in the air (globals.js)
 uniform float uAloft;               // how much of the haze a line of sight straight down is spared, from up in the air (globals.js)
+uniform vec4 uAirPale;              // from up in the air the air's own light grows paler and warmer the more of it there is in the way (globals.js)
 uniform float uHaze;                // how much of the haze lies over what is seen (1: all; less from high above a world with thick low air)
 uniform float uPhotometry;          // 0 = matte dust under air (Oren-Nayar), 1 = airless regolith (lunarDiffuse)
 uniform vec3 uGroundTint;           // the world's albedo map at the camera, relative to its mean
@@ -186,7 +188,15 @@ float hazeAloft(vec3 rd, vec3 up) {
   if (uAloft <= 0.0) return 1.0;
   return 1.0 - uAloft * smoothstep(0.04, 0.5, -dot(rd, up));
 }
-vec3 hazeOverGround(vec3 color, vec3 rel, vec3 rho) {
+// THE FAR LAND FROM THE AIR: the air's own light over a long path. The physical air of the
+// look is a slate blue-grey however much of it there is: from 1 km up a sunlit plain went from
+// green to a dull teal in six kilometres and stayed there to the horizon, no lighter than a
+// wood in the Sun. Seen from up in the air (uAirPale.w: 0 on foot) the air's light is lifted
+// toward a pale warm one by how much of what lies behind it the air hides (1 - T): next to
+// nothing near by and straight below, all of it where the air hides two fifths and more. So the land grows lighter
+// with distance, layer behind layer. One rule for the ground, trees, grass and canopy
+// (airPale, render/fromAir.js).
+${AIR_PALE_GLSL}vec3 hazeOverGround(vec3 color, vec3 rel, vec3 rho) {
   vec3 h = hazeOverGroundFull(color, rel, rho);
   // (seen from high above, through less of the look's thick low air: see uHaze)
   return uHaze < 1.0 ? mix(color, h, uHaze) : h;
@@ -248,6 +258,7 @@ vec3 hazeOverGroundFull(vec3 color, vec3 rel, vec3 rho) {
   vec3 T, L0, Lg;
   froxelHaze(dist * 0.001, pathA, pathB, uvS, cosT, T, L0, Lg);
   if (uAloft > 0.0) { float ka = hazeAloft(rd, normalize(pEnd)); T = mix(vec3(1.0), T, ka); L0 *= ka; Lg *= ka; }
+  if (uAirPale.w > 0.0) L0 *= airPale(T);
   vec3 hazed = color * T + L0 + Lg * (rhoW - 1.0);
   return mix(hazed, marched, useMarch);
 }
@@ -310,6 +321,7 @@ void hazeAffine(vec3 rel, vec2 uv, out vec3 T, out vec3 L0, out vec3 Lg) {
   froxelHaze(dist * 0.001, 0.0, pathB, uv, dot(rd, uSunDir), T, L0, Lg);
   Lg *= smoothstep(0.3, 0.6, -dot(rd, pEnd) / length(pEnd));
   if (uAloft > 0.0) { float ka = hazeAloft(rd, normalize(pEnd)); T = mix(vec3(1.0), T, ka); L0 *= ka; Lg *= ka; }
+  if (uAirPale.w > 0.0) L0 *= airPale(T);
   if (uHaze < 1.0) { T = mix(vec3(1.0), T, uHaze); L0 *= uHaze; Lg *= uHaze; }
   if (uWeather.w > 0.0) {
     vec3 up = normalize(uCamPlanetPos + rel);
