@@ -40,6 +40,14 @@ review's C findings.
 **The owner has not sent the big benchmark's text.** Nothing was deployed to `main` by this
 session yet (`main` is beba48b, the link of 2026-11-28).
 
+**Helpers, 2026-11-29 09:05 UTC** (two, with this session three of the owner's four):
+`session_01XG1DZ3dSxrezJThG1gNQUH` (`ccr-aa39490a-sky-fixes`, brief `sky-review-fixes.md`: the
+review's parts 1, 3, 4, 5 against today's code, mended with checks; sky C's 519e906 by hand);
+`session_01XG1DZ5LptxT8KJ3M4B21ho` (`ccr-aa39490a-sky-air`, brief `heaps-from-air-2.md` over
+`heaps-from-air.md`: the heaps as a surface in two tones, and the review's part 2). The trees
+stay here. Since the join: d9bb64e, **the crown tops drawn from the trees' own meshes** (the
+solid makes' domes carried drawn discs: lily pads; sheets in `docs/shots/trees-above/`).
+
 **Next, in this order** (the owner's order): (1) the trees from above finished: the owner's view
 before and after from this head, full and at the floor, the layers counted, the two motion
 cases, then whatever the pictures show; (2) what else is dark or poor from the air (the plains,
