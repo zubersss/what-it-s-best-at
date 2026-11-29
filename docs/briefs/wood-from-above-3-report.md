@@ -167,7 +167,12 @@ stays at 15 of 16); no "OVER" line in any picture run.
   the lightest tenth: 107 to 133 before (of 255), 80 to 126 after in the near third; the far
   third is as it was (114 to 144), the wood paling into the air.
 - `wood1500_before.png`, `wood1500_after.png` (`shot=wood300&alt=1500`: 1 km over the wood; the
-  view holds, the wood fills the left half).
+  view holds, the wood fills the left half). Before an even pale olive texture; after a
+  darker canopy with lit crowns in clumps. **Its nearest part (the picture's foot, 1.2 km off,
+  looked down on at 60 degrees) is on the dark side**: the crowns there are thinned to a fifth
+  and their rosettes are cut-outs the dark canopy shows through, so lit crowns are sparse on
+  it. A judgement call; `?debug=crowntonesoff` shows the other.
+- `wood300_floor.png` (`debug=floor`): still a wood, fewer crowns, the same light.
 - `air1k_before.png`, `air1k_after.png`: close to before, a little deeper, the crowns kept.
   `air1k_probe_parts.png` is the probe that found what had dulled it (below).
 - `woodDawn_before.png`, `woodDawn_after.png`: **next to nothing changes, and should not**: at
