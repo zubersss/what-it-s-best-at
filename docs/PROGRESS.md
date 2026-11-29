@@ -6,7 +6,26 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Sent 2026-11-29 (evening): the second link of the day (read this first)
+### After the evening's link (2026-11-29, 21:35 UTC) (read this first)
+
+- df9b4f3: **the ground under a wood looked down on is one answer near and far** (the first
+  wood helper's last work, cc1bb79: `terrainMaterial.js` block 1; a glade where `gladeAt` says
+  so, the dark between the crowns everywhere else in a closed wood, with or without the raised
+  canopy; pair `docs/shots/wood-above/wood160_ground_before.png` / `_after.png`: the bright
+  lawn under the near crowns is gone and the 240 m line with most of it). Not in the link.
+  All 47 Node checks pass on it; its smoke, the opening view and the wood from 400 m are
+  being taken here on the frozen build of df9b4f3.
+- **The first wood helper's context ran out; a fresh one has the rest**:
+  `session_01XG1DZ3Wk8jEjXHcLJACVyC` on `ccr-aa39490a-wood-roof`, from
+  `docs/briefs/wood-from-above-4.md` (points 2 to 5: the roof closed where far trees are left
+  out, a stand shows as a stand, tones 2 to 1 (1.5 to 1 now), the crowns at the 240 m line).
+  The sky helper and the land helper are as in the section below.
+- The machine here restarted at 21:23 UTC in the middle of a picture (the dawn view on the
+  link's build): the queue was picked up from its log.
+- **Next link** (task): the roof, the near cloud and the storm, the mountain's faces, the
+  water's pairs; then the big benchmark is asked for.
+
+### Sent 2026-11-29 (evening): the second link of the day
 
 **The link** carries this branch at 6f539bd (pull request 48 into `main`, merged as 8836f5f at
 20:50 UTC, the deploy succeeded; `main` was 659e55a, the afternoon's link). What is in it, in the owner's terms: clouds beyond a
