@@ -1149,6 +1149,9 @@ void main() {
       // tile itself, or the points stood in rows 13 m apart. Where the pattern is under a pixel
       // it is its mean, and the path is an even sheen)
       glitter = smoothstep(0.56, 0.74, lace + 0.7 * ripB) * (0.5 + 0.5 * ruffle);
+      // (and gathered into drifts some 7 m across by a noise of the place, which repeats nowhere:
+      // from 500 m the points still stood in the detail tile's rows. With the 'water' step: without)
+      if (uWaterQ > 0.5 && mw < 8.0) glitter *= mix(1.0, 1.9 * smoothstep(0.3, 0.7, flNoise(planetPos / 7.0 + vec3(1.9, 6.3, 4.1))), 1.0 - smoothstep(3.0, 8.0, mw));
     }
     // (living water: a river's own colour, and the pale streaks its current draws out)
     // (its colour from the first of it in a pixel: at its banks, where a pixel is part river and
