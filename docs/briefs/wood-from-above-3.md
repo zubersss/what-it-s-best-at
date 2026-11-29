@@ -58,9 +58,9 @@ in seconds):
   tones, so that the wood does not change kind at a line.
 - At dawn and dusk (a low Sun) long light and shade over a hillside of trees, not a smear.
 
-Views (each tried on the owning head before it was written here), all at
-`--size 880x412 --dsf 1.25` from a frozen build, each also with `&debug=floor`:
-`shot=wood300`, `shot=woodDawn`, `shot=air1k`, and `shot=wood300&alt=1500` (1 km over the wood).
+Views, all at `--size 880x412 --dsf 1.25` from a frozen build, each also with `&debug=floor`:
+`shot=wood300`, `shot=woodDawn`, `shot=air1k` (these three tried on the owning head), and
+`shot=wood300&alt=1500` (1 km over the wood: not tried; look before you trust it).
 Must keep its look: `shot=ledge` (the opening view from the ground), and from the ground
 nothing of the far forest may change (`node scripts/far-tree-form-test.mjs` promises it).
 

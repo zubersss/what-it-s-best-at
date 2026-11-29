@@ -79,7 +79,7 @@ things are dark far away". The critic on today's pictures (`docs/shots/air-criti
 1. **Within the hour**: the three answers above in a few lines each with the pictures that
    show them (`docs/shots/land-water/`), pushed.
 2. Then the far land: `shot=air1k`, `shot=air3k` and one view toward the big mountain from
-   2 km (`shot=ledge&alt=3500&heading=250&pitch=-6`) before and after, full and `debug=floor`,
+   2 km (`shot=ledge&alt=3500&heading=250&pitch=-6`: not tried here, look before you trust it) before and after, full and `debug=floor`,
    at noon and at the opening hour; the eye-height pairs unchanged.
 3. Then the water: `shot=wood300`, a lake from 100 m looking along it toward the Sun and away,
    a river from 500 m; before and after; the counts.
