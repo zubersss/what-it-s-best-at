@@ -1,0 +1,185 @@
+// The heaps as a surface (src/sky/heapHull.js), without a browser:
+//  1. The shader's own text (HULL_GLSL, run by scripts/lib/glslRun.mjs with the game's field and
+//     noise) gives a line of sight the same hull as its JS twin: how far, how high in the heap,
+//     which way it faces, how far inside the outline.
+//  2. The search does not step over a heap: lines of sight that a march in 10 m steps finds going
+//     well inside one are drawn, from where they enter; lines that meet no cloud draw none.
+//  3. NOTHING OF A HEAP HANGS ON WHERE THE TRAVELLER STANDS: the same place in the world, looked
+//     at from two eyes, is found at the same place and given the same tone.
+//  4. The layer's bounds (hullBoundsJS, from every texel of the field) are never under a heap's
+//     top nor over its base anywhere within reach, at 400 eyes; the bounds as they were (49 looks
+//     5 km apart round the traveller) are, and cut the tallest heaps flat (--break looks).
+//  5. The march's step counts are whole (a stretch's steps add up to the stretch, and none lands
+//     beyond its end): --break steps puts the fractional count back.
+//  6. A rain shaft's streaks hang down the place's own vertical (--break streak).
+//   node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak]
+import fs from 'node:fs';
+import { havenProducer, tWeather } from './sky-scan.mjs';
+import { sampler2D, sampler3D } from './lib/glslSamplers.mjs';
+import { runGlsl } from './lib/glslRun.mjs';
+import { cloudNoiseData } from '../src/sky/cloudNoiseData.js';
+import { SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, steerQuat, skyRiseOf, skyLowJS, skyToLowJS } from '../src/sky/skyGlsl.js';
+import { Steer } from '../src/weather/sky/steer.js';
+import { HULL, HULL_GLSL, hullLowJS, hullSightJS, hullBoundsJS, hullTurnJS, marchStepsJS, hullStretchJS } from '../src/sky/heapHull.js';
+import { shaftStreakQJS } from '../src/sky/cloudLook.js';
+import haven from '../src/worlds/haven.js';
+
+const BREAK = (() => { const i = process.argv.indexOf('--break'); return i > 0 ? process.argv[i + 1] : ''; })();
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+const D = Math.PI / 180, R = haven.radius, REACH = haven.clouds.volume.reach;
+const t = tWeather(4), prod = havenProducer(null), snap = prod.snapshot(Math.floor(t / 120) * 120);
+const maps = { A: sampler2D(snap.A, snap.width, snap.height, 4) };
+const noise = sampler3D(cloudNoiseData(64), 64, 2);
+const steer = new Steer(haven.weather, R), rise = skyRiseOf(steer, t);
+const u = { uSkyLow: [1 / haven.clouds.volume.scale, R, haven.clouds.shadow, 1], uCloudSteer: steerQuat(steer.motion('low', t)), uCloudRise: [rise[0], rise[1], rise[2], 0] };
+const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+const frame = (lat, lon) => ({ up: [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], east: [-Math.sin(lon), Math.cos(lon), 0], north: [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)] });
+const aim = (f, az, el) => norm(add(add(add([0, 0, 0], f.north, Math.cos(az) * Math.cos(el)), f.east, Math.sin(az) * Math.cos(el)), f.up, Math.sin(el)));
+const LAT = -48.54992 * D, LON = 49.05567 * D, F = frame(LAT, LON), cam = add([0, 0, 0], F.up, R + 4500);
+const sun = aim(F, 20 * D, 40 * D), PX = 2 * Math.tan(30 * D) / 129;
+const ctx = { maps, noise, u, sun, reach: REACH };
+let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+
+// ---- 1. the shader's text against its twin --------------------------------------------------
+{
+  const head = 'uniform vec4 uCloud;\n' + SKY_FIELD_UNIFORMS_GLSL + SKY_FIELD_GLSL;
+  let g = null, err = '';
+  try { g = runGlsl(head + HULL_GLSL, { uCloud: [0.5, 0, u.uSkyLow[0], REACH], uSkyLow: u.uSkyLow, uCloudSteer: u.uCloudSteer, uCloudRise: u.uCloudRise, tWxA: maps.A, tWxB: maps.A, tWxC: maps.A, tCloudNoise: noise }); } catch (e) { err = e.message; }
+  check(!!g && !HULL_GLSL.includes('`'), `the surface's GLSL runs as GLSL ES 3${err ? ': ' + err : ''}`);
+  if (g) {
+    const oQ = skyToLowJS(u.uCloudSteer, cam), sunQ = skyToLowJS(u.uCloudSteer, sun);
+    let worst = [0, 0, 0, 0], hits = 0, n = 0;
+    for (let i = 0; i < 60; i++) {
+      const dir = aim(F, rnd() * 2 * Math.PI, (-25 + 22 * rnd()) * D), dQ = skyToLowJS(u.uCloudSteer, dir);
+      const a = g.fn.hullSight(cam, dir, oQ, dQ, sunQ, sun, HULL.NEAR, REACH, PX, HULL.STEPS), b = hullSightJS(ctx, cam, dir, HULL.NEAR, REACH, PX);
+      n++;
+      if (b[3] > 0.3) hits++;
+      // (compared as the picture is read: the alpha, and what is divided by it where there is any)
+      const da = Math.abs(a[3] - b[3]);
+      const ds = b[3] > 0.2 && a[3] > 0.2 ? Math.abs(a[0] / a[3] - b[0] / b[3]) : 0, dy = b[3] > 0.2 && a[3] > 0.2 ? Math.abs(a[1] / a[3] - b[1] / b[3]) : 0, dt = b[3] > 0.2 && a[3] > 0.2 ? Math.abs(a[2] / a[3] - b[2] / b[3]) : 0;
+      worst = [Math.max(worst[0], ds), Math.max(worst[1], dy), Math.max(worst[2], dt), Math.max(worst[3], da)];
+    }
+    check(hits >= 10 && worst[0] < 0.06 && worst[1] < 0.02 && worst[2] < 25 && worst[3] < 0.06, `the shader's line of sight is its twin's on ${n} lines (${hits} on cloud): the tone within ${worst[0].toFixed(3)}, the height ${worst[1].toFixed(4)}, the distance ${worst[2].toFixed(1)} m, the edge's ramp ${worst[3].toFixed(3)}`);
+  }
+}
+
+// ---- 2. the search does not step over a heap ------------------------------------------------
+{
+  let inside = 0, miss = 0, late = 0, clear = 0, extra = 0, steps = 0, reads = 0, lines = 0;
+  const bounds = hullBoundsJS([snap], LAT, LON, REACH * 1.1, R);     // (between the layer's bounds, as the game's march is)
+  for (let j = 0; j < 30; j++) for (let i = 0; i < 64; i++) {
+    const dir = aim(F, (i / 64) * 2 * Math.PI, (-28 + 30 * (j + 0.5) / 30) * D), count = { steps: 0, reads: 0 };
+    const st = hullStretchJS(cam, dir, R + bounds.base, R + bounds.top, HULL.NEAR, REACH);
+    const c = st ? hullSightJS(ctx, cam, dir, st[0], st[1], PX, count) : [0, 0, 0, 0], dist = c[3] > 0.02 ? c[2] / c[3] : 0;
+    steps += count.steps; reads += count.reads; lines++;
+    // (the reference: a march in 10 m steps. "Well inside a heap": in cloud for twice the edge's ramp
+    // at that distance without a break, and deep in it somewhere on the way)
+    let ref = 0, deepest = 0, any = false, well = false;
+    for (let tt = HULL.NEAR; tt < REACH && !well; tt += 10) {
+      const m = hullLowJS(maps, noise, u, add(cam, dir, tt), true, REACH, tt), g = m.depth > 300 ? m.g : 0;     // (a speck some tens of metres deep at the cover's edge is no heap)
+      if (g > 0) { any = true; if (!ref) ref = tt; if (g > deepest) deepest = g; well = deepest > 0.6 && tt - ref >= 2 * Math.min(Math.max(HULL.RIM_PX * PX * ref, HULL.RIM_MIN), HULL.RIM_MAX); } else { ref = 0; deepest = 0; }
+    }
+    if (!well) deepest = 0;
+    if (deepest > 0.6) { inside++; if (c[3] < HULL.CUT1) miss++; else if (dist > ref + Math.max(80, 0.03 * ref)) late++; }
+    if (!any) { clear++; if (c[3] > HULL.CUT0) extra++; }
+  }
+  check(inside > 200 && miss + late <= 0.03 * inside && extra === 0, `of ${inside} lines of sight that go well inside a heap, ${miss} are not drawn and ${late} found late (3 % allowed); of ${clear} that meet no cloud, ${extra} drawn`);
+  check(steps / lines < HULL.STEPS * 0.75, `a line of sight takes ${(steps / lines).toFixed(1)} steps and ${(reads / lines).toFixed(0)} texture reads on average from 4.5 km, among the heaps (the most allowed ${HULL.STEPS} steps)`);
+}
+
+// ---- 3. the same place from two eyes ---------------------------------------------------------
+{
+  // an eye, a line of sight that finds a hull; then a second eye some hundreds of metres off,
+  // looking at that very place: it must find it there, and in the same tone
+  let n = 0, worstT = 0, flips = 0, worstS = 0;
+  for (let i = 0; i < 400 && n < 60; i++) {
+    const dir = aim(F, rnd() * 2 * Math.PI, (-22 + 16 * rnd()) * D);
+    const c = hullSightJS(ctx, cam, dir, HULL.NEAR, REACH, PX);
+    if (c[3] < 0.98) continue;
+    const dist = c[2] / c[3], place = add(cam, dir, dist);
+    // (the second eye: back along the line a little and well to the side and up: the hull faces it too, or nearly)
+    let eye2 = add(add(cam, F.east, 300 * (rnd() - 0.5)), F.north, 300 * (rnd() - 0.5)); eye2 = add(eye2, F.up, 150 * rnd());
+    const d2 = norm([place[0] - eye2[0], place[1] - eye2[1], place[2] - eye2[2]]), want = Math.hypot(place[0] - eye2[0], place[1] - eye2[1], place[2] - eye2[2]);
+    const ctx2 = BREAK === 'eye' ? { ...ctx, sun: norm(add(sun, d2, 0.8)) } : ctx;     // (--break eye: a tone that takes the line of sight into account)
+    const c2 = hullSightJS(ctx2, eye2, d2, HULL.NEAR, REACH, PX);
+    if (c2[3] < 0.98) continue;
+    const got = c2[2] / c2[3];
+    if (Math.abs(got - want) > 120) continue;       // (another bulge stands in the second eye's way: another place)
+    n++;
+    worstT = Math.max(worstT, Math.abs(got - want));
+    const s1 = c[0] / c[3], s2 = c2[0] / c2[3];
+    worstS = Math.max(worstS, Math.abs(s1 - s2));
+    if (hullTurnJS(s1) > 0.5 !== hullTurnJS(s2) > 0.5 && Math.abs(s1 - s2) > 0.25) flips++;
+  }
+  check(n >= 30 && flips <= 0.05 * n, `a place on a heap seen from two eyes some hundreds of metres apart is the same tone: ${flips} of ${n} places change sides (found within ${worstT.toFixed(0)} m of each other; the tone before its turn differs by ${worstS.toFixed(2)} at most)`);
+}
+
+// ---- 4. the layer's bounds are never inside a heap -------------------------------------------
+{
+  // the field's own top and base at a place, as the shader reads the maps
+  const topAt = (lat, lon) => { const f = frame(lat, lon), L = skyLowJS(maps, f.up); return Math.max(L[0], L[1]) < 0.01 ? null : L; };
+  // (as they were: the lowest base and the highest top among 49 looks 5.9 km apart round the traveller, a step of margin)
+  const looks = (lat, lon) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
+      const la = lat + j * REACH / 3 * 1.1 / R, lo2 = lon + i * REACH / 3 * 1.1 / R / Math.cos(lat), L = skyLowJS(maps, frame(la, lo2).up);
+      if (L[2] < lo) lo = L[2];
+      if (L[3] > hi) hi = L[3];
+    }
+    return { base: Math.floor((lo - 250) / 250) * 250, top: Math.ceil((hi + 250) / 250) * 250 };
+  };
+  let eyes = 0, over = 0, worst = 0, under = 0, none = 0;
+  for (let e = 0; e < 400; e++) {
+    const lat = LAT + (rnd() - 0.5) * 0.5, lon = LON + (rnd() - 0.5) * 0.8;
+    const b = BREAK === 'looks' ? looks(lat, lon) : hullBoundsJS([snap], lat, lon, REACH * 1.1, R);
+    eyes++;
+    for (let k = 0; k < 150; k++) {
+      const rr = REACH * Math.sqrt(rnd()), az = rnd() * 2 * Math.PI;
+      const L = topAt(lat + rr * Math.cos(az) / R, lon + rr * Math.sin(az) / R / Math.cos(lat));
+      if (!L) continue;
+      if (!b) { none++; continue; }
+      if (L[3] > b.top + 1) { over++; worst = Math.max(worst, L[3] - b.top); }
+      if (L[2] < b.base - 1) under++;
+    }
+  }
+  check(over === 0 && under === 0 && none === 0, `at ${eyes} eyes, no low cloud within reach stands over the bounds' top or under their base (${over} places over, by ${worst.toFixed(0)} m at most; ${under} under; ${none} with no bounds at all)`);
+}
+
+// ---- 5. whole steps --------------------------------------------------------------------------
+{
+  let bad = 0, n = 0, worst = 0;
+  for (let i = 0; i < 2000; i++) {
+    const want = 2 + 14 * rnd(), a = 900 * rnd(), L = 50 + 4000 * rnd();
+    const ns = BREAK === 'steps' ? Math.max(want, 2) : marchStepsJS(want);
+    // (the loop of the march: i < ns, t = a + L (i + 0.5 + jitter) / ns, dt = L / ns)
+    let sum = 0, last = 0;
+    for (let k = 0; k < 16; k++) { if (k >= ns) break; sum += L / ns; last = a + L * (k + 0.5 + 0.5) / ns; }
+    n++;
+    if (Math.abs(sum - L) > 1e-6 * L || last > a + L + 1e-6) bad++;
+    worst = Math.max(worst, Math.abs(sum - L) / L);
+  }
+  check(bad === 0, `a stretch's steps add up to the stretch and none lands beyond its end, at ${n} step counts (${bad} do not; the sum is off by ${(100 * worst).toFixed(0)} % at most)`);
+  const march = fs.readFileSync(new URL('../src/sky/cloudVolume.js', import.meta.url), 'utf8');
+  check(/ns = marchSteps\(/.test(march) && !/ns = max\(ns, 2\.0\);/.test(march), "the march takes its step counts through marchSteps()");
+}
+
+// ---- 6. a rain shaft's streaks hang down the place's own vertical ----------------------------
+{
+  // two places one over the other must read the noise along the local vertical, close together
+  // (a streak is long downward); two places side by side at one height, far apart (fine across).
+  // (--break streak: stretched along the pattern's third axis, as it was)
+  const rn = R * u.uSkyLow[0], upQ = skyToLowJS(u.uCloudSteer, F.up), eQ = skyToLowJS(u.uCloudSteer, F.east);
+  const old = (p) => { const q = skyToLowJS(u.uCloudSteer, p).map((x) => x * u.uSkyLow[0]); return [q[0] * 15.3, q[1] * 15.3, q[2] * 1.7]; };
+  const now = (p) => { const l = Math.hypot(p[0], p[1], p[2]); return shaftStreakQJS(skyToLowJS(u.uCloudSteer, [p[0] / l, p[1] / l, p[2] / l]), rn, (l - R) * u.uSkyLow[0], 0); };
+  const at = BREAK === 'streak' ? old : now;
+  const base = add([0, 0, 0], F.up, R + 800), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const down = d(at(base), at(add(base, F.up, 100))), across = d(at(base), at(add(base, F.east, 100)));
+  check(across > 5 * down, `a shaft's streaks are fine across and long down the place's own vertical: 100 m up moves the reading ${down.toFixed(3)} of the noise's period, 100 m sideways ${across.toFixed(3)} (${(across / down).toFixed(1)} times)`);
+  const march = fs.readFileSync(new URL('../src/sky/cloudVolume.js', import.meta.url), 'utf8');
+  check(/shaftStreakQ\(normalize\(gCamQ \+ gDirQ \* tS\)/.test(march) && !/vec3\(15\.3, 15\.3, 1\.7\)/.test(march), 'the march reads the streaks by shaftStreakQ, at a place of the world');
+}
+
+console.log(failed ? `heap-hull-test: ${failed} FAILED` : 'heap-hull-test: all passed');
+process.exit(failed ? 1 : 0);

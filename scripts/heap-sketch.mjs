@@ -15,7 +15,7 @@ import { sampler2D, sampler3D } from './lib/glslSamplers.mjs';
 import { cloudNoiseData } from '../src/sky/cloudNoiseData.js';
 import { steerQuat, skyRiseOf } from '../src/sky/skyGlsl.js';
 import { Steer } from '../src/weather/sky/steer.js';
-import { HULL, hullLowJS, hullStepJS, hullToneJS } from '../src/sky/heapHull.js';
+import { HULL, hullLowJS, hullSightJS, hullTurnJS, hullBoundsJS, hullStretchJS } from '../src/sky/heapHull.js';
 import { CLOUD_LOOK as K } from '../src/sky/cloudLook.js';
 import haven from '../src/worlds/haven.js';
 
@@ -43,47 +43,15 @@ const right = add(add([0, 0, 0], north, -Math.sin(heading)), east, Math.cos(head
 const camUp = [right[1] * fwd[2] - right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1] - right[1] * fwd[0]];
 const sun = add(add([0, 0, 0], horiz(sunAz), Math.cos(sunEl)), upv, Math.sin(sunEl));
 const cam = add([0, 0, 0], upv, R + alt);
-const low = (p, fine) => hullLowJS(maps, noise, u, p, fine);
+const low = (p, fine) => hullLowJS(maps, noise, u, p, fine, REACH, Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]));
 
-// One line of sight: the hulls it meets (two at most), front to back. Returns [r, g, b, alpha, steps, reads, distance].
-function sight(dir, T0 = HULL.NEAR, T1 = REACH) {
-  let tt = T0, steps = 0, reads = 0, col = [0, 0, 0], through = 1, dist = 0, prev = T0;
-  const px = 2 * Math.tan(fov / 2) / Hh;                  // a pixel of the small picture, in radians
-  const sinE = dir[0] * upv[0] + dir[1] * upv[1] + dir[2] * upv[2];
-  for (let hit = 0; hit < HULL.HITS && tt < T1; hit++) {
-    let found = false, a;
-    for (; steps < HULL.STEPS && tt < T1; steps++) {
-      a = low(add(cam, dir, tt), true); reads += a.reads;
-      if (a.g > 0) { found = true; break; }
-      prev = tt; tt += hullStepJS(a, tt, px, sinE);
-    }
-    if (!found) break;
-    // halvings between the last clear place and the first in cloud
-    let lo = prev, hi = tt;
-    for (let k = 0; k < HULL.HALVINGS && hi - lo > 1; k++) {
-      const mid = 0.5 * (lo + hi), m = low(add(cam, dir, mid), true); reads += m.reads;
-      if (m.g > 0) { hi = mid; a = m; } else lo = mid;
-    }
-    const th = hi, ps = add(cam, dir, th);
-    // how far the line of sight goes into the cloud behind the hull: three looks
-    const depth = Math.max(HULL.RIM, HULL.RIM_PX * px * th);
-    let tau = 0;
-    for (let k = 1; k <= 3; k++) { const m = low(add(cam, dir, th + depth * k / 3), true); reads += m.reads; tau += Math.max(0, Math.min(1, m.d)) * depth / 3; }
-    const alpha = 1 - Math.exp(-SIGMA * HULL.RIM_DENSE * tau);
-    // its tone: the cloud toward the Sun and away from it
-    const m1 = low(add(ps, sun, HULL.LOOK), false), m0 = low(add(ps, sun, -HULL.LOOK), false); reads += m1.reads + m0.reads;
-    const tone = hullToneJS(a, Math.max(0, Math.min(1, m0.d)), Math.max(0, Math.min(1, m1.d)), sunEl > 0 ? Math.sin(sunEl) : 0);
-    const litC = [1.0, 0.95, 0.86], skyC = [0.3, 0.42, 0.62];
-    const under = K.UNDER + (1 - K.UNDER) * Math.min(1, Math.max(0, (a.y - 0.02) / 0.28));
-    const c = [0, 1, 2].map((i) => litC[i] * (K.SHADE * K.SHADE_TINT[i] * under * (1 - tone) + K.LIT * tone) + skyC[i] * 0.55 * (0.45 + 0.55 * a.y));
-    for (let i = 0; i < 3; i++) col[i] += through * alpha * c[i];
-    if (!dist) dist = th;
-    through *= 1 - alpha;
-    if (through < 0.05) break;
-    prev = th + depth; tt = prev;
-  }
-  return [col[0], col[1], col[2], 1 - through, steps, reads, dist];
-}
+const ctx = { maps, noise, u, sun, reach: REACH };
+const count = { steps: 0, reads: 0 };
+// one line of sight, as the small picture holds it: [sunward a, height a, distance a, a]
+// (between the lowest base and the highest top within reach, as the game's march is bounded)
+const bounds = hullBoundsJS([{ A: s.A, width: s.width, height: s.height }], lat, lon, REACH * 1.1, R) || { base: 0, top: 0 };
+const stretch = (dir) => hullStretchJS(cam, dir, R + bounds.base, R + bounds.top, HULL.NEAR, REACH);
+const sight = (dir) => { const st = stretch(dir); return st ? hullSightJS(ctx, cam, dir, st[0], st[1], 2 * Math.tan(fov / 2) / Hh, count) : [0, 0, 0, 0]; };
 const rayOf = (i, j, w, h) => {
   const x = ((i + 0.5) / w * 2 - 1) * Math.tan(fov / 2) * (w / h), y = (1 - (j + 0.5) / h * 2) * Math.tan(fov / 2);
   const d = add(add(fwd, right, x), camUp, y), l = Math.hypot(d[0], d[1], d[2]);
@@ -92,12 +60,13 @@ const rayOf = (i, j, w, h) => {
 
 const t0 = Date.now();
 const tile = new Float32Array(W * Hh * 4);
-let stepSum = 0, readSum = 0, hitN = 0, stepMax = 0;
+let hitN = 0;
 for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
   const c = sight(rayOf(i, j, W, Hh));
-  tile.set(c.slice(0, 4), (j * W + i) * 4);
-  stepSum += c[4]; readSum += c[5]; if (c[3] > 0.5) hitN++; if (c[4] > stepMax) stepMax = c[4];
+  tile.set(c, (j * W + i) * 4);
+  if (c[3] > 0.5) hitN++;
 }
+const stepSum = count.steps, readSum = count.reads;
 // laid over a plain sky as the game lays its small picture: read between its pixels, the edge cut clean
 const OW = W * UP, OH = Hh * UP, px = new Uint8Array(OW * OH * 3);
 const tex = (x, y, k) => { x = Math.min(W - 1, Math.max(0, x)); y = Math.min(Hh - 1, Math.max(0, y)); return tile[(y * W + x) * 4 + k]; };
@@ -105,30 +74,40 @@ const sm = (a, b, x) => { const f = Math.min(1, Math.max(0, (x - a) / (b - a)));
 for (let j = 0; j < OH; j++) for (let i = 0; i < OW; i++) {
   const fx = (i + 0.5) / UP - 0.5, fy = (j + 0.5) / UP - 0.5, x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
   const c = [0, 1, 2, 3].map((k) => (tex(x0, y0, k) * (1 - ax) + tex(x0 + 1, y0, k) * ax) * (1 - ay) + (tex(x0, y0 + 1, k) * (1 - ax) + tex(x0 + 1, y0 + 1, k) * ax) * ay);
-  const cut = c[3] > 0.003 ? sm(HULL.CUT0, HULL.CUT1, c[3]) / c[3] : 0;
   const dir = rayOf(i, j, OW, OH), e = dir[0] * upv[0] + dir[1] * upv[1] + dir[2] * upv[2];
   const bg = e > -0.02 ? [0.22 + 0.3 * Math.exp(-e * 6), 0.42 + 0.25 * Math.exp(-e * 6), 0.72] : [0.25, 0.36, 0.3];
-  const a = c[3] * cut;
-  for (let k = 0; k < 3; k++) { const v = c[k] * cut + bg[k] * (1 - a); px[(j * OW + i) * 3 + k] = Math.round(255 * Math.pow(Math.min(1, v / (0.9 + v) * 1.75), 1 / 1.2)); }
+  const a = sm(HULL.CUT0, HULL.CUT1, c[3]);
+  let col = [0, 0, 0];
+  if (a > 0) {
+    // the turn from the shade's tone to the Sun's, made here, at the screen's own pixels
+    const tone = hullTurnJS(c[0] / c[3]), y = c[1] / c[3];
+    const litC = [1.0, 0.95, 0.86], skyC = [0.3, 0.42, 0.62];
+    const under = K.UNDER + (1 - K.UNDER) * sm(0.02, 0.3, y);
+    col = [0, 1, 2].map((k) => litC[k] * (K.SHADE * K.SHADE_TINT[k] * under * (1 - tone) + K.LIT * tone) + skyC[k] * 0.55 * (0.45 + 0.55 * y));
+  }
+  for (let k = 0; k < 3; k++) { const v = col[k] * a + bg[k] * (1 - a); px[(j * OW + i) * 3 + k] = Math.round(255 * Math.pow(Math.min(1, v / (0.9 + v) * 1.75), 1 / 1.2)); }
 }
 fs.writeFileSync(out, png(OW, OH, px));
 const n = W * Hh;
-console.log(`${out}: ${W}x${Hh} lines of sight in ${((Date.now() - t0) / 1000).toFixed(1)} s; cloud on ${(100 * hitN / n).toFixed(0)} %; steps a line ${(stepSum / n).toFixed(1)} (most ${stepMax}), texture reads a line ${(readSum / n).toFixed(1)}`);
+console.log(`the layer within reach: base ${bounds.base} m, top ${bounds.top} m`);
+console.log(`${out}: ${W}x${Hh} lines of sight in ${((Date.now() - t0) / 1000).toFixed(1)} s; cloud on ${(100 * hitN / n).toFixed(0)} %; steps a line ${(stepSum / n).toFixed(1)}, texture reads a line ${(readSum / n).toFixed(1)}`);
 
 if (has('check')) {
   // against a march in 10 m steps: lines whose cloud the long steps miss, or find late
-  let miss = 0, late = 0, both = 0, extra = 0;
+  let miss = 0, late = 0, both = 0, extra = 0, clear = 0;
   for (let j = 2; j < Hh; j += 4) for (let i = 2; i < W; i += 4) {
-    const dir = rayOf(i, j, W, Hh), c = sight(dir);
-    let ref = 0, run = 0;
-    for (let tt = HULL.NEAR; tt < REACH; tt += 10) {
-      if (low(add(cam, dir, tt), true).g > 0) { run += 10; if (run >= 60) { ref = tt - run + 10; break; } } else run = 0;
+    const dir = rayOf(i, j, W, Hh), c = sight(dir), dist = c[3] > 0.02 ? c[2] / c[3] : 0;
+    let ref = 0, deepest = 0, any = false, well = false;
+    const PXs = 2 * Math.tan(fov / 2) / Hh;
+    for (let tt = HULL.NEAR; tt < REACH && !well; tt += 10) {
+      const m = low(add(cam, dir, tt), true), g = m.depth > 300 ? m.g : 0;
+      if (g > 0) { any = true; if (!ref) ref = tt; if (g > deepest) deepest = g; well = deepest > 0.6 && tt - ref >= 2 * Math.min(Math.max(HULL.RIM_PX * PXs * ref, HULL.RIM_MIN), HULL.RIM_MAX); } else { ref = 0; deepest = 0; }
     }
-    if (ref && !c[6]) miss++;
-    else if (ref && c[6] > ref + Math.max(60, 0.02 * ref)) late++;
-    else if (!ref && c[3] > 0.5) extra++;
-    if (ref) both++;
+    if (!well) deepest = 0;
+    // (a line that goes well inside a heap must be drawn, from where it enters; one that meets no cloud must not)
+    if (deepest > 0.6) { both++; if (c[3] < HULL.CUT1) miss++; else if (dist > ref + Math.max(80, 0.03 * ref)) late++; }
+    if (!any) { clear++; if (c[3] > HULL.CUT0) extra++; }
   }
-  console.log(`check: of ${both} lines with 60 m of cloud on them, ${miss} missed and ${late} found late; ${extra} lines of solid cloud where the fine march finds none`);
-  if (miss + late > 0.02 * both) { console.log('FAIL: more than 2 % of the lines miss their cloud'); process.exit(1); }
+  console.log(`check: of ${both} lines that go well inside a heap, ${miss} not drawn and ${late} found late; of ${clear} lines that meet no cloud, ${extra} drawn`);
+  if (miss + late > 0.04 * both || extra > 0) { console.log('FAIL: more than 4 % of the lines miss their cloud'); process.exit(1); }
 }

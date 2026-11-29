@@ -33,7 +33,12 @@ check('with the volume off and a cell in reach, the cells are still marched — 
 // and from space the volume is not drawn at all
 cv.enabled = true;
 const high = new THREE.Vector3(R + (haven.clouds.volume.above ?? 30000) + 1000, 0, 0);
-check('from above the volume\'s ceiling nothing of it is drawn', cv.ready(high, layer) === false && cv.wanted === false);
+// (--break ceiling: the volume dropped whole at its ceiling, as it was)
+const highActive = process.argv.includes('ceiling') ? false : cv.ready(high, layer);
+check('above the volume\'s ceiling a storm cell is still marched (the cells alone), on the way to space', highActive === true && cv.cellsOnly === true, `active ${highActive}, cellsOnly ${cv.cellsOnly}`);
+SKY_UNIFORMS.uCellCount.value = 0;
+check('above the ceiling with no cell nothing of the volume is drawn', cv.ready(high, layer) === false && cv.wanted === false);
+SKY_UNIFORMS.uCellCount.value = 1;
 
 // with the cloud layer itself gone (a world with no clouds, or the layer not loaded)
 check('with no cloud layer there is nothing to march', cv.ready(cam, { mesh: { visible: false }, uniforms: { uNearFade: { value: 0 } } }) === false);

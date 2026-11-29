@@ -105,6 +105,10 @@ const MOVES = [
   // and standing still at the opening view while the clock runs half a second a frame: the
   // clouds drift, the shade map's windows are redrawn, and nothing else may change)
   { id: 'haven_heaps_3k', world: 'haven', shot: 'ledge', query: 'alt=3000&heading=30&pitch=-6&t=4', step: { fwd: 2 }, stride: 250, slow: true },
+  // (INTO a heap: its face stands 2.1 km ahead on this line (node scripts/heap-sketch.mjs finds such a line); with
+  // --stations 5 the stations are 2.1 km, 1.6 km and 1.0 km from it (the surface, sky/heapHull.js), 470 m (the march,
+  // which takes the surface's tone) and 80 m inside: nothing may pop where the one gives way to the other)
+  { id: 'haven_heap_into', world: 'haven', shot: 'ledge', query: 'alt=3600&heading=30&pitch=-14&t=4', step: { fwd: 2 }, stride: 550, slow: true },
   { id: 'haven_mist_sink', world: 'haven', shot: 'ledge', query: 'lat=-58.84&lon=26.85&alt=537&heading=268&pitch=-3&fov=60&t=0.75', step: { up: -0.06 }, stride: 130, slow: true },
   // (docs/briefs/mist-close.md: level flight 90 m over the shore of the mist view's lake at dawn,
   // along it, looking down 28 degrees: trees going into the mist by their depth, the billows of

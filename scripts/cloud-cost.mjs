@@ -95,7 +95,7 @@ const reads = await page.evaluate(({ BREAK }) => {
   cv.render = origRender;
   cv.march.defines.CLOUD_READS = 0; delete cv.march.defines.CLOUD_READS;
   cv.march.fragmentShader = src; cv.march.needsUpdate = true;
-  return { plain, fade, marched, counted, whole, broken: BREAK === 'read' };
+  return { plain, fade, marched, counted, whole, broken: BREAK === 'read', hull: !!cv.hullNow };
 }, { BREAK });
 if (reads.error) { console.log(reads.error); await close(); process.exit(1); }
 
@@ -106,8 +106,12 @@ const show = (rows) => rows.filter((r) => r.pixels > 0).map((r) => `slice ${r.sl
 console.log(`the march's reads a step, out of the rise's fade — ${show(reads.plain)}`);
 console.log(`                        in the rise's fade      — ${show(reads.fade)}`);
 // (slices 0 and 1 are the first kilometre: the wisps round the eye are the one read more)
-const worst = (rows, from) => Math.max(0, ...rows.filter((r) => r.pixels > 0 && r.slice >= from).map((r) => r.most));
-const near = (rows) => Math.max(0, ...rows.filter((r) => r.pixels > 0 && r.slice < 2).map((r) => r.most));
+// (With the heaps beyond 900 m drawn as a surface, sky/heapHull.js: slice 2 is no march, its
+// reads are counted by scripts/heap-count.mjs; and a marched ray of the first kilometre asks its
+// hull's tone once where it enters the cloud, 22 reads shared out among its steps here.)
+const FACE = reads.hull ? 22 : 0;
+const worst = (rows, from) => Math.max(0, ...rows.filter((r) => r.pixels > 0 && r.slice >= from && !(reads.hull && r.slice === 2)).map((r) => r.most));
+const near = (rows) => Math.max(0, ...rows.filter((r) => r.pixels > 0 && r.slice < 2).map((r) => r.most - FACE / Math.max(r.steps, 1)));
 check(`at most 4 reads a step out of the rise's fade (${worst(reads.plain, 2).toFixed(2)} beyond the first kilometre, ${near(reads.plain).toFixed(2)} within it)`,
   worst(reads.plain, 2) <= 4.01 && near(reads.plain) <= 5.01);
 check(`at most 6 in the fade, when the masses and the look toward the Sun are each read twice (${worst(reads.fade, 2).toFixed(2)} / ${near(reads.fade).toFixed(2)})`,

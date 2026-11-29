@@ -47,21 +47,75 @@ taken out, and with the first step in cloud made solid (no adding up along the l
 
 ### The first pair (one page load, the switch thrown between the two pictures)
 
-`docs/shots/heaps-air/v1_air3k_before.png` (the march, `cloudVolume.hull = false`) and
-`v1_air3k_after.png` (the surface). The weave is gone and the heaps have a shade side (lilac,
-on the faces turned from the Sun and in the hollows between bulges). **Still soft**: this
-first version bakes the colour into the small picture and goes through the old smoothing and
-the old edge cut. `sketch_surface_alone.png` (the Node sketch, 40 steps above, 96 below) shows
-what the surface holds when it is cut clean: that is the next step (the small picture to hold
-the hull's place, height and tone-before-its-turn; the turn and the edge cut when it is laid,
-at the screen's own pixels, with each pixel's own distance as its depth so a ridge hides a
-heap behind it).
+`docs/shots/heaps-air/v1_air3k_before.png` (the march) and `v1_air3k_after.png` (the surface,
+its colour still baked into the small picture and smoothed: two tones and no weave, but soft).
 
-By count so far (the sketch, this view): 25 steps a line of sight and 70 texture reads, in one
-slice, where the march made 4 slices of 7 steps and about 5 reads each (140 a line that
-crosses the layer in all four). To come down further: the steps are capped by a share of the
-distance, not yet by the layer's own top and base.
+## Second note: the surface cut clean (the form that stands)
 
-Not yet done: the near march (0 to 900 m) taking the hull's tone, the storm cells within the
-reach in a picture of their own, the review's Part 2, the Node check of the shader against
-its twin, the motion strips, floor pictures, smoke.
+`docs/shots/heaps-air/v2_air3k_before.png` and `v2_air3k_after.png` (one page load, the switch
+`__app.cloudVolume.hull = false` thrown between them; `?debug=heapsmarch` is the same switch).
+
+### What a heap beyond 900 m is now
+
+- **One slice of the small picture, 900 m to the reach, holds no colour.** For each line of
+  sight it holds where the cloud was ENTERED: how far inside the heap's outline the line passes
+  (a ramp three small pixels wide), which way the hull faces there against the Sun (before the
+  turn between the two tones), how high in the heap, how far from the eye.
+- **The edge and the turn are cut when it is laid, at the screen's own pixels**
+  (`HULL_LAY` in `cloudVolume.js`): read between the small picture's pixels each of those is a
+  ramp, and a ramp's cut is a clean curve (as a letter is cut from a small picture of distances).
+  The place is lit there by the same tones the march uses (`CLOUD_TONE_GLSL` in `cloudLook.js`:
+  one text for both, where there were two copies of the formula), seen through the air to it, and
+  **laid at its own depth**: a ridge in front of a heap hides it and a heap in front of a ridge is
+  over it (the four slices' sheets stood at 900 m, 2.4, 5 and 9 km whatever was in them).
+- **The tone** (`heapHull.js`): how solid the cloud is 220 m away from the Sun, less how solid
+  220 m toward it (the side turned to the Sun, and a bulge standing in a neighbour's light),
+  with half as much again for the height in the heap. Asked at the hull, never inside.
+- **How the hull is found**: steps as long as the cloud's own rule allows. From a place that is
+  not cloud: could there be cloud d metres on, were the two readings of the noise to rise as fast
+  as they can (measured over 40 000 pairs of places: one unit in 912 m and in 1 630 m at the
+  99th hundredth)? Asked by arithmetic at 45 m and doubled; no shorter than the edge's own ramp
+  (a wisp thinner than the ramp is not drawn, so need not be found); then five halvings between
+  the last clear step and the first in cloud. No start varies from pixel to pixel: no grain, and
+  nothing to smooth. **Three guesses at the step's length went wrong before this one** (a step
+  by the cloud's shortfall at the place stepped over heaps from above: the rule has no cloud over
+  a dome whatever stands beside it); the check below is what told them apart.
+- **Within 900 m the march stays** (one flies into the cloud), and takes the HULL'S tone: where a
+  marched ray first steps into cloud, the place it entered is found by the same halvings and
+  asked the same question, so a heap does not change its two tones as it comes within 900 m.
+- **The storm cells within the reach** have the next tile of the small picture to themselves
+  (marched as they were, 16 steps through a tower), laid by the far cells' own pass: each pixel
+  at the depth of the cell it is in, depth written where a tower is nearly solid, so a heap
+  behind a tower is hidden and one in front is over it.
+- No new pass over the screen and no new target: of the four slices 900 m to 16 km, one is the
+  surface, one the cells' (only while a cell or rain is within reach), two are empty; where four
+  sheets were laid over the picture one is (two with a storm near).
+- The governor: `cloud-steps` thins the surface's search (30 steps for 48) as it thins the
+  march; `cloud-volume` and the rest are as they were. The benchmark's cost test has a row
+  `heaps-march` ("... marched as before instead of found as a surface (what it adds)").
+
+### The review's Part 2 (`sky-review.md`, made at dfbf8c1), finding by finding on this head
+
+| finding | on this head | what was done | the check |
+|---|---|---|---|
+| rain shafts only on rays that cross a hull | **no longer holds** (the shafts are looked for over every cell before a slice is given up; `cloud-volume-test` pins it) | nothing | - |
+| **the march's top bound cuts the tallest heaps flat, at a height that moves as one flies** | **held**: 92 of 60 000 places stood over the bound, by up to 670 m | the bounds are from EVERY texel of the two snapshots the maps are blended from (`hullBoundsJS`: nothing the maps hold within reach is higher than the highest texel's top); the far shell keeps its own mean height (the looks', as before), and decides "seen from below or from above" pixel by pixel instead of once for the whole shell | `heap-hull-test` 4 (`--break looks`: the old bound, fails) |
+| fractional step counts on rays that cross a cell | **held** (the sum of a stretch's steps was up to 50 % over the stretch) | whole counts (`marchSteps`) | `heap-hull-test` 5 (`--break steps`) |
+| above the ceiling (30 km) every tower goes in one frame, the shells keep holes | **held** | above the ceiling the cells alone are still marched while one is packed for the shaders; the shells cut a hole only for a tower the march draws this frame (`uCellCut`) | `cloud-volume-test` (`--break ceiling`) |
+| the fog sheet's anchor never moves radially | **half held**: its axes are the anchor's own since the mist work, but the anchor stayed at the traveller's first height (from space: a sheet 3 km wide) and was never set anew after a jump or on a new world | the anchor stands on the ground's sphere; set anew after a jump of 32 steps and by `reset()` at `setWorld` | `fog-sheet-test` (`--break high`, `--break nojump`) |
+| the shafts' streaks along the low pattern's third axis, read at a place that moves with the eye | **held** (100 m up moved the reading 0.23 of a period, 100 m sideways 0.36: hardly a streak, and leaning 40 degrees) | read where the line of sight crosses a set height under the base, stretched down the place's own vertical (`shaftStreakQ`) | `heap-hull-test` 6 (`--break streak`) |
+| the lenses asked of the model every frame | **no longer holds**: asked again only when the clock has moved on (`LENS_EVERY`) | nothing (their appearing at full strength is not looked at) | - |
+| Earth: the near volume cuts heaps by another rule than its far shell | **holds, NOT mended** | the volume cuts Earth's heaps at the cover itself with the lobes eating the edge (`skyPlainAt`); the shell and the shade cut at `skyCarve(cover)` with the lobes added to the noise (`cloudHeap`). One of the two must change and either changes how Earth's clouds look: that needs pictures of Earth, and this machine has no mirror of Earth's map tiles. Say which side is to give way and it is an hour's work with a parity check in `sky-system-test` | - |
+
+### Checks
+
+- `node scripts/heap-hull-test.mjs` (new, in `all-node-checks.sh`; 4 s): the shader's own text
+  for a line of sight against its JS twin (tone within 0.016, distance within 2 m); 240 lines
+  that go well inside a heap: 2 not drawn, none found late, and none of 1 435 clear lines
+  drawn; **a place on a heap seen from two eyes some hundreds of metres apart is the same tone**
+  (`--break eye`: a tone that takes the line of sight into account, fails); the bounds; whole
+  steps; the streaks.
+- `scripts/heap-sketch.mjs`: the surface from any place in 2 seconds, with the steps and reads a
+  line took (`--check`: against a march in 10 m steps).
+- `cloud-volume-test` and `fog-sheet-test` were run by nothing: both are in
+  `all-node-checks.sh` now.
