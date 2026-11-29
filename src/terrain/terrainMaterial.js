@@ -14,6 +14,7 @@ import { SHADE_READ_GLSL, SHADE_WET_GLSL, CLOUD_SHADE_UNIFORMS, CLOUD_WET_UNIFOR
 import { GRASS_GLSL, FLOWERS_GLSL, GRASS_GROUND, KINDS } from '../life/grassRules.js';
 import { PAINT_LEAF } from '../life/trees.js';
 import { FAR_GREEN_GLSL, CROWN_GLSL } from '../life/farTreeForm.js';
+import { gladeGlsl } from '../life/glade.js';
 import { FAR_GROUND } from './farGround.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { FROM_AIR_GLSL } from '../render/fromAir.js';
@@ -457,6 +458,7 @@ float farCrownTilt(bool stand) { return stand ? 0.2 : 0.3; }
 // Arithmetic only.
 uniform float uCrownTones;      // 1: this, 0: the canopy between the far trees as lit as their crowns, as before (?debug=crowntonesoff)
 ${CROWN_GLSL}
+${gladeGlsl()}
 float farGapShade(float cover, float tall, float su) { return min(crownNeighbour(0.45 * tall, cover, su), 0.85); }
 // The grass the ground wears beyond its blades, and under them: dry 0..1, grain: a read of
 // the detail tile (0..1).
@@ -889,33 +891,30 @@ void main() {
     }
     albedo = mix(albedo, leaves, shellW * ownC);
     shellOut = shellW;
-    // (the dark between the far trees' crowns: farGapShade, above main)
-    {
-      // (by how steeply the wood is looked down on, from 7 degrees to 44, a long even fade: the
-      // gaps show as far as one looks down into them, and a short fade, 17 to 37 degrees, was a
-      // line across the wood from 400 m, dark on the near side of it; and out to 2 to 3.5 km: at a shallow
-      // angle one sees the crowns' sides one before another, not the gaps, and further off the
-      // far trees are too thin on the canopy to be its light: the wood from 1 km up, 3 km off
-      // at 15 degrees, went to dark teal blotches with no crowns in them)
-      float kGap = uCrownTones * shellW * smoothstep(0.12, 0.7, dot(V, up)) * smoothstep(250.0, 500.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
-      if (kGap > 0.0) { float left = farGapShade(vShell, canopyTall, dot(up, uSunDir)); shadow *= mix(1.0, left, kGap); ao *= mix(1.0, 0.85, kGap * (1.0 - left)); }          // (and a little less of the sky: a gap is a hollow)
-    }
-    ao *= mix(1.0, 0.72 + 0.5 * clamp(c1.b + c2.b, -0.4, 0.5), vShell * ownC);
-    // (the clumps: their light and shade on whatever colour the wood has there, its own or,
-    // beyond 19 km, the map's; tilted a little toward their own light)
-    if (kz > 0.0) {
-      N = normalize(N + (uTanU * cz.x + uTanV * cz.y) * (0.25 * kz * shellW));
-      albedo *= mix(1.0, (0.48 + 0.8 * smoothstep(0.0, 0.55, cz.z)) * (0.8 + 0.4 * cz.w) / ${FAR_GROUND.clumpMean.toFixed(3)}, kz * shellW);
-    }
   }
-  // A clearing in a wood, seen from the air, is a glade: the meadow's gold and green, not the
-  // forest floor's grey-sage litter in the canopy's shade ("holes in the picture"). Wherever
-  // the land carries trees and the ground shows between them, from 250 m off and from above.
+  // THE GROUND UNDER A WOOD, LOOKED DOWN ON: one answer near and far, with the canopy raised
+  // or not. Where the trees' own rule leaves a glade (life/glade.js, gladeAt: the rule the
+  // trees are placed by) it is the meadow's gold and green in the Sun; everywhere else in a
+  // closed wood it is the dark between the crowns (farGapShade, above main: by the cover and
+  // the Sun, taken from the Sun's light). It was two answers with the near trees' radius
+  // between them: within it, where no canopy is raised, every gap of a closed wood was
+  // painted as a glade, a bright lawn under dark crowns; beyond it the gaps were dark.
+  // By how steeply the ground is looked down on (from the ground nothing changes), and from
+  // where the near shadow map's own shadows of the trees end (120 to 150 m) outward.
   if (canopyTall > 0.3) {
-    // (only where the canopy is open: the canopy's own weight is worked out at the vertices,
-    // and a little under full across a wood, so a share of it drew the glade's colour in
-    // straight-edged facets along the triangles)
-    float glade = smoothstep(0.45, 0.15, shellOut) * smoothstep(250.0, 500.0, dist) * smoothstep(0.15, 0.35, dot(V, up)) * flatW;
+    float downW = smoothstep(0.12, 0.7, dot(V, up));
+    // (how closed the wood is here: the raised canopy's share, or by the trees' height where none is raised)
+    float closedW = max(shellOut, smoothstep(6.0, 16.0, canopyTall) * flatW);
+    float gl = 0.0;
+    if (uCrownTones > 0.5 && downW > 0.0 && dist > 120.0 && dist < 6000.0) gl = gladeAt(up * uPlanetRadius);
+    float kGap = uCrownTones * closedW * (1.0 - gl) * downW * smoothstep(120.0, 150.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
+    if (kGap > 0.0) { float left = farGapShade(closedW, canopyTall, dot(up, uSunDir)); shadow *= mix(1.0, left, kGap); ao *= mix(1.0, 0.85, kGap * (1.0 - left)); }          // (and a little less of the sky: a gap is a hollow)
+    // (the glade's colour: where the rule says glade; and, as before, where the land's cover
+    // map leaves the canopy open beyond the near trees. Only where the canopy is open or a
+    // glade: the canopy's own weight is worked out at the vertices, and a little under full
+    // across a wood, so a share of it drew the glade's colour in straight-edged facets)
+    float open = uCrownTones > 0.5 ? max(gl, smoothstep(0.45, 0.15, closedW)) : smoothstep(0.45, 0.15, shellOut);
+    float glade = open * smoothstep(250.0, 500.0, dist) * smoothstep(0.15, 0.35, dot(V, up)) * flatW;
     if (glade > 0.0) {
       albedo = mix(albedo, grassColour(uGrassTone.x, 0.62) * mapTint * (0.85 + 0.3 * d0.b), 0.85 * glade);
       ao = mix(ao, ao / mix(1.0, 0.55, canopyShade), glade); canopyShade *= 1.0 - glade;
