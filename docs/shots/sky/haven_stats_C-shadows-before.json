@@ -1,0 +1,31 @@
+{
+  "ledge": {
+    "weather": "",
+    "trees": "0 (0k triangles)",
+    "farTrees": "47592 standing (84965 handed to the GPU)",
+    "farRocks": "22 in view of 71 all round, in 7 tiles (3 draw calls, 1k triangles; 94 handed to the GPU)",
+    "water": "z2: 105 rivers, 499 m3/s (no inflow); z5: 34 rivers, 153 m3/s; z8: 17 rivers, 3 m3/s",
+    "stale": 0,
+    "tilesBusy": false,
+    "refreshQ": 0,
+    "rings": 3,
+    "tileFails": 0,
+    "busyW": 0,
+    "calls": 74,
+    "triangles": 872979,
+    "chunks": 77,
+    "loaded": 218,
+    "visited": 218,
+    "wanted": 0,
+    "lodScale": 1,
+    "avgBuildMs": 45.4,
+    "exposure": 7.966,
+    "surface": [
+      0.813,
+      0.577
+    ],
+    "frame": 112,
+    "wait": "",
+    "sky": "low wind 11.9 m/s toward 84 deg"
+  }
+}

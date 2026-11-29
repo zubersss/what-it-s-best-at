@@ -485,8 +485,8 @@ if (BREAK === 'clock') {
 // ---- 9. the governor ---------------------------------------------------------------------------------
 {
   // (the order of fix/governor10, the tenth phone results: the steps that bought nothing go last)
-  const LADDER = ['grass-mid', 'trees-far', 'far-trees', 'tree-leaves', 'grass', 'pollen', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'terrain-1', 'terrain-2', 'cloud-shade-coarse', 'clouds', 'far-relief', 'cloud-volume', 'cloud-steps', 'cloak', 'fine-shadows', 'bloom', 'detail', 'soft-shadows', 'contact', 'edge-glow', 'dust', 'rocks', 'far-rock-shadows', 'far-rocks', 'rain', 'leaves', 'sun-beams', 'air-shadow', 'tree-shadows'];
-  check(FEATURE_STEPS.map((f) => f.id).join(',') === LADDER.join(','), "the governor's ladder: as it was, with the plan's four sky steps (cloud-upper, rain-shafts, cloud-shade-rate in the second group, cloud-shade-coarse before 'clouds')");
+  const LADDER = ['grass-mid', 'trees-far', 'far-trees', 'tree-leaves', 'grass', 'pollen', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'terrain-1', 'terrain-2', 'cloud-shade-coarse', 'far-relief', 'cloud-volume', 'cloud-steps', 'cloak', 'fine-shadows', 'bloom', 'detail', 'soft-shadows', 'contact', 'edge-glow', 'dust', 'rocks', 'far-rock-shadows', 'far-rocks', 'rain', 'leaves', 'sun-beams', 'air-shadow', 'tree-shadows'];
+  check(FEATURE_STEPS.map((f) => f.id).join(',') === LADDER.join(','), "the governor's ladder: as it was, with the plan's four sky steps (cloud-upper, rain-shafts, cloud-shade-rate in the second group, cloud-shade-coarse in the place of 'clouds', which went when package C landed)");
   // the plan's four: through the sky's setters; not live and not built while their parts are stand-ins
   {
     const four = ['cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'cloud-shade-coarse'], sk = new SkySystem({ terrain: terrain(), parts: fakeParts() });
@@ -497,9 +497,9 @@ if (BREAK === 'clock') {
     check(calls4.length === 8 && passed && sk.clouds.shadows !== false, `the plan's four sky steps go through the sky's setters and are passed by (not live, not built) while their parts are stand-ins; 'cloud-shade-coarse' does not take the shadows away (${calls4.join(' ')})`);
   }
   const calls = [], app = { sky: { setSaving(id, off) { calls.push(`${id}:${off}`); } } };
-  for (const id of ['cloud-steps', 'clouds', 'cloud-volume', 'rain']) { const f = FEATURE_STEPS.find((x) => x.id === id); f.apply(app, true); f.apply(app, false); }
+  for (const id of ['cloud-steps', 'cloud-volume', 'rain']) { const f = FEATURE_STEPS.find((x) => x.id === id); f.apply(app, true); f.apply(app, false); }
   if (BREAK === 'ladder') calls.pop();
-  check(calls.join(',') === 'cloud-steps:true,cloud-steps:false,clouds:true,clouds:false,cloud-volume:true,cloud-volume:false,rain:true,rain:false', `the cloud and rain steps go through the sky's setters: ${calls.join(' ')}`);
+  check(calls.join(',') === 'cloud-steps:true,cloud-steps:false,cloud-volume:true,cloud-volume:false,rain:true,rain:false', `the cloud and rain steps go through the sky's setters: ${calls.join(' ')}`);
   const parts = fakeParts(), sky = new SkySystem({ terrain: terrain(), parts });
   sky.setWorld(haven, DATA);
   let ok = true; const why = [];

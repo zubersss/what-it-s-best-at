@@ -461,5 +461,19 @@ float one(vec3 rel) { return cloudShade(rel); }`;
   check(!bad.length, `6. the ground, the trees' shade and the far rocks read the one atlas and none of them works the cloud rule out again${bad.length ? ': ' + bad.join('; ') : ''}`);
 }
 
+// ---- check 7: the atlas does not hang on a cloud map, and its parts are where the sky holds them
+if (M) {
+  const st = M.shadeStrength;
+  const field = st({ mapStrength: 0, fieldLive: true, fieldStrength: 0.85 });
+  const map = st({ mapStrength: 0.85, fieldLive: false });
+  const offs = [st({ mapStrength: 0.85, fieldLive: true, fieldStrength: 0.85, off: true }), st({ mapStrength: 0.85, fieldLive: true, fieldStrength: 0.85, noClouds: true })];
+  check(field === 0.85 && map === 0.85 && offs.every((x) => x === 0), `7. with a live field the shadows are cast with no cloud map loaded (${field}); without a field, by the map's (${map}); none with the shade left out or debug=noclouds (${offs.join(', ')})`);
+  const { readFileSync } = await import('node:fs');
+  const sky = readFileSync(new URL('../src/sky/skySystem.js', import.meta.url), 'utf8'), gov = readFileSync(new URL('../src/perf/governor.js', import.meta.url), 'utf8'), app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  const wired = /this\.probe = parts\.probe \?\? this\.treeShade\.probe/.test(sky) && /treeShade\.partOut\?\.\(id, out\)/.test(sky) && /lander: this\.lander\?\.position/.test(app);
+  check(wired, "7. the sky system holds the shade map's probe, hands it the lander's place, and the benchmark's cloud-shade part reaches the atlas");
+  check(!/id: 'clouds'/.test(gov), "7. the governor's ladder has no step that takes every cloud shadow away ('clouds'): cloud-shade-coarse is in its place");
+} else check(false, '7. no atlas');
+
 console.log(failed ? `cloud-shade-test: ${failed} FAILED` : 'cloud-shade-test: all passed');
 process.exit(failed ? 1 : 0);

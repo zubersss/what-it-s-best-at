@@ -23,7 +23,13 @@ export const NATIVE = 3088 * 1440, VS = 1000 / 60;
 // (3.0, 4.1), cloud-volume (2.0 ledge, 3.7 air), grass-mid (1.4, 4.5), pollen (1.3, 9.1 ->
 // taken as 1.5). Everything else 0 (cloak is page work: it cannot shorten a GPU-bound frame).
 // cloud-steps buys only while the cloud volume is drawn.
-const GROUND_BUYS = { 'far-relief': 3.5, clouds: 2.5, 'far-rock-shadows': 2.0, 'cloud-volume': 2.0, 'grass-mid': 1.4, pollen: 1.0, grass: 0.5, 'cloud-steps': 0.6 };
+// (sky C: the clouds' shadows are now one atlas, fixed to the world, that every lit thing reads:
+// the plan's estimate is 0.5 to 1.2 ms where the tenth table had 2.7 to 5.5. Until the phone
+// measures it, the ground views below are taken ATLAS_SAVES ms lighter than the tenth results,
+// and the 'clouds' step - which took every shadow away - is gone; 'cloud-shade-coarse' buys
+// the plan's 0.5 of what is left.)
+export const ATLAS_SAVES = 1.7;
+const GROUND_BUYS = { 'far-relief': 3.5, 'cloud-shade-coarse': 0.5, 'far-rock-shadows': 2.0, 'cloud-volume': 2.0, 'grass-mid': 1.4, pollen: 1.0, grass: 0.5, 'cloud-steps': 0.6 };
 const AIR_BUYS = { 'cloud-volume': 3.7, 'far-relief': 2.1, 'cloud-steps': 0.6 };
 
 // Two readings of the same phone results (they cannot be told apart from frame lengths that
@@ -32,11 +38,11 @@ const AIR_BUYS = { 'cloud-volume': 3.7, 'far-relief': 2.1, 'cloud-steps': 0.6 };
 //  pixels: they are mostly the mean GPU time sitting at the 33 ms line (pixels and savings cure)
 export const MODELS = {
   own: {
-    'haven:ledge': { A: 24.2, S: 2.06, sd: 1.6, q: 0.17, buys: GROUND_BUYS, trees: false, ff: false },
-    'haven:sun': { A: 23.0, S: 2.06, sd: 1.6, q: 0.06, buys: GROUND_BUYS, trees: true, ff: true },
-    'haven:wall': { A: 21.0, S: 2.06, sd: 1.6, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
-    'haven:ship': { A: 24.5, S: 2.06, sd: 1.6, q: 0.20, buys: GROUND_BUYS, trees: false, ff: true },
-    'haven:dusk': { A: 21.0, S: 2.06, sd: 1.6, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:ledge': { A: 22.5, S: 2.06, sd: 1.6, q: 0.17, buys: GROUND_BUYS, trees: false, ff: false },
+    'haven:sun': { A: 21.3, S: 2.06, sd: 1.6, q: 0.06, buys: GROUND_BUYS, trees: true, ff: true },
+    'haven:wall': { A: 19.3, S: 2.06, sd: 1.6, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:ship': { A: 22.8, S: 2.06, sd: 1.6, q: 0.20, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:dusk': { A: 19.3, S: 2.06, sd: 1.6, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
     'haven:flight': { A: 21.0, S: 0.75, sd: 1.6, q: 0.04, buys: AIR_BUYS, trees: false, ff: false, grass: false },
     'moon:descend': { A: 20.0, S: 1.5, sd: 1.6, q: 0.03, buys: {}, moon: true },
     'moon:ledge': { A: 21.5, S: 1.5, sd: 1.6, q: 0.24, buys: {}, moon: true },
@@ -47,11 +53,11 @@ export const MODELS = {
   },
   mixed: null,
   pixels: {
-    'haven:ledge': { A: 30.8, S: 2.06, sd: 2.0, q: 0.03, buys: GROUND_BUYS, trees: false, ff: false },
-    'haven:sun': { A: 31.2, S: 2.06, sd: 2.0, q: 0.02, buys: GROUND_BUYS, trees: true, ff: true },
-    'haven:wall': { A: 26.0, S: 2.06, sd: 2.0, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
-    'haven:ship': { A: 36.4, S: 2.06, sd: 2.0, q: 0.03, buys: GROUND_BUYS, trees: false, ff: true },
-    'haven:dusk': { A: 26.0, S: 2.06, sd: 2.0, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:ledge': { A: 29.1, S: 2.06, sd: 2.0, q: 0.03, buys: GROUND_BUYS, trees: false, ff: false },
+    'haven:sun': { A: 29.5, S: 2.06, sd: 2.0, q: 0.02, buys: GROUND_BUYS, trees: true, ff: true },
+    'haven:wall': { A: 24.3, S: 2.06, sd: 2.0, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:ship': { A: 34.7, S: 2.06, sd: 2.0, q: 0.03, buys: GROUND_BUYS, trees: false, ff: true },
+    'haven:dusk': { A: 24.3, S: 2.06, sd: 2.0, q: 0.0, buys: GROUND_BUYS, trees: false, ff: true },
     'haven:flight': { A: 27.5, S: 0.75, sd: 2.0, q: 0.01, buys: AIR_BUYS, trees: false, ff: false, grass: false },
     'moon:descend': { A: 24.0, S: 1.5, sd: 2.0, q: 0.01, buys: {}, moon: true },
     'moon:ledge': { A: 29.6, S: 1.5, sd: 2.0, q: 0.03, buys: {}, moon: true },

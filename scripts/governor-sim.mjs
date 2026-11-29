@@ -303,8 +303,11 @@ run('Desktop 1080p 60 Hz, strong GPU', { vsyncMs: 16.667, mode: 'smooth', native
   // repeats in a second view): far-relief 3.9, far-rock-shadows 3.0, clouds 2.7, cloud-volume
   // 2.0, grass-mid 1.4; every other saving bought nothing. Frames 34 ms at 1.6 MP with
   // everything on (the phone's ledge at its floor: a quarter to a half of the frames late).
-  const LEDGE = { 'far-relief': 3.9, 'far-rock-shadows': 3.0, clouds: 2.7, 'cloud-volume': 2.0, 'grass-mid': 1.4 };
-  const ledgeCost = (mp, g, t, gauss) => { let c = 30.8 + 2.06 * mp + 2.0 * gauss(); for (const id in LEDGE) if (g.isOff(id)) c -= LEDGE[id]; return c; };
+  // (sky C: the clouds' shadows as one atlas - the plan's estimate, until the phone measures it:
+  // the view 2.2 ms lighter than measured with the old shadows, and 'cloud-shade-coarse' buying
+  // the plan's 0.5 of what is left, in the place of 'clouds')
+  const LEDGE = { 'far-relief': 3.9, 'far-rock-shadows': 3.0, 'cloud-shade-coarse': 0.5, 'cloud-volume': 2.0, 'grass-mid': 1.4 };
+  const ledgeCost = (mp, g, t, gauss) => { let c = 28.6 + 2.06 * mp + 2.0 * gauss(); for (const id in LEDGE) if (g.isOff(id)) c -= LEDGE[id]; return c; };
 
   // (1) governor-1 and -2: Haven remembered at 1.82 MP (the phone started there: its first
   // step, at 6.2 s, was "down to 1.60 MP"), the opening view as measured: the savings that buy

@@ -53,7 +53,6 @@
 // map, and the far rocks' own reads. The reader is one texture read (two in a window's blend
 // band). The ground's fragment shader goes from 16 of 16 textures to 15.
 import * as THREE from 'three';
-import { G } from '../render/globals.js';
 import { localFrame } from '../core/ephemeris.js';
 import { makePassMaterial, fullscreenGeometry } from '../render/fullscreen.js';
 import { glslOnce, FIELD_GLSL } from '../weather/sky/format.js';
@@ -210,6 +209,16 @@ export function shadeLayer(st, layerNow, world) {
   if (st.world !== world) { st.world = world; st.layerR = 0; }
   if (!(st.layerR > 0) && layerNow > 0) st.layerR = layerNow;
   return st.layerR || layerNow || 0;
+}
+
+// How dark a full cloud shadow is this frame (0: no cloud casts one anywhere). Where the world's
+// weather is made by rule (the field is live) it is the field's own (uSkyLow.z, the world's
+// clouds.shadow), so the atlas does not hang on a cloud map having loaded; where there is no
+// field yet, the cloud layer's (clouds.shadow.x, which the shell sets once its map is in). Off:
+// debug=noclouds, or the benchmark leaving the cloud shade or every cloud out.
+export function shadeStrength({ mapStrength = 0, fieldLive = false, fieldStrength = 0, off = false, noClouds = false } = {}) {
+  if (off || noClouds) return 0;
+  return fieldLive ? fieldStrength : mapStrength;
 }
 
 // What a frame hands the readers (and the atlas's own pass): plain arrays, the very numbers the
@@ -578,11 +587,10 @@ export class CloudShade {
     this.worldMaterial = makePassMaterial(WORLD_FRAG, { ...rule, uShadeDraw: { value: new THREE.Vector4(0, 0, 0, S.WORLD_SAMPLES) } });
     this.worldMaterial.uniforms.uShadeLayer = rule.uShadeLayer;
     this.draw = this.material.uniforms.uShadeDraw.value;
-    // The probe: the atlas read back for the figure and the things lit with it. It belongs to
-    // the sky system's frame order (sky/skySystem.js calls probe.render after the shade map),
-    // and is kept here so that it is there whether or not that one holds it yet; where it is
-    // held there too, both write the same value.
+    // The probe: the atlas read back for the figure and the things lit with it. The sky system
+    // holds it as its `probe` part and calls it after this one (sky/skySystem.js).
     this.probe = new ShadeProbe(this);
+    this.out = false;
   }
 
   // Before the main picture (sky/skySystem.js, beforeScene). rig: the camera rig; sun: the Sun's
@@ -593,10 +601,11 @@ export class CloudShade {
     const R = sky?.R || rig.world?.radius || (rig.pos.length() - (rig.agl || 0));
     // (how dark a full shadow is: 0 when no cloud casts one - no clouds at all, the part left
     // out of the benchmark, or the governor's old 'clouds' step)
-    const strength = sh.uCloud?.value?.x || 0;
+    const SL = SKY_UNIFORMS.uSkyLow.value;
+    const strength = shadeStrength({ mapStrength: sh.uCloud?.value?.x || 0, fieldLive: SL[3] > 0.5, fieldStrength: SL[2], off: this.out, noClouds: !!sky?.noClouds });
     if (!renderer || !(strength > 0) || !R) { U.uShadeSun.value.w = 0; return; }
     // the cloud layer the old rule's pattern is read at, held still against the world
-    this.layer.x = shadeLayer(this.st, sh.uCloud.value.y, sky?.world ?? null);
+    this.layer.x = shadeLayer(this.st, sh.uCloud.value.y > R ? sh.uCloud.value.y : 0, sky?.world ?? null);
     shadeStep(this.st, rig.pos, R);
     this.st.near = this.near;
     shadeUniforms(this.st, rig.pos, sun, R, strength, this.u);
@@ -640,11 +649,6 @@ export class CloudShade {
     renderer.setRenderTarget(keep);
     renderer.setViewport(this._vp); renderer.setScissor(this._sc); renderer.setScissorTest(scissorWas);
     renderer.autoClear = auto;
-    // the figure and the things near it: the atlas at their own places, read back (1 to 3 frames
-    // late in play, at once in a picture)
-    this.probe.render({ renderer, rig, sky });
-    const pv = this.probe.value;
-    if (pv && !sky?.noClouds) { G.uWeather.value.x = pv.sun; G.uWeather.value.y = pv.sky; }
   }
 
   _pass(renderer, material, x, y, w, h, scissor) {
@@ -664,6 +668,13 @@ export class CloudShade {
   }
   live(id) { return (CLOUD_SHADE_UNIFORMS.uShadeSun.value.w || 0) > 0 && (id === 'cloud-shade-rate' || id === 'cloud-shade-coarse'); }
   has(id) { return id === 'cloud-shade-rate' || id === 'cloud-shade-coarse'; }
+  // the benchmark's parts: the cloud shade (or every cloud) left out - no shade anywhere
+  partOut(id, out) {
+    if (id !== 'cloud-shade' && id !== 'clouds-all') return;
+    (this.outs ||= new Set())[out ? 'add' : 'delete'](id);
+    this.out = this.outs.size > 0;
+    this.probe.partOut('cloud-shade', this.out);
+  }
 
   dispose() { this.target.dispose(); this.material.dispose(); this.worldMaterial.dispose(); this.probe.dispose(); }
 }
