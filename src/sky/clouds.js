@@ -146,7 +146,7 @@ void main() {
       float hi = L.z + yi * depth;
       vec3 pp = uHeights == 1 ? planetPos : planetPos + rd * ((hi - h0) * inv);
       vec3 qs = skyToLow(uCloudSteer, pp) * uSkyLow.x;
-      vec3 qf = skyFormQ(qs, normalize(qs), share);
+      vec3 qf = skyFormQ(qs, normalize(qs), share, uSkyLow.y * uSkyLow.x);
       float low = skyMassLow(tCloudNoise, qf);
       vec2 n = skyMassOf(skyLowNoise2(tCloudNoise, qf, uSkyLow.y + hi, uCloudRise.x), low);
       // (a sheet thinner than the layer lies at its foot: asked at a height inside it)
@@ -169,7 +169,7 @@ void main() {
       float yM = yHit / wHit, mu0s = max(dot(up, uSunDir), 0.0);
       vec3 ps = pMid + uSunDir * 450.0;
       vec3 q1 = skyToLow(uCloudSteer, ps) * uSkyLow.x;
-      float d1 = skyHeapAt(skyMass(tCloudNoise, skyFormQ(q1, normalize(q1), share), length(ps), uCloudRise.x), L.x, yMid + 450.0 * mu0s / depth);
+      float d1 = skyHeapAt(skyMass(tCloudNoise, skyFormQ(q1, normalize(q1), share, uSkyLow.y * uSkyLow.x), length(ps), uCloudRise.x), L.x, yMid + 450.0 * mu0s / depth);
       float sunward = clamp(0.5 + (dMid - d1) * 2.2 + (yM - 0.42) * 1.1 - 0.3 * dot(rd, uSunDir) * (1.0 - yM), 0.0, 1.0);
       float inSun = smoothstep(0.4, 0.56, sunward);
       vec3 shade = vec3(${TONE.SHADE_TINT.map(glf).join(', ')}) * (${glf(TONE.SHADE)} * mix(${glf(TONE.UNDER)}, 1.0, smoothstep(0.02, 0.3, yM)));

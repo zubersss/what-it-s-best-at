@@ -110,6 +110,7 @@ uniform float uLayerOn;        // 0 at the governor's last step: the field's own
 uniform vec4 uBolt[BOLTS];     // flashes inside the cloud: xyz where (from the camera, m), w how bright
 uniform vec4 uShaft;           // x 0 no rain shafts, 1 the cells' alone, 2 the field's rain as well; y 1 while they are thinned (the governor), z the streaks' phase (0..1), w the highest base in reach (m)
 uniform float uShaftTop;       // m over the sea: the highest raining base in reach (nothing above it rains)
+uniform float uStormLook;      // 1: the storm's own tones (cloudLook.js STORM_*), 0: as before
 uniform float uCellZ[CELL_SLICES + 1];   // (the surface on) where the slices of the sheets, the storm cells and the rain between HULL.NEAR and the reach begin and end (m)
 uniform vec4 uHull;            // x 1: beyond HULL.NEAR the layer's cloud is drawn as a surface (sky/heapHull.js), 0: marched as before; y a pixel of a slice's picture (radians); z the most steps a line of sight may take to find it; w 1 while a sheet stands within reach (the three slices behind the surface's then march the sheets)
 in vec2 vUv;
@@ -251,13 +252,26 @@ void cloudCellAdd(int k, vec3 p, float d, float dt, float t, float y) {
   chord *= 1.0 - 0.9 * smoothstep(-${glf(K.CELL_TURN)}, ${glf(K.CELL_TURN)}, cloudCellFacing(k, p) + 0.1 + ${glf(K.CELL_TURN_LUMP)} * (gCellN - 0.5));
   // the painter's two tones for the tower's own cauliflower (a short chord toward the Sun is a
   // face turned to it), and under them the slate that comes with the depth of the whole tower
-  float lit = mix(${glf(K.CELL_SHADE)}, 1.0, 1.0 - smoothstep(${glf(K.CELL_FACE0)}, ${glf(K.CELL_FACE1)}, chord));
-  lit *= mix(1.0, ${glf(K.CELL_FLOOR)} / ${glf(K.CELL_SHADE)}, smoothstep(${glf(K.CELL_LIT)}, ${glf(K.CELL_DEEP)}, chord));
+  float face = 1.0 - smoothstep(${glf(K.CELL_FACE0)}, ${glf(K.CELL_FACE1)}, chord);
+  float lit = mix(mix(${glf(K.CELL_SHADE)}, ${glf(K.STORM_SHADE)}, uStormLook), 1.0, face);
+  lit *= mix(1.0, mix(${glf(K.CELL_FLOOR)} / ${glf(K.CELL_SHADE)}, ${glf(K.STORM_FLOOR)} / ${glf(K.STORM_SHADE)}, uStormLook), smoothstep(${glf(K.CELL_LIT)}, mix(${glf(K.CELL_DEEP)}, ${glf(K.STORM_DEEP)}, uStormLook), chord));
   float dark = 1.0 - lit;
-  vec3 tint = mix(vec3(1.0), vec3(${glf(K.CELL_TINT[0])}, ${glf(K.CELL_TINT[1])}, ${glf(K.CELL_TINT[2])}), dark * 0.9);
+  vec3 tint = mix(vec3(1.0), mix(vec3(${glf(K.CELL_TINT[0])}, ${glf(K.CELL_TINT[1])}, ${glf(K.CELL_TINT[2])}), vec3(${glf(K.STORM_TINT[0])}, ${glf(K.STORM_TINT[1])}, ${glf(K.STORM_TINT[2])}), uStormLook), dark * mix(0.9, 1.0, uStormLook));
   // (the sky's light is shut out of a tower as the Sun's is: a storm's base is slate, not a grey
   // that the sky keeps lighting)
-  cloudAdd(d * ${glf(K.CELL_DENSE)}, dt, lit, vec3(1.0), 1.0, mix(1.0, ${glf(K.CELL_SKY)}, dark), y, tint, ${glf(K.GROUND_HALF)}, p, t);
+  float skyK = mix(1.0, ${glf(K.CELL_SKY)}, dark), groundK = ${glf(K.GROUND_HALF)};
+  if (uStormLook > 0.0) {
+    // THE STORM'S OWN TONES. Dark by how much of the cell stands straight OVER this place: under
+    // kilometres of its own cloud the sky's light is gone whatever the height in the tower, and
+    // what comes up from the ground under it is the light of land in its shadow. And the side
+    // the Sun strikes is whiter than a heap's: the brightest thing in the frame.
+    float over = cellLight(k, p, normalize(p));
+    float roof = smoothstep(${glf(K.STORM_OVER0)}, ${glf(K.STORM_OVER1)}, over);
+    skyK = mix(skyK, mix(1.0, ${glf(K.STORM_SKY)}, max(dark, roof)), uStormLook);
+    groundK = mix(groundK, ${glf(K.STORM_GROUND)}, uStormLook);
+    lit *= mix(1.0, ${glf(K.STORM_LIT)}, uStormLook * face);
+  }
+  cloudAdd(d * ${glf(K.CELL_DENSE)}, dt, lit, vec3(1.0), 1.0, skyK, y, tint, groundK, p, t);
 }
 
 // ---- the rain below the base --------------------------------------------------------------------
@@ -335,7 +349,7 @@ float cloudLayerD(float t) {
   float share = skyLowShare(A, Lf);
   gLayY = (r - uSkyLow.y - Lf.z) / max(Lf.w - Lf.z, 1.0);
   if (!((cover > 0.01 || Lf.y > 0.01) && gLayY > 0.0 && gLayY < 1.0)) return 0.0;
-  vec3 qr = marchPattern(gCamQ, gDirQ, t), qf = skyFormQ(qr, normalize(qr), share);
+  vec3 qr = marchPattern(gCamQ, gDirQ, t), qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
   return layerAt(qf, r, cover, Lf.y, share, gLayY, true, skyMassLow(tCloudNoise, qf));
 }
 void cloudEntry(float t) {
@@ -418,7 +432,7 @@ void cloudStep(float t, float dt, bool far) {
     y = (r - uSkyLow.y - base) / depth;
     if ((cover > 0.01 || sheet > 0.01) && y > 0.0 && y < 1.0) {
       vec3 qr = marchPattern(gCamQ, gDirQ, t);
-      vec3 qf = skyFormQ(qr, normalize(qr), share);
+      vec3 qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
       // (a world without a field keeps its own rule: Earth's heaps as they were)
       if (uSkyLow.w > 0.5) { low = skyMassLow(tCloudNoise, qf); ld = layerAt(qf, r, cover, sheet, share, y, true, low); }
       else ld = density(qf, r, cover, y, true);
@@ -448,7 +462,7 @@ void cloudStep(float t, float dt, bool far) {
   // masses; and under a deep deck hardly any reaches the base.
   vec3 q2 = marchPattern(gCamQ, gDirQ, t) + gSunQ * (${glf(K.SUN_LOOK)} * uCloud.z);
   float y2 = y + ${glf(K.SUN_LOOK)} * gMu0 / depth;
-  vec3 q2f = skyFormQ(q2, normalize(q2), share);
+  vec3 q2f = skyFormQ(q2, normalize(q2), share, uSkyLow.y * uCloud.z);
   float dl = uSkyLow.w > 0.5 ? layerAt(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, sheet, share, y2, false, low) : density(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, y2, false);
   float sunward = clamp(0.5 + (d - dl) * 2.2 + (y - 0.42) * 1.1, 0.0, 1.0);
   float inSun = smoothstep(0.4, 0.56, sunward);
@@ -1009,7 +1023,7 @@ export class CloudVolume {
       uCamRight: { value: new THREE.Vector3() }, uCamUp: { value: new THREE.Vector3() }, uCamFwd: { value: new THREE.Vector3() },
       uProj: { value: new THREE.Vector4() }, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
-      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount,
+      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uStormLook: SKY_UNIFORMS.uStormLook,
       uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uShaft: { value: new THREE.Vector4(1, 0, 0, 0) }, uShaftTop: { value: 0 }, uLayerOn: { value: 1 }, uHull: { value: new THREE.Vector4(0, 0.01, HULL.STEPS, 0) }, uCellZ: { value: new Float32Array(CELL_Z.length + 1) },
     };
     const defs = { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, HAZE_UV: 1, SLICES, COLS, ROWS, NEAR_SLICES, BOLTS, CELL_MAX, HULL_SLICE, CELL_SLICES: CELL_Z.length };
