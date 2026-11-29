@@ -62,6 +62,69 @@ conversion). 30 findings: **21 hold, 3 hold in part, 6 are gone**.
 Sky C's 519e906 (the probe in the frame order, the lander's texel, shade without the cloud map,
 no `clouds` step): none of its code is in the tree; to be re-applied by hand (the brief's item 9).
 
-## 2. The mends
+## 2. The mends (in the brief's order)
 
-(none yet; in the brief's order)
+The checks are in `scripts/sky-review-test.mjs` unless another file is named; `--break <fault>`
+puts the fault back and the check fails (each seen to fail once).
+
+| Brief | Finding | Commit | What changed | Check (`--break`) |
+|---|---|---|---|---|
+| 1 | 3.1 trees shaded twice | 574e190 | `treeDefines`, `farForestDefines`: `OWN_CLOUD_SHADOW`, as the ground's | 1 (`twice`): a tree's Sun 0.850 with the probe at 1 and at 0.28; it was 0.238 |
+| 2 | 4.1, 1.6 the traveller's weather from cells at the snapshot's time | 9b98f38 | `model.js` `at()` takes the cells of t from the list the towers are drawn from (`skyField.js` hands it: `_cellsOf(t)`), through the very call they are drawn by (`cellGeometry(cell, R)`). The gusts' frame and the air's storminess are of t too | 2 (`snap`): rain across a snapshot's time 0.05 mm/h in 0.2 s (it was 29); storm dark 0.001 (0.48); wind 0.04 m/s (9.4); the rain at 123 wet places is the drawn shaft's to 0.000 mm/h |
+| 3 | 4.2 the storm's hold at any height | 9b98f38 | `storm.js` `cloudOverhead(alt, base, top)`; `weather.js` applies it to the storm, the overcast and the figure's fallback shade (Haven), and to Earth's overcast and storm for the picture | 3 (`height`): light 0.12 under the storm, 1.00 two km above its top and from orbit; no step climbing through; Earth the same |
+| 4 | 4.3 Earth's strokes without a foot | 9b98f38 | `weather.js` `_footOf`: the direction of the place struck, the ground under the traveller, at least 200 m of channel (as the stroke before the ribbons was drawn); the light on the land flickers by the ribbon's own rule (`boltFlicker`); no strokes under `debug=noclouds` | 4 (`nofoot`): 13 strokes in a minute of a cloudburst, 0 vertices not a number (9 012 before) |
+| 5 | 3.2 the atlas not tracing down | 9b98f38 | `skyGlsl.js` `skyShade`: the step along the Sun's ray is signed; `cloudShade.js`: the fog read where the ray crosses its top (one more read of map C a texel) | 5 (`uponly`): 175 places under a deck at 800 m, 0 wrong (68 before: the shadow lay from -7 600 to -3 400 m, due at -1 941) |
+| 6 | 1.4 fast and backwards clocks, the jump | 977d3e9 | `skyField.js` `update(t, rate)`: the jump test against the rate before the frame; the step held until the rate changes by a third; the next snapshot asked ahead (`AHEAD_S`); four strips a frame from x30; `RATE_LEAD` 1.5; the fade's clock from the first blend after the jump. The sky system hands over the clock's rate | `sky-slots-test.mjs` (`slow`, `nojump`): with a worker of 0.5 s a snapshot the maps are of the clock's moment in 100 % of frames at x60, x600, x3600, x-600, x-3600 (before: 10 %, 0 %, 0 %); a 2 h jump fades in over 1.9 s and asks 2 snapshots |
+| 7 | 1.5 cells popping by window | b4b717c | `cells.js` `candidates`: listed two reaches each way, so `blocked` is whole wherever `capped` reads it | 6 (`narrow`): 576 moments over four days, 0 differ from a day-wide window (84 before); 19 cells of the storm afternoon, none first seen grown, none gone early |
+| 8 | 3.6, 5.3 nothing reset on a world switch | b4b717c | `CloudShade.setWorld()` from `SkySystem.setWorld`; the wet flag nought whenever no cloud casts | 7 (`switch`), on the real sky system |
+| 8 | 3.4 `cloud-shade-rate` a texel aside | b4b717c | the saving halves the middle window's refresh for drift, and never holds it back after a lattice step | 8 (`ratehold`): 0 frames of 400 behind (200 before); still drawn half as often standing |
+| 8 | 3.3 Earth's sky light forced to 1 | b4b717c | the probe's sky channel is taken only where the atlas has one (`_probeSky`: a live field) | 10 (`earthsky`): Earth 0.40 (the weather's), Haven the probe's |
+| 9 | sky C's 519e906 | b4b717c | by hand: the probe is the sky system's part, drawn after the atlas, with the lander's place (`app.js`); `shadeStrength` (the field's own strength where there is one); `partOut` reaches the atlas | 9 (`noprobe`) |
+| 10 | 3.5, 5.2 the `clouds` step | b4b717c | it leaves out the heaps' own shadows (and their noise in the atlas) and keeps the sheets', the storm towers' and the fog's: `skyShadeOf(p, toSun, heaps)`, `uShadeLayer.y`. `buys` 0.5, a guess until the phone's cost test reads it | 11 (`cloudsoff`); `sky-system-test` (the ladder), `npm run govsim` |
+| 11 | 4.8 `bolt-glow` | b4b717c | in `SKY_SAVINGS`, on the ladder after `rain`, live while a stroke is drawn | 9 |
+| 11 | 5.5 'all the clouds' leaving sky drawn | b4b717c | `partOut('clouds-all')` takes the shells, the fog, the lenses and the shade | 9 |
+| 11 | 5.4 tests on stand-ins | b4b717c | checks 7 to 11 run on the game's own `SkySystem` built in Node (only the cloud shell stood in); `sky-system-test`'s two checks that asserted the stand-ins' state reworded | 9 |
+| 11 | 4.5 thunder to the base | a4a6086 | `storm.js` `channelNearest`; `weather.js` `_nearOf` for the thunder, the land's light and the choice of a picture's stroke | 12 (`base`): 1.45 s for a stroke 500 m off (5.04 before, with a base 1 500 m up) |
+| 11 | 4.6 strokes ending in the air | a4a6086 | `weather.js` `_groundOf`: the game's own height at the strike (the sky system hands `terrain.hs`), once a stroke | 12 (`landfoot`) |
+
+
+### What a player sees differently (every behaviour change)
+
+- **Haven, trees**: woods no longer go dark, all of them at once, when the traveller walks
+  into a cloud's shadow; a tree in the same shadow as the traveller is as dark as the ground
+  under it (it was 3.6 times darker).
+- **Haven, storms**: the rain, the wind and the dark at the traveller follow the drawn storm
+  smoothly (they stepped every two minutes) and the rain is where the drawn shaft is. *The
+  lean and the drifting shaft that only `at()` had are gone* (the towers were always drawn
+  upright): to lean the storms, give the cells a `tilt` and a `shaft` in `model.js` `cellsOf`;
+  the drawing, the shade and `at()` then all take it.
+- **Haven and Earth, above the weather**: no dark, grey, graded picture from above a storm or
+  from orbit over one; flying up through a storm the picture clears through the cloud.
+- **Earth**: strokes of lightning are drawn again; under overcast and storms the land's sky
+  light is the weather's again (0.28 to 0.4, it had been 1).
+- **Haven, cloud shadows**: the shadow of low cloud (bases under 2 500 m) and of fog lies
+  under its cloud along the Sun's ray (it lay up to 3.9 km toward the Sun).
+- **Clock run fast or backwards, bookmarks**: the cloud maps follow the clock at every rate
+  (they froze at x600 and x3600); a jump of the clock fades the new sky in over two seconds.
+  At x600 the maps are blended between snapshots 16 minutes apart, at x3600 an hour and a half.
+- **Storm cells**: which cells exist is now the same from every window. *Some cells of the old
+  game are gone and some new ones are there* (one window in eight differed); the storm of the
+  storm bookmark is unchanged (`sky-model-test` passes, its scene days too).
+- **World to world**: no wet patches of Haven on the Moon, no old cloud shadows on the next globe.
+- **The governor**: with `clouds` taken (and at `debug=floor`) the land under a storm, a deck
+  or fog stays in shade; only the fair-weather heaps' own shadows go. `cloud-shade-rate` no
+  longer flicks far shadows sideways. The strokes have a step.
+- **Thunder**: a near stroke cracks at once (delay by the channel's distance), and strokes end
+  on the ground that is drawn.
+
+### Left for the owning session or another helper
+
+- `haven_clouds_4096.jpg` is no longer needed for the shadows (the atlas's strength is the
+  field's); whether the shell still needs it loaded is `clouds.js`, Part 2's file.
+- The towers' shade in the atlas starts at the atlas's sphere (2 500 m): the slab of a tower
+  between its base and 2 500 m is not counted for places on low ground (bases at the storm
+  hour stand at 3 300 m, so nothing shows today).
+- Not done: 1.7 / 4.7 (a moment worked out a frame for `strikes`, a snapshot allocated a
+  snapshot time, Earth's `at()` copying its snapshot under `sky:model`), 1.8 (the sea fog's
+  seam), 5.6 (the far sea and grass following the wind at the traveller), 3.7
+  (`cloud-shade-test` check 4's stand-in). See part 3 as they land.
