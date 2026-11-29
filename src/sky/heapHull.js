@@ -65,6 +65,14 @@ export const HULL = Object.freeze({
   // top is the sheet's to show: the surface is not laid there (DECK_IN0/1: the heights in the
   // sheet's own depth between which it comes out of the sheet).
   DECK_IN0: 0.82, DECK_IN1: 1.02,
+  // A HEAP BEHIND A DECK. The slices of the sheets are laid as sheets where they begin, and the
+  // part of the surface that lies in a slice's distances after it: so of the deck in a heap's own
+  // slice, all is behind the heap, also what stands in front of it. The search knows better: on
+  // its way to the hull it reads the field at every step, and adds up the sheet it passes through
+  // since the slice began (how solid: the sheet's body times VEIL_D, inside its slab; veilK a
+  // metre). What that leaves of the line of sight is what the heap keeps (hullUncutJS puts it
+  // into the small picture so that the clean cut gives it back).
+  VEIL_D: 0.6, VEIL_IN: 0.15,   // (VEIL_IN: the veil over which the small picture's number goes from the edge's own ramp to the cut's undoing: with no deck in the way a heap's edge is as it was)
   CUT0: 0.26, CUT1: 0.4, // the clean edge, cut from the small picture's own ramp when it is laid, at the screen's own pixels
 });
 
@@ -152,23 +160,40 @@ export const hullSolidJS = (g) => clamp(g * HULL_SOLID, 0, 1);
 // alpha], and in `count` (if given) the steps and texture reads it took.
 //   c: { maps, noise, u (uSkyLow, uCloudSteer, uCloudRise), sun (unit, toward it), reach }
 //   px: a pixel of the small picture (radians)
-export function hullSightJS(c, o, dir, a, b, px, count = null, budget = HULL.STEPS) {
+//   veil: null, or { k: how fast a sheet's cloud takes light out (1/m), z: [the distances at which the sheets' slices begin] }
+export function hullSightJS(c, o, dir, a, b, px, count = null, budget = HULL.STEPS, veil = null) {
   const pa = [o[0] + dir[0] * a, o[1] + dir[1] * a, o[2] + dir[2] * a], ra = Math.hypot(pa[0], pa[1], pa[2]);
   const sinE = (dir[0] * pa[0] + dir[1] * pa[1] + dir[2] * pa[2]) / ra;
   const at = (t) => { const r = hullLowJS(c.maps, c.noise, c.u, [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t], true, c.reach, t, null, sinE); if (count) count.reads += r.reads; return r; };
   const out = [0, 0, 0, 0];
-  let t = a, prev = a, steps = 0, through = 1;
+  let t = a, prev = a, steps = 0, through = 1, cutThrough = 1, veilMost = 0;
+  // (the sheet passed through since the slice the place stands in began: tau; and before the last step: tauPrev, dPrev)
+  let tau = 0, tauPrev = 0, dPrev = 0;
+  const sheetD = (m) => (veil && !m.gap && m.y > 0 && m.y < m.share * (C.SHEET_TOP + 0.5 * C.SHEET_LUMP) ? HULL.VEIL_D * sstep(C.SHEET_BODY0, C.SHEET_BODY1, m.sheet) : 0);
+  const pass = (m, from, to) => {            // a step from `from` to `to` through the sheet as it is at `from`
+    const d = sheetD(m);
+    tauPrev = tau; dPrev = d;
+    let t0 = from;
+    if (veil) for (const z of veil.z) if (from < z && to >= z) { tau = 0; tauPrev = 0; t0 = z; }
+    tau += veil ? veil.k * d * (to - t0) : 0;
+  };
   for (let hit = 0; hit < HULL.HITS; hit++) {
     let found = false;
     for (; steps < budget && t < b; steps++) {
       const m = at(t);
       if (m.g > 0) { found = true; break; }
-      prev = t; t += hullStepJS(m, t, px, sinE);
+      const dt = hullStepJS(m, t, px, sinE);
+      pass(m, t, t + dt);
+      prev = t; t += dt;
     }
     if (!found) break;
     let lo = prev, hi = t;
     for (let k = 0; k < HULL.HALVINGS; k++) { const mid = 0.5 * (lo + hi); if (at(mid).g > 0) hi = mid; else lo = mid; }
     const th = hi, deep = clamp(HULL.RIM_PX * px * th, HULL.RIM_MIN, HULL.RIM_MAX);
+    // (the last step went past the hull: of the sheet in it, only what stands before the hull)
+    let zLast = prev;
+    if (veil) for (const z of veil.z) if (prev < z && th >= z) zLast = z;
+    const V = veil ? 1 - Math.exp(-((zLast > prev ? 0 : tauPrev) + veil.k * dPrev * (th - zLast))) : 0;
     // how far inside the heap's outline the line passes (HULL's note on the edge)
     let most = 0, tin = th;
     for (let k = 0; k < HULL.RIM_LOOKS; k++) { tin += deep; const g = at(tin).g; if (g <= 0) break; if (g > most) most = g; if (most * HULL.RIM_G >= deep) break; }
@@ -177,15 +202,27 @@ export function hullSightJS(c, o, dir, a, b, px, count = null, budget = HULL.STE
     const look = (k) => { const r = hullLowJS(c.maps, c.noise, c.u, [ps[0] + c.sun[0] * k, ps[1] + c.sun[1] * k, ps[2] + c.sun[2] * k], false, c.reach, th, h); if (count) count.reads += r.reads; return hullSolidJS(r.g); };
     const s = hullSunwardJS(h.y, look(-HULL.LOOK), look(HULL.LOOK), h.inn);
     out[0] += through * alpha * s; out[1] += through * alpha * h.y; out[2] += through * alpha * th;
-    if (count?.trace) count.trace.push({ th, alpha, deep, most, steps });
-    through *= 1 - alpha;
+    if (count?.trace) count.trace.push({ th, alpha, deep, most, steps, veil: V });
+    through *= 1 - alpha; cutThrough *= 1 - sstep(HULL.CUT0, HULL.CUT1, alpha) * (1 - V);
+    if (V > veilMost) veilMost = V;
     if (through < 0.05) break;
+    // (on behind the hull: the sheet goes on being added up from there)
+    tau = -Math.log(Math.max(1 - V, 1e-6)); tauPrev = tau; dPrev = 0;
     prev = tin; t = prev;
   }
+  // (with a deck's veil in front of a hull: the number the clean cut turns back into what is left of it)
+  // (and where no hull was found at all, nothing: a line of sight with nought for its place must hold nought for its ramp,
+  // or read between it and a neighbour with a hull the place comes out nearer than either)
+  const raw = 1 - through, al = raw > 1e-4 ? raw + (hullUncutJS(1 - cutThrough) - raw) * sstep(0, HULL.VEIL_IN, veilMost) : 0;
+  if (raw > 1e-6) { const k = al / raw; out[0] *= k; out[1] *= k; out[2] *= k; }
+  through = 1 - al;
   out[3] = 1 - through;
   if (count) count.steps += steps;
   return out;
 }
+
+// What the small picture must hold for the clean cut (smoothstep CUT0..CUT1) to give back x.
+export const hullUncutJS = (x) => HULL.CUT0 + (HULL.CUT1 - HULL.CUT0) * (0.5 - Math.sin(Math.asin(1 - 2 * clamp(x, 0, 1)) / 3));
 
 // How many steps the march takes over a stretch it wants `want` of: a whole number, two at least.
 // (With a count that was not whole, the loop took the next whole number of steps of the stretch
@@ -201,10 +238,10 @@ export const marchStepsJS = (want) => Math.max(2, Math.floor(want + 0.5));
 // shorten a line of sight's search: but a bound taken from a few looks kilometres apart missed
 // the tallest heaps between the looks and cut them flat, at a height that moved as one flew.)
 //   snaps: [{ A (bytes, four a texel: heap, sheet, base, thickness), width, height }, ...]
-// Returns { base, baseHi, top } (m over the sea), sheet (the most sheet cover any texel holds) and
-// sheetBase, sheetTop (the sheets' own slab), or null where no texel holds low cloud.
+// Returns { base, baseHi, top } (m over the sea) and sheet (the most sheet cover any texel holds),
+// or null where no texel holds low cloud.
 export function hullBoundsJS(snaps, lat, lon, span, R) {
-  let lo = 255, hi = 0, heap = 0, thick = 0, any = false, sheet = 0, sLo = 255;
+  let lo = 255, hi = 0, heap = 0, thick = 0, any = false, sheet = 0;
   for (const sn of snaps) {
     if (!sn?.A) continue;
     const W = sn.width, H = sn.height, v = (0.5 - lat / Math.PI) * H, dv = span / R / Math.PI * H + 1.5;
@@ -229,16 +266,11 @@ export function hullBoundsJS(snaps, lat, lon, span, R) {
       if (h > heap) heap = h;
       if (sh >= 2 && sn.A[o + 3] > thick) thick = sn.A[o + 3];
       if (sh > sheet) sheet = sh;
-      // (the sheets' own slab: the bases and tops of the texels that hold a sheet, or stand beside one)
-      let sNear = sh >= 2;
-      for (let dj = -1; dj <= 1 && !sNear; dj++) for (let di = -1; di <= 1 && !sNear; di++) { const jj = Math.min(H - 1, Math.max(0, j + dj)); sNear = sn.A[(jj * W + (((i + di) % W) + W) % W) * 4 + 1] >= 2; }
-      if (sNear && b < sLo) sLo = b;
     }
   }
   if (!any) return null;
   const depth = Math.max(thick * ENC.THICK_STEP, SKY_V0.HEAP_DEPTH + SKY_V0.HEAP_DEPTH_FULL * heap / 255);
-  // (a sheet's top: no higher than the highest base among its texels and the deepest sheet among them)
-  return { base: lo * ENC.BASE_STEP, baseHi: hi * ENC.BASE_STEP, top: hi * ENC.BASE_STEP + depth, sheet: sheet / 255, sheetBase: sLo * ENC.BASE_STEP, sheetTop: sheet > 0 ? hi * ENC.BASE_STEP + (C.SHEET_TOP + C.SHEET_LUMP) * thick * ENC.THICK_STEP : 0 };
+  return { base: lo * ENC.BASE_STEP, baseHi: hi * ENC.BASE_STEP, top: hi * ENC.BASE_STEP + depth, sheet: sheet / 255 };
 }
 
 // The stretch of a line of sight (from o along dir, planet axes) between the spheres of the
@@ -337,9 +369,16 @@ float hullSunward(float y, float away, float toward, float inn) {
 // the small picture, radians; budget: the most steps it may take): the hulls it meets, as the small picture holds them:
 // (sunward x alpha, height x alpha, distance x alpha, alpha). gHullSteps: the steps it took.
 float gHullSteps = 0.0;
-vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a, float b, float px, float budget) {
+float hullUncut(float x) { return ${glf(HULL.CUT0)} + ${glf(HULL.CUT1 - HULL.CUT0)} * (0.5 - sin(asin(1.0 - 2.0 * clamp(x, 0.0, 1.0)) / 3.0)); }
+// how solid the sheet is at the place hullAt last asked about, for the veil it lays over a heap behind it (HULL's note)
+float hullSheetD() {
+  return gHullGap <= 0.0 && gHullY > 0.0 && gHullY < gHullShare * ${glf(C.SHEET_TOP + 0.5 * C.SHEET_LUMP)} ? ${glf(HULL.VEIL_D)} * smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, gHullSheet) : 0.0;
+}
+// veil: x how fast a sheet's cloud takes light out (1/m; 0: no sheet within reach, none is added up), y and z the distances at which the sheets' second and third slices begin
+vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a, float b, float px, float budget, vec3 veil) {
   float sumS = 0.0, sumY = 0.0, sumT = 0.0;
-  float t = a, prev = a, through = 1.0;
+  float t = a, prev = a, through = 1.0, cutThrough = 1.0, veilMost = 0.0;
+  float tau = 0.0, tauPrev = 0.0, dPrev = 0.0;
   float sinE = dot(dir, normalize(o + dir * a));
   gHullSinE = sinE;
   int steps = 0;
@@ -350,7 +389,14 @@ vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a,
       steps++; gHullSteps += 1.0;
       float g = hullAt(o + dir * t, (oQ + dQ * t) * uCloud.z, t, true);
       if (g > 0.0) { found = true; break; }
-      prev = t; t += hullStep(g, t, px, sinE);
+      float dt = hullStep(g, t, px, sinE), to = t + dt, from = t;
+      // (the sheet passed through, since the slice the place stands in began)
+      float d = veil.x > 0.0 ? hullSheetD() : 0.0;
+      tauPrev = tau; dPrev = d;
+      if (from < veil.y && to >= veil.y) { tau = 0.0; tauPrev = 0.0; from = veil.y; }
+      if (t < veil.z && to >= veil.z) { tau = 0.0; tauPrev = 0.0; from = veil.z; }
+      tau += veil.x * d * (to - from);
+      prev = t; t = to;
     }
     if (!found) break;
     float lo = prev, hi = t;
@@ -359,6 +405,11 @@ vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a,
       if (hullAt(o + dir * mid, (oQ + dQ * mid) * uCloud.z, mid, true) > 0.0) hi = mid; else lo = mid;
     }
     float th = hi, tin = th;
+    // (the last step went past the hull: of the sheet in it, only what stands before the hull)
+    float zLast = prev;
+    if (prev < veil.y && th >= veil.y) zLast = veil.y;
+    if (prev < veil.z && th >= veil.z) zLast = veil.z;
+    float V = veil.x > 0.0 ? 1.0 - exp(-((zLast > prev ? 0.0 : tauPrev) + veil.x * dPrev * (th - zLast))) : 0.0;
     // how far inside the heap's outline the line of sight passes (HULL's note on the edge)
     float deep = clamp(${glf(HULL.RIM_PX)} * px * th, ${glf(HULL.RIM_MIN)}, ${glf(HULL.RIM_MAX)}), most = 0.0;
     for (int k = 0; k < ${HULL.RIM_LOOKS}; k++) {
@@ -381,8 +432,67 @@ vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a,
     float w = through * alpha;
     sumS += w * hullSunward(yh, away, toward, inn); sumY += w * yh; sumT += w * th;
     through *= 1.0 - alpha;
+    cutThrough *= 1.0 - smoothstep(${glf(HULL.CUT0)}, ${glf(HULL.CUT1)}, alpha) * (1.0 - V);
+    veilMost = max(veilMost, V);
     if (through < 0.05) break;
+    tau = -log(max(1.0 - V, 1e-6)); tauPrev = tau; dPrev = 0.0;
     prev = tin; t = prev;
   }
-  return vec4(sumS, sumY, sumT, 1.0 - through);
+  // (with a deck's veil in front of a hull: the number the clean cut turns back into what is left of it)
+  float raw = 1.0 - through, al = raw > 1e-4 ? mix(raw, hullUncut(1.0 - cutThrough), smoothstep(0.0, ${glf(HULL.VEIL_IN)}, veilMost)) : 0.0;
+  float k = raw > 1e-6 ? al / raw : 0.0;
+  return vec4(sumS * k, sumY * k, sumT * k, al);
+}`;
+
+// WHERE A SLICE OF THE SHEETS STANDS on a line of sight (cloudVolume.js lays each of the three
+// slices behind the surface's tile as a sheet bent to this distance, corner by corner of a grid
+// over the view: SHEET_BENT_VERT there says why). BENT_LOOKS looks through the slice, a to b
+// metres from the eye. Each look that stands in a deck's slab adds the deck's body there over the
+// look's length (BENT_K a metre: a veil adds little, a solid deck much); the look at which the sum
+// passes BENT_TAU gives the distance (half a look nearer, never nearer than the slice): a faint
+// veil 3 km off does not bring a solid deck 6 km off forward over the ridge between them. A sum
+// that never gets there: the middle of what was met, by its weight. With no deck, the middle of
+// the looks that stand in rain under a base; with neither, the slice's beginning, as the sheet
+// was always laid.
+export const BENT_LOOKS = 8, BENT_MARGIN = 25, BENT_RAIN = 0.02, BENT_K = 0.02, BENT_TAU = 0.3;
+export function sheetStandJS(maps, R, o, dir, a, b, rainOn) {
+  const len = b - a, half = 0.5 * len / BENT_LOOKS;
+  let tDeck = Infinity, rainSum = 0, rainN = 0, tau = 0, wSum = 0, wT = 0;
+  for (let i = 0; i < BENT_LOOKS; i++) {
+    const tt = a + len * (i + 0.5) / BENT_LOOKS, p = [o[0] + dir[0] * tt, o[1] + dir[1] * tt, o[2] + dir[2] * tt];
+    const rr = Math.hypot(p[0], p[1], p[2]), up = [p[0] / rr, p[1] / rr, p[2] / rr], hh = rr - R;
+    const A = readMap(maps.A, up), sheet = A[1], bs = A[2] * 255 * ENC.BASE_STEP;
+    const margin = half * Math.abs(dir[0] * up[0] + dir[1] * up[1] + dir[2] * up[2]) + BENT_MARGIN;
+    const deep = A[3] * 255 * ENC.THICK_STEP * sstep(0, 0.1, sheet) * (C.SHEET_TOP + C.SHEET_LUMP);
+    if (sheet > 0.01 && hh > bs - margin && hh < bs + deep + margin) {
+      const w = sstep(C.SHEET_BODY0, C.SHEET_BODY1, sheet) * 2 * half * BENT_K;
+      tau += w; wSum += w; wT += w * tt;
+      if (tau >= BENT_TAU && tDeck === Infinity) tDeck = tt - half;
+    }
+    if (rainOn && hh < bs && Math.pow(2, readMap(maps.B, up)[2] * 255 / ENC.RAIN_K) - 1 > BENT_RAIN) { rainSum += tt; rainN++; }
+  }
+  const t = tDeck < Infinity ? tDeck : wSum > 0.02 ? wT / wSum : rainN > 0 ? rainSum / rainN : a;
+  return clamp(t, a, b);
+}
+// (needs the field's decoders, weather/sky/format.js FIELD_GLSL, and its maps tWxA and tWxB)
+export const SHEET_STAND_GLSL = /* glsl */`
+float sheetStand(vec3 o, vec3 dir, float a, float b, float R, bool rainOn) {
+  float len = b - a, hf = 0.5 * len / ${glf(BENT_LOOKS)}, tDeck = 1e30, rainSum = 0.0, rainN = 0.0, tau = 0.0, wSum = 0.0, wT = 0.0;
+  for (int i = 0; i < ${BENT_LOOKS}; i++) {
+    float tt = a + len * (float(i) + 0.5) / ${glf(BENT_LOOKS)};
+    vec3 pp = o + dir * tt;
+    float rr = length(pp), hh = rr - R;
+    vec3 up = pp / rr;
+    vec4 A = wxRead(tWxA, up);
+    float bs = wxBase(A), margin = hf * abs(dot(dir, up)) + ${glf(BENT_MARGIN)};
+    float deep = wxThick(A) * smoothstep(0.0, 0.1, wxSheet(A)) * ${glf(C.SHEET_TOP + C.SHEET_LUMP)};
+    if (wxSheet(A) > 0.01 && hh > bs - margin && hh < bs + deep + margin) {
+      float w = smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, wxSheet(A)) * 2.0 * hf * ${glf(BENT_K)};
+      tau += w; wSum += w; wT += w * tt;
+      if (tau >= ${glf(BENT_TAU)} && tDeck > 1e29) tDeck = tt - hf;
+    }
+    if (rainOn && hh < bs && wxRain(wxRead(tWxB, up)) > ${glf(BENT_RAIN)}) { rainSum += tt; rainN += 1.0; }
+  }
+  float t = tDeck < 1e29 ? tDeck : (wSum > 0.02 ? wT / wSum : (rainN > 0.0 ? rainSum / rainN : a));
+  return clamp(t, a, b);
 }`;

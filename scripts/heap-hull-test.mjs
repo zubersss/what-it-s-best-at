@@ -13,7 +13,7 @@
 //     beyond its end): --break steps puts the fractional count back.
 //  1b. Under a front's sheets the same, and the surface is the heaps' alone.
 //  6. A rain shaft's streaks hang down the place's own vertical (--break streak).
-//   node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak|twice]
+//   node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak|twice|veil|bent]
 import fs from 'node:fs';
 import { havenProducer, tWeather } from './sky-scan.mjs';
 import { sampler2D, sampler3D } from './lib/glslSamplers.mjs';
@@ -21,7 +21,9 @@ import { runGlsl } from './lib/glslRun.mjs';
 import { cloudNoiseData } from '../src/sky/cloudNoiseData.js';
 import { SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, steerQuat, skyRiseOf, skyLowJS, skyToLowJS, skyLowOfJS, skyLowSheetDepthJS } from '../src/sky/skyGlsl.js';
 import { Steer } from '../src/weather/sky/steer.js';
-import { HULL, HULL_GLSL, hullLowJS, hullSightJS, hullBoundsJS, hullTurnJS, marchStepsJS, hullStretchJS } from '../src/sky/heapHull.js';
+import { HULL, HULL_GLSL, hullLowJS, hullSightJS, hullBoundsJS, hullTurnJS, marchStepsJS, hullStretchJS, sheetStandJS, SHEET_STAND_GLSL, BENT_LOOKS, BENT_K, BENT_TAU } from '../src/sky/heapHull.js';
+import { FIELD_GLSL } from '../src/weather/sky/format.js';
+import { skyLowDensityJS } from '../src/sky/skyGlsl.js';
 import { shaftStreakQJS } from '../src/sky/cloudLook.js';
 import haven from '../src/worlds/haven.js';
 
@@ -54,7 +56,7 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
     let worst = [0, 0, 0, 0], hits = 0, n = 0;
     for (let i = 0; i < 60; i++) {
       const dir = aim(F, rnd() * 2 * Math.PI, (-25 + 22 * rnd()) * D), dQ = skyToLowJS(u.uCloudSteer, dir);
-      const a = g.fn.hullSight(cam, dir, oQ, dQ, sunQ, sun, HULL.NEAR, REACH, PX, HULL.STEPS, 0.08), b = hullSightJS(ctx, cam, dir, HULL.NEAR, REACH, PX);
+      const a = g.fn.hullSight(cam, dir, oQ, dQ, sunQ, sun, HULL.NEAR, REACH, PX, HULL.STEPS, [0, 3000, 7500]), b = hullSightJS(ctx, cam, dir, HULL.NEAR, REACH, PX);
       n++;
       if (b[3] > 0.3) hits++;
       // (compared as the picture is read: the alpha, and what is divided by it where there is any)
@@ -73,23 +75,28 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
   const F2 = frame(-48.51554 * D, 48.64021 * D), cam2 = add([0, 0, 0], F2.up, R + 1500), sun2 = aim(F2, 300 * D, 12 * D), ctx2 = { maps: maps2, noise, u: u2, sun: sun2, reach: REACH };
   const g = runGlsl('uniform vec4 uCloud;\n' + SKY_FIELD_UNIFORMS_GLSL + SKY_FIELD_GLSL + HULL_GLSL, { uCloud: [0.5, 0, u.uSkyLow[0], REACH], uSkyLow: u2.uSkyLow, uCloudSteer: u2.uCloudSteer, uCloudRise: u2.uCloudRise, tWxA: maps2.A, tWxB: maps2.A, tWxC: maps2.A, tCloudNoise: noise });
   const oQ = skyToLowJS(u2.uCloudSteer, cam2), sunQ = skyToLowJS(u2.uCloudSteer, sun2);
-  let worst = [0, 0, 0, 0], hits = 0, n = 0, inSheet = 0, onHeap = 0, bare = 0;
+  let worst = [0, 0, 0, 0], hits = 0, n = 0, inSheet = 0, onHeap = 0, bare = 0, hulls = 0, veiled = 0;
+  const VEIL = BREAK === 'veil' ? null : { k: 0.08, z: [3000, 7500] };
   for (let i = 0; i < 80; i++) {
     const dir = aim(F2, rnd() * 2 * Math.PI, (2 + 30 * rnd()) * D);
-    const a = g.fn.hullSight(cam2, dir, oQ, skyToLowJS(u2.uCloudSteer, dir), sunQ, sun2, HULL.NEAR, REACH, PX, HULL.STEPS), b = hullSightJS(ctx2, cam2, dir, HULL.NEAR, REACH, PX);
+    const tr = { steps: 0, reads: 0, trace: [] };
+    const a = g.fn.hullSight(cam2, dir, oQ, skyToLowJS(u2.uCloudSteer, dir), sunQ, sun2, HULL.NEAR, REACH, PX, HULL.STEPS, [0.08, 3000, 7500]), b = hullSightJS(ctx2, cam2, dir, HULL.NEAR, REACH, PX, tr, HULL.STEPS, VEIL);
+    for (const h of tr.trace) { hulls++; if (h.veil > 0.5) veiled++; }
     n++;
     const both = a[3] > 0.2 && b[3] > 0.2;
     worst = [Math.max(worst[0], both ? Math.abs(a[0] / a[3] - b[0] / b[3]) : 0), Math.max(worst[1], both ? Math.abs(a[1] / a[3] - b[1] / b[3]) : 0), Math.max(worst[2], both ? Math.abs(a[2] / a[3] - b[2] / b[3]) : 0), Math.max(worst[3], Math.abs(a[3] - b[3]))];
-    if (b[3] > 0.9) {
-      // (where the hull stands: is there a heap there, and what of a sheet?)
+    for (const h of tr.trace) if (h.alpha > 0.9) {
+      // (where each hull stands: is there a heap there, and what of a sheet?)
       hits++;
-      const m = hullLowJS(maps2, noise, u2, add(cam2, dir, b[2] / b[3] + 15), true, REACH, b[2] / b[3]);
+      const m = hullLowJS(maps2, noise, u2, add(cam2, dir, h.th + 15), true, REACH, h.th);
       if (m.heapG > 0) onHeap++; else bare++;
       if (m.sheet > 0.3) inSheet++;
     }
   }
   check(hits >= 10 && worst[0] < 0.06 && worst[1] < 0.02 && worst[2] < 25 && worst[3] < 0.06, `under a front's sheets the shader's line of sight is its twin's on ${n} lines (${hits} on a heap, ${inSheet} of them in a deck): the tone within ${worst[0].toFixed(3)}, the height ${worst[1].toFixed(4)}, the distance ${worst[2].toFixed(1)} m, the edge's ramp ${worst[3].toFixed(3)}`);
   // (a line that meets two hulls is held at their mean distance, which may stand between them)
+  // A HEAP BEHIND A DECK is the deck's (--break veil): of the hulls found under the front, those with a deck's sheet in front of them are faded by it
+  check(veiled >= 3, `a heap behind a deck is veiled by it: of ${hulls} hulls found under the front, ${veiled} have over half of the line of sight taken by the sheet in front of them`);
   check(bare <= 0.1 * hits && !/skySheetAt/.test(HULL_GLSL), `the surface is the heaps' alone: the hulls found stand on heaps (${onHeap} of ${hits}; the rest are two hulls' mean), and its rule asks nothing of a sheet`);
 }
 
@@ -227,6 +234,39 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
   check(across > 5 * down, `a shaft's streaks are fine across and long down the place's own vertical: 100 m up moves the reading ${down.toFixed(3)} of the noise's period, 100 m sideways ${across.toFixed(3)} (${(across / down).toFixed(1)} times)`);
   const march = fs.readFileSync(new URL('../src/sky/cloudVolume.js', import.meta.url), 'utf8');
   check(/shaftStreakQ\(normalize\(gCamQ \+ gDirQ \* tS\)/.test(march) && !/vec3\(15\.3, 15\.3, 1\.7\)/.test(march), 'the march reads the streaks by shaftStreakQ, at a place of the world');
+}
+
+// ---- 7. a slice of the sheets is laid where its cloud stands --------------------------------
+// (The three slices behind the surface's tile are sheets, each once laid flat where its slice
+// begins: a front's deck 12 km off was drawn over mountains 8 km off. --break bent lays them flat.)
+{
+  const t2 = tWeather(33), snap2 = prod.snapshot(Math.floor(t2 / 120) * 120);
+  const maps2 = { A: sampler2D(snap2.A, snap2.width, snap2.height, 4), B: sampler2D(snap2.B, snap2.width, snap2.height, 4) };
+  const rise2 = skyRiseOf(steer, t2), u2 = { uSkyLow: u.uSkyLow, uCloudSteer: steerQuat(steer.motion('low', t2)), uCloudRise: [rise2[0], rise2[1], rise2[2], 0] };
+  const F2 = frame(-48.51554 * D, 48.64021 * D), cam2 = add([0, 0, 0], F2.up, R + 1625);
+  const g = runGlsl('uniform sampler2D tWxA, tWxB;\n' + FIELD_GLSL + SHEET_STAND_GLSL, { tWxA: maps2.A, tWxB: maps2.B });
+  const stand = (dir, a, b, rain) => (BREAK === 'bent' ? a : sheetStandJS(maps2, R, cam2, dir, a, b, rain));
+  let worst = 0, n = 0, far = 0, early = 0, late = 0, out = 0;
+  for (let i = 0; i < 160; i++) {
+    const dir = aim(F2, rnd() * 2 * Math.PI, (1 + 24 * rnd()) * D);
+    for (const [a, b] of [[900, 3000], [3000, 7500], [7500, REACH]]) {
+      const js = sheetStandJS(maps2, R, cam2, dir, a, b, true), gl = g.fn.sheetStand(cam2, dir, a, b, R, true);
+      worst = Math.max(worst, Math.abs(js - gl)); n++;
+      // where the shared rule's own cloud first stands in this slice, by 25 m steps
+      // (the sheets' own cloud: these slices march no heap; where its sum passes the same measure)
+      let first = 0, sum = 0;
+      for (let tt = a; tt < b; tt += 25) {
+        const pp = add(cam2, dir, tt), d = skyLowDensityJS(maps2, noise, u2, pp);
+        if (d > 0.01 && !(hullLowJS(maps2, noise, u2, pp, true, REACH, tt).g > 0)) sum += d * 25 * BENT_K;
+        if (sum >= BENT_TAU) { first = tt; break; }
+      }
+      const look = (b - a) / BENT_LOOKS, s = stand(dir, a, b, false);
+      if (!(s >= a && s <= b)) out++;
+      if (first > a + 2 * look) { far++; if (s < first - 2 * look) early++; if (s > first + look) late++; }
+    }
+  }
+  check(worst < 2, `the bent sheet's rule in GLSL is its twin on ${n} stretches (within ${worst.toFixed(2)} m)`);
+  check(far >= 30 && early <= 0.1 * far && late <= 0.1 * far && out === 0, `a slice whose cloud begins well inside it is laid there, not where the slice begins: of ${far} such stretches under the front, ${early} are laid over two looks too near and ${late} over a look too far (a tenth allowed each); none outside its slice`);
 }
 
 console.log(failed ? `heap-hull-test: ${failed} FAILED` : 'heap-hull-test: all passed');
