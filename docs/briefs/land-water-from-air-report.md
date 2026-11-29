@@ -224,3 +224,30 @@ Checks on 675afef: `./scripts/all-node-checks.sh` (none failed; `from-air-test` 
 `npm run smoke -- --no-bench` (10 checks; every shader compiles and fits a phone's limits).
 Still to come: the eye-height pairs (`ledge`, `sun`, `dusk`), the read counts
 (`ground-cost-run.sh --tiers`, old against new), the water's pairs.
+
+## 5. The mountain's shade as faces (after hand-back 2; the owning session's note)
+
+**Why it came out round.** The cut of hand-back 2 asked the cosine between the slope and the
+relief light's Sun, which is the slope's direction and its steepness together. Across a flank
+the direction holds and the steepness goes up and down (the far normal map is not a blur: it
+shows every undulation, a texel some 5 m), so the cut wandered wherever a flank steepened or
+eased: blots with round outlines.
+
+**Looked at alone** (`mtn_alone_grey_cut_by_direction.jpg`: the mountain from 2 km with its
+albedo a flat grey and only the two tones; and four cuts tried in one loaded view):
+- by the cosine (hand-back 2): blots;
+- **by the slope's direction alone** (which side of the Sun's side its fall line runs to,
+  whatever its steepness): the shade lies in faces, the largest a kilometre and more across,
+  whose edges run along ridges and down gullies for hundreds of metres, gently bent;
+- by the mesh's own triangles (the geometric normal), with either rule: planes, but every edge
+  a row of saw teeth 15 m long (a patch is 40 quads across).
+
+So the rule is the second (`airFace` in `render/fromAir.js`; in the light: slopes whose fall
+line is within some 100 degrees of the Sun's side). `from-air-test` holds a flank whose
+steepness goes from 10 to 50 degrees to one face (`--break steep` fails it).
+
+**What is still not a plane**: where a gully is broken ground (the middle of the picture) its
+shade is still a string of patches; and where the cut comes in with distance (1.2 to 3 km from
+the eye) the shade's nearer end fades over that stretch instead of ending at a ridge: seen from
+2 km, a soft arc across the nearest flank. The near ground's own light knows no such faces, so
+the two cannot meet in a line.
