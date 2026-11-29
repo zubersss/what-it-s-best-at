@@ -99,6 +99,7 @@ ${CELL_GLSL}
 ${ANVIL_GLSL}
 uniform vec4 uUpper;           // x 1 for the high layer (0 the mid), y the shell's radius (m), z 1 when the camera is below it, w 1 while the shell is thinned (the governor)
 in vec3 vRel;
+uniform int uCellCut;          // the storm towers the march draws this frame (0: none; then no hole is cut for one)
 in vec3 vSun;
 in vec3 vSky;
 uniform float uUpperOld;
@@ -174,10 +175,11 @@ void main() {
   }
   if (cover < 0.015 && an <= 0.0) discard;
   // A tower stands through both layers: where one does, this shell is not drawn (the march
-  // draws the tower itself, with its own depth).
+  // draws the tower itself, with its own depth). uCellCut: the towers the march DOES draw this
+  // frame (none when it does not run: a hole cut for a tower that nothing draws is a hole over nothing).
   if (an < 0.05) {
     for (int k = 0; k < CELL_MAX; k++) {
-      if (k >= uCellCount) break;
+      if (k >= uCellCut) break;
       if (cellDensity(k, planetPos) > 0.08) discard;
     }
   }
@@ -253,11 +255,11 @@ void main() {
   // length of tower behind, so the thinning ends softly at its outline). Not its own anvil, which
   // lies over its tower as it should. (A mackerel sky 5 km up crosses every line of sight to a
   // tower 30 km off: the storm of the day was a column of cloudlets.)
-  if (an < 0.05 && uCellCount > 0) {
+  if (an < 0.05 && uCellCut > 0) {
     vec3 ray = normalize(vRel);
     float behind = 0.0;
     for (int k = 0; k < CELL_MAX; k++) {
-      if (k >= uCellCount) break;
+      if (k >= uCellCut) break;
       vec2 ch = cellChord(k, uCamPlanetPos, ray);
       if (ch.y > ch.x && ch.x > dist) behind = max(behind, smoothstep(0.0, 1500.0, ch.y - ch.x));
     }
@@ -309,7 +311,7 @@ export class UpperClouds {
       uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
       tCloudNoise: SKY_UNIFORMS.tCloudNoise, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       uSteerInv: { value: SKY_UNIFORMS.uSteerInv.value }, uSteerSpin: { value: SKY_UNIFORMS.uSteerSpin.value }, uSteerRise: { value: SKY_UNIFORMS.uSteerRise.value },
-      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount };
+      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uCellCut: { value: 0 }, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount };
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, CELL_MAX, ANVIL_MAX }, uniforms: this.uniforms,
       vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: true, depthWrite: false, transparent: true,
@@ -358,6 +360,8 @@ export class UpperClouds {
   live(id) { return id === 'cloud-upper' && this.ready; }
   has() { return true; }
   // (the benchmark's row: the shells' Sun and sky light at every pixel, as it was)
+  // are the storm towers drawn this frame (the march runs)? Only then are they cut out of the shells.
+  set towersDrawn(on) { this.uniforms.uCellCut.value = on ? SKY_UNIFORMS.uCellCount.value : 0; }
   set lightAtPixel(on) { this.uniforms.uUpperOld.value = on ? 1 : 0; }
   partOut(id, out) { if (id === 'cloud-upper') this.off = !!out; }
 }
