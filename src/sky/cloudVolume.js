@@ -107,6 +107,7 @@ uniform float uLayerOn;        // 0 at the governor's last step: the field's own
 uniform vec4 uBolt[BOLTS];     // flashes inside the cloud: xyz where (from the camera, m), w how bright
 uniform vec4 uShaft;           // x 0 no rain shafts, 1 the cells' alone, 2 the field's rain as well; y 1 while they are thinned (the governor), z the streaks' phase (0..1), w the highest base in reach (m)
 uniform float uShaftTop;       // m over the sea: the highest raining base in reach (nothing above it rains)
+uniform vec2 uSheetLayer;      // (the surface on) the sheets' own slab within reach: x its lowest base (m, radius), y the depth to its highest top (m): the slices that march the sheets alone march no farther
 uniform float uCellZ[CELL_SLICES + 1];   // (the surface on) where the slices of the sheets, the storm cells and the rain between HULL.NEAR and the reach begin and end (m)
 uniform vec4 uHull;            // x 1: beyond HULL.NEAR the layer's cloud is drawn as a surface (sky/heapHull.js), 0: marched as before; y a pixel of a slice's picture (radians); z the most steps a line of sight may take to find it; w 1 while a sheet stands within reach (the three slices behind the surface's then march the sheets)
 in vec2 vUv;
@@ -479,7 +480,7 @@ void main() {
   bool cellsOnly = far || (cellTile && uHull.w < 0.5);      // (no layer in this picture: the cells and their rain alone; with no sheet within reach, those three too)
   // the stretch of the ray inside the layer (between two spheres round the world: the lowest
   // base and the highest top within reach, which can only shorten the march)
-  float rc = length(uCamPlanetPos), rb = uLayer.x, rt = uLayer.x + uLayer.y;
+  float rc = length(uCamPlanetPos), rb = cellTile ? uSheetLayer.x : uLayer.x, rt = rb + (cellTile ? uSheetLayer.y : uLayer.y);
   float b = dot(uCamPlanetPos, dir), disc = b * b - rc * rc;
   float qt = disc + rt * rt, qb = disc + rb * rb;
   float t0 = 1.0, t1 = -1.0;
@@ -567,8 +568,10 @@ void main() {
   // so the layers of the march do not show
   float n = far ? uLayer.w : uLayer.z;
   if (gCells > 0 && !far) n = min(n * 1.7, 16.0);
-  // (two slices where the march had four: half again the steps in each)
-  if (cellTile) n = min(n * 1.5, 16.0);
+  // (two slices where the march had four: half again the steps in each; and no more than a step
+  // every SHEET_PACE metres of the way through the sheets' slab: a line of sight that crosses a
+  // thin deck far off crossed it in eleven steps of which ten read the field and found nothing)
+  if (cellTile) n = gCells > 0 ? min(n * 1.5, 16.0) : clamp(n * 1.5 * max(t1 - t0, 0.0) / ${glf(SHEET_PACE)}, 3.0, min(n * 1.5, 16.0));
   float L = mB - mA;
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   // (the far slices are cut to clean shapes when they are laid: less grain there, a little banding instead)
@@ -909,6 +912,7 @@ const COLS = 4, ROWS = 2, SLICES = COLS * ROWS, SMALL = 4;
 const HULL_SLICE = SLICE_Z.indexOf(HULL.NEAR);
 // ... and, with the surface on, where the two slices behind it begin: the sheets, the storm cells and the rain between HULL.NEAR and the reach (m)
 const CELL_Z = [HULL.NEAR, 4000];
+const SHEET_PACE = 3000;    // m of the way through the sheets' slab that gets the full count of steps in one of those slices
 // flashes that light the cloud from inside at once (the plan's two, in the near and far slices)
 export const BOLTS = 2;
 
@@ -928,7 +932,7 @@ export class CloudVolume {
       uProj: { value: new THREE.Vector4() }, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
       uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount,
-      uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uShaft: { value: new THREE.Vector4(1, 0, 0, 0) }, uShaftTop: { value: 0 }, uLayerOn: { value: 1 }, uHull: { value: new THREE.Vector4(0, 0.01, HULL.STEPS, 0) }, uCellZ: { value: new Float32Array(CELL_Z.length + 1) },
+      uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uShaft: { value: new THREE.Vector4(1, 0, 0, 0) }, uShaftTop: { value: 0 }, uLayerOn: { value: 1 }, uHull: { value: new THREE.Vector4(0, 0.01, HULL.STEPS, 0) }, uCellZ: { value: new Float32Array(CELL_Z.length + 1) }, uSheetLayer: { value: new THREE.Vector2(1, 1) },
     };
     const defs = { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, HAZE_UV: 1, SLICES, COLS, ROWS, NEAR_SLICES, BOLTS, CELL_MAX, HULL_SLICE, CELL_SLICES: CELL_Z.length };
     this.march = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: defs, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: MARCH, depthTest: false, depthWrite: false });
@@ -990,7 +994,7 @@ export class CloudVolume {
     this.radius = world.radius;
     this.world = world;
     this._placeAt = null;
-    this.bounds.base = 0; this.bounds.baseHi = 0; this.bounds.top = 0; this.looks = null; this.shellBase = null; this.shellTop = null;
+    this.bounds.base = 0; this.bounds.baseHi = 0; this.bounds.top = 0; this.looks = null; this.shellBase = null; this.shellTop = null; this.sheetBounds = null; this.sheetNear = false;
     if (this.def && !this.noise && !this.asked && typeof Worker !== 'undefined') {
       this.asked = true;
       const w = new Worker(new URL('./cloudNoiseWorker.js', import.meta.url), { type: 'module' });
@@ -1077,7 +1081,7 @@ export class CloudVolume {
     if (a0 && Math.abs(sky.t - this._placeT) < 20 && (cam.x - a0[0]) ** 2 + (cam.y - a0[1]) ** 2 + (cam.z - a0[2]) ** 2 < 800 * 800) return;
     this._placeAt = [cam.x, cam.y, cam.z]; this._placeT = sky.t;
     const reach = this.reach, out = this._at || (this._at = makeSkyAt());
-    let lo = Infinity, loHi = 0, hi = -Infinity, rain = 0, cov = 0, sheetMost = 0;
+    let lo = Infinity, loHi = 0, hi = -Infinity, rain = 0, cov = 0, sheetMost = 0, sheetLo = null, sheetHi = null;
     const look = (p) => {
       const a = field.at(p, sky.t, out);
       if (a.field.heap > cov) cov = a.field.heap;
@@ -1130,7 +1134,7 @@ export class CloudVolume {
     const held = snaps && pair ? [snaps.get(pair[0]), snaps.get(pair[1])].filter((x) => x && x.A) : [];
     if (held.length) {
       const bb = hullBoundsJS(held, Math.asin(cam.z / r), Math.atan2(cam.y, cam.x), reach * 1.1 + 800, R);
-      if (bb) { lo = bb.base; loHi = bb.baseHi; hi = bb.top; sheetMost = Math.max(sheetMost, bb.sheet); }
+      if (bb) { lo = bb.base; loHi = bb.baseHi; hi = bb.top; sheetMost = Math.max(sheetMost, bb.sheet); sheetLo = bb.sheetBase; sheetHi = Math.min(bb.sheetTop, bb.top); }
     }
     const b = this.bounds;
     snap(b, lo, hi, loHi);
@@ -1140,6 +1144,9 @@ export class CloudVolume {
     this.rainNear = rain > 0.05;
     // (is any sheet within reach? Only then do the three slices behind the surface's march the layer)
     this.sheetNear = sheetMost > 0.012;
+    // (the sheets' own slab, snapped as the layer's bounds are; without the snapshots at hand, the layer's)
+    const sb = this.sheetBounds || (this.sheetBounds = { base: 0, baseHi: 0, top: 0 });
+    if (sheetLo != null && sheetHi > sheetLo) snap(sb, sheetLo, sheetHi, sheetLo); else { sb.base = b.base; sb.top = b.top; }
   }
 
   // The world's coarse elevation (its first bundled raster: whole-world, Int16 metres), for
@@ -1251,6 +1258,7 @@ export class CloudVolume {
     const z = u.uSliceZ.value;
     for (let k = 0; k < NEAR_SLICES; k++) z[k] = SLICE_Z[k];
     z[NEAR_SLICES] = this.reach; z[NEAR_SLICES + 1] = FAR_MID; z[SLICES] = CELL_FAR;
+    { const sb = this.sheetBounds; const sBase = sb && sb.top > sb.base ? sb.base : base, sTop = sb && sb.top > sb.base ? sb.top : base + thick; u.uSheetLayer.value.set(this.radius + sBase, Math.max(250, sTop - sBase)); }
     for (let k = 0; k < CELL_Z.length; k++) u.uCellZ.value[k] = CELL_Z[k];
     u.uCellZ.value[CELL_Z.length] = this.reach;
     // (no ray meets the layer nearer than the traveller's distance below its base or above its top)

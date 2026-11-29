@@ -19,7 +19,7 @@ import { havenProducer, tWeather } from './sky-scan.mjs';
 import { sampler2D, sampler3D } from './lib/glslSamplers.mjs';
 import { runGlsl } from './lib/glslRun.mjs';
 import { cloudNoiseData } from '../src/sky/cloudNoiseData.js';
-import { SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, steerQuat, skyRiseOf, skyLowJS, skyToLowJS } from '../src/sky/skyGlsl.js';
+import { SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, steerQuat, skyRiseOf, skyLowJS, skyToLowJS, skyLowOfJS, skyLowSheetDepthJS } from '../src/sky/skyGlsl.js';
 import { Steer } from '../src/weather/sky/steer.js';
 import { HULL, HULL_GLSL, hullLowJS, hullSightJS, hullBoundsJS, hullTurnJS, marchStepsJS, hullStretchJS } from '../src/sky/heapHull.js';
 import { shaftStreakQJS } from '../src/sky/cloudLook.js';
@@ -148,7 +148,7 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
 // ---- 4. the layer's bounds are never inside a heap -------------------------------------------
 {
   // the field's own top and base at a place, as the shader reads the maps
-  const topAt = (lat, lon) => { const f = frame(lat, lon), L = skyLowJS(maps, f.up); return Math.max(L[0], L[1]) < 0.01 ? null : L; };
+  const topAt = (lat, lon) => { const f = frame(lat, lon), a = maps.A.sample([Math.atan2(f.up[1], f.up[0]) / (2 * Math.PI), Math.acos(f.up[2]) / Math.PI]), L = skyLowOfJS(a); L.push(skyLowSheetDepthJS(a)); return Math.max(L[0], L[1]) < 0.01 ? null : L; };
   // (as they were: the lowest base and the highest top among 49 looks 5.9 km apart round the traveller, a step of margin)
   const looks = (lat, lon) => {
     let lo = Infinity, hi = -Infinity;
@@ -159,7 +159,7 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
     }
     return { base: Math.floor((lo - 250) / 250) * 250, top: Math.ceil((hi + 250) / 250) * 250 };
   };
-  let eyes = 0, over = 0, worst = 0, under = 0, none = 0;
+  let eyes = 0, over = 0, worst = 0, under = 0, none = 0, sheetOut = 0;
   for (let e = 0; e < 400; e++) {
     const lat = LAT + (rnd() - 0.5) * 0.5, lon = LON + (rnd() - 0.5) * 0.8;
     const b = BREAK === 'looks' ? looks(lat, lon) : hullBoundsJS([snap], lat, lon, REACH * 1.1, R);
@@ -171,9 +171,11 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
       if (!b) { none++; continue; }
       if (L[3] > b.top + 1) { over++; worst = Math.max(worst, L[3] - b.top); }
       if (L[2] < b.base - 1) under++;
+      // (and the sheets' own slab, which the slices that march the sheets are bounded by)
+      if (BREAK !== 'looks' && L[1] > 0.02 && (L[2] < b.sheetBase - 1 || L[2] + Math.min(1.12 * L[4], L[3] - L[2]) > b.sheetTop + 1)) sheetOut++;
     }
   }
-  check(over === 0 && under === 0 && none === 0, `at ${eyes} eyes, no low cloud within reach stands over the bounds' top or under their base (${over} places over, by ${worst.toFixed(0)} m at most; ${under} under; ${none} with no bounds at all)`);
+  check(over === 0 && under === 0 && none === 0 && sheetOut === 0, `at ${eyes} eyes, no low cloud within reach stands over the bounds' top or under their base (${over} places over, by ${worst.toFixed(0)} m at most; ${under} under; ${none} with no bounds at all), and no sheet outside the sheets' own slab (${sheetOut})`);
 }
 
 // ---- 5. whole steps --------------------------------------------------------------------------

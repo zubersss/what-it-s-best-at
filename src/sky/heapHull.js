@@ -201,10 +201,10 @@ export const marchStepsJS = (want) => Math.max(2, Math.floor(want + 0.5));
 // shorten a line of sight's search: but a bound taken from a few looks kilometres apart missed
 // the tallest heaps between the looks and cut them flat, at a height that moved as one flew.)
 //   snaps: [{ A (bytes, four a texel: heap, sheet, base, thickness), width, height }, ...]
-// Returns { base, baseHi, top } (m over the sea) and sheet (the most sheet cover any texel holds),
-// or null where no texel holds low cloud.
+// Returns { base, baseHi, top } (m over the sea), sheet (the most sheet cover any texel holds) and
+// sheetBase, sheetTop (the sheets' own slab), or null where no texel holds low cloud.
 export function hullBoundsJS(snaps, lat, lon, span, R) {
-  let lo = 255, hi = 0, heap = 0, thick = 0, any = false, sheet = 0;
+  let lo = 255, hi = 0, heap = 0, thick = 0, any = false, sheet = 0, sLo = 255;
   for (const sn of snaps) {
     if (!sn?.A) continue;
     const W = sn.width, H = sn.height, v = (0.5 - lat / Math.PI) * H, dv = span / R / Math.PI * H + 1.5;
@@ -229,11 +229,16 @@ export function hullBoundsJS(snaps, lat, lon, span, R) {
       if (h > heap) heap = h;
       if (sh >= 2 && sn.A[o + 3] > thick) thick = sn.A[o + 3];
       if (sh > sheet) sheet = sh;
+      // (the sheets' own slab: the bases and tops of the texels that hold a sheet, or stand beside one)
+      let sNear = sh >= 2;
+      for (let dj = -1; dj <= 1 && !sNear; dj++) for (let di = -1; di <= 1 && !sNear; di++) { const jj = Math.min(H - 1, Math.max(0, j + dj)); sNear = sn.A[(jj * W + (((i + di) % W) + W) % W) * 4 + 1] >= 2; }
+      if (sNear && b < sLo) sLo = b;
     }
   }
   if (!any) return null;
   const depth = Math.max(thick * ENC.THICK_STEP, SKY_V0.HEAP_DEPTH + SKY_V0.HEAP_DEPTH_FULL * heap / 255);
-  return { base: lo * ENC.BASE_STEP, baseHi: hi * ENC.BASE_STEP, top: hi * ENC.BASE_STEP + depth, sheet: sheet / 255 };
+  // (a sheet's top: no higher than the highest base among its texels and the deepest sheet among them)
+  return { base: lo * ENC.BASE_STEP, baseHi: hi * ENC.BASE_STEP, top: hi * ENC.BASE_STEP + depth, sheet: sheet / 255, sheetBase: sLo * ENC.BASE_STEP, sheetTop: sheet > 0 ? hi * ENC.BASE_STEP + (C.SHEET_TOP + C.SHEET_LUMP) * thick * ENC.THICK_STEP : 0 };
 }
 
 // The stretch of a line of sight (from o along dir, planet axes) between the spheres of the
