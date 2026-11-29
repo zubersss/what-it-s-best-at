@@ -25,9 +25,9 @@ import * as THREE from 'three';
 import { Petals } from '../src/life/leaves.js';
 import { TREE_VERT, BARK } from '../src/life/trees.js';
 import { readFileSync } from 'node:fs';
-import { REBUILD_M, radii, fineStep, toMake, inFarList, nearCandidates, makeOf, farCut, CUT_IN } from '../src/life/treeLod.js';
+import { REBUILD_M, radii, fineStep, toMake, inFarList, nearCandidates, makeOf, farCut, CUT_IN, treeD2 } from '../src/life/treeLod.js';
 
-const OLD = process.argv.includes('--old');
+const OLD = process.argv.includes('--old'), FOOT = process.argv.includes('--foot');          // (--foot: a tree's distance measured to its foot, as it was: the flights' checks fail)
 const fail = [];
 const check = (ok, what) => { if (!ok) fail.push(what); return ok; };
 
@@ -37,9 +37,16 @@ const check = (ok, what) => { if (!ok) fail.push(what); return ok; };
 {
   const RADIUS = 240, trees = [];
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = -70; i <= 70; i++) for (let j = -70; j <= 70; j++) trees.push([i * 7 + (rnd() - 0.5) * 4, j * 7 + (rnd() - 0.5) * 4]);
+  // (each with its height, 8 to 38 m)
+  for (let i = -70; i <= 70; i++) for (let j = -70; j <= 70; j++) trees.push([i * 7 + (rnd() - 0.5) * 4, j * 7 + (rnd() - 0.5) * 4, 8 + 30 * rnd()]);
+  const TALL_MAX = 38;
   let H = 0;          // (the eye's height over the trees' feet)
-  const d2 = (t, p) => (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + H * H;
+  // a tree's distance from the eye, squared, as the lists and the shader measure it (to its
+  // stem's line, foot to top: treeLod.js treeD2), and as the eye sees it (the same, always)
+  const seen2 = (t, p) => (t.length > 2 ? treeD2(t[0] - p[0], t[1] - p[1], -H, 0, 0, 1, t[2]) : (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2);
+  const d2 = (t, p) => (t.length > 2 && !FOOT ? seen2(t, p) : (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t.length > 2 ? H * H : 0));
+  // (the feet's distance from where the whole list was made: what the candidates are chosen by)
+  const foot2 = (t, p) => (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + H * H;
 
   // path: a straight walk, then a bend (the eye at 1.7 m over the ground), at `speed` m/s, 30 frames a second
   const run = (name, fraction, closeOn, speed, { h = 1.7, rim = false } = {}) => {
@@ -53,9 +60,9 @@ const check = (ok, what) => { if (!ok) fail.push(what); return ok; };
         trees.forEach((t, i) => { const m = makeOf(d2(t, st.A), close, near); if (m === 0) st.closeSet.add(i); else if (m === 1) st.nearSet.add(i); });
         return;
       }
-      nearest = nearCandidates(near);
+      nearest = nearCandidates(near, TALL_MAX);
       trees.forEach((t, i) => {
-        if (d2(t, st.A) >= nearCandidates(near) ** 2) return;
+        if (foot2(t, st.A) >= nearCandidates(near, FOOT ? 0 : TALL_MAX) ** 2) return;
         nearest = Math.min(nearest, Math.sqrt(d2(t, p)));
         const m = makeOf(d2(t, p), close, near);
         if (m === 0) st.closeSet.add(i); else if (m === 1) st.nearSet.add(i);
@@ -64,7 +71,7 @@ const check = (ok, what) => { if (!ok) fail.push(what); return ok; };
     const whole = (p) => {
       st.built = p; st.A = p; st.dirty = false; wholes++;
       st.farSet = new Set();
-      trees.forEach((t, i) => { const a = d2(t, p); if (a > (RADIUS + REBUILD_M + 5) ** 2) return; if (OLD ? makeOf(a, close, near) === 2 : inFarList(a, near)) st.farSet.add(i); });
+      trees.forEach((t, i) => { const a = foot2(t, p); if (a > (RADIUS + REBUILD_M + 5 + H) ** 2) return; if (OLD ? makeOf(d2(t, p), close, near) === 2 : inFarList(a, near)) st.farSet.add(i); });
       fine(p);
     };
     let p = rim ? [-150, 4] : [-150, -3], heading = 0;          // (beside a rim: along the wood's edge, 4 m out)
@@ -77,8 +84,9 @@ const check = (ok, what) => { if (!ok) fail.push(what); return ok; };
       frames++;
       trees.forEach((t, i) => {
         if (rim && t[1] > 0) return;          // (beyond the rim: no trees, the ground far below)
-        const de = Math.sqrt(d2(t, p));
-        if (de > RADIUS - 1) return;
+        // (how far the eye sees the tree: to its nearest part)
+        const de = Math.sqrt(seen2(t, p));
+        if (Math.sqrt(foot2(t, p)) > RADIUS - 1) return;
         const c = st.closeSet.has(i), nr = st.nearSet.has(i), f = st.farSet.has(i) && (OLD || !farCut(d2(t, st.fine), near));
         const n = c + nr + f;
         if (n === 0) missing++;
@@ -110,6 +118,12 @@ const check = (ok, what) => { if (!ok) fail.push(what); return ok; };
   // (flying at 10 m/s along a wood's edge at tree height, the ground under the eye far below:
   // the nearest tree, not the height over the ground, sets the pace)
   run('flying beside a rim', 1, true, 10, { h: 2, rim: true });
+  // (An eye over a wood is near the crowns under it: a tree's distance is to its nearest part,
+  // foot to top, not to its foot. Measured to the foot, crowns 10 to 25 m under a flier were
+  // cards and plates: --foot shows these three fail.)
+  run('hovering 25 m over the wood\'s floor', 1, true, 3, { h: 25 });
+  run('flying 45 m over the wood\'s floor', 1, true, 10, { h: 45 });
+  run('flying 60 m over, trees-far', 0.66, true, 20, { h: 60 });
 }
 
 // ---- 2. the shadow pass sees the tree whole ---------------------------------------------
