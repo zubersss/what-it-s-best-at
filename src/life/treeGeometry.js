@@ -190,7 +190,7 @@ class Shape {
       let fn = norm(cross([B[0] - A[0], B[1] - A[1], B[2] - A[2]], [C[0] - A[0], C[1] - A[1], C[2] - A[2]]));
       const m = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3], o = norm([m[0] - out[0], out[1] == null ? 0 : m[1] - out[1], m[2] - out[2]]);
       if (fn[0] * o[0] + fn[1] * o[1] + fn[2] * o[2] < 0) fn = [-fn[0], -fn[1], -fn[2]];
-      const k = isLeaf > 1.5 ? 0.8 : isLeaf ? 0.35 : 0.6; fn = norm([fn[0] + (o[0] - fn[0]) * k, fn[1] + (o[1] - fn[1]) * k, fn[2] + (o[2] - fn[2]) * k]);
+      const k = isLeaf > 1.75 ? 0.8 : isLeaf > 1.4 ? 0.3 : isLeaf ? 0.35 : 0.6; fn = norm([fn[0] + (o[0] - fn[0]) * k, fn[1] + (o[1] - fn[1]) * k, fn[2] + (o[2] - fn[2]) * k]);
       for (let v = 0; v < 3; v++) {
         const i = t * 3 + v, [px, py, pz] = tr.p[v], y = Math.max(0, py), r = Math.hypot(px, pz);
         let nn = fn;
@@ -202,7 +202,7 @@ class Shape {
           nn = norm([a[0] * 0.45 + b[0] * 0.8, a[1] * 0.45 + b[1] * 0.8 + 0.3, a[2] * 0.45 + b[2] * 0.8]);
         }
         pos.set(tr.p[v], i * 3); nrm.set(nn, i * 3); uv.set(tr.uv[v], i * 2); leaf[i] = isLeaf;
-        sway[i * 2] = y * y * (0.6 + 1.5 * r) * (isLeaf > 1.5 && isLeaf < 2.5 ? 1.5 : 1); sway[i * 2 + 1] = tr.fl ? tr.fl[v] : isLeaf > 1.5 && isLeaf < 3.5 ? 1 : 0;
+        sway[i * 2] = y * y * (0.6 + 1.5 * r) * (isLeaf > 1.75 && isLeaf < 2.5 ? 1.5 : 1); sway[i * 2 + 1] = tr.fl ? tr.fl[v] : isLeaf > 1.75 && isLeaf < 3.5 ? 1 : 0;
       }
     });
     const g = new THREE.BufferGeometry();
@@ -212,6 +212,125 @@ class Shape {
     g.userData.mid = this.mid;          // (the height the crown's light is reckoned from: the far forest lights its cards by the same rule)
     return g;
   }
+}
+
+// The solid make: the tree as a few faceted masses, for whoever looks down on it. Seen from
+// above a tree's pictures are cards on edge and a plate lying in its crown; what the eye
+// wants there is a thing with a top and sides. It is made FROM the middle-distance mesh, so
+// that it is the same tree: the same height, width and lean, its masses where that tree's
+// bunches of foliage are.
+//   a conifer (0): its tiers, two and two together, each a low cone with a jagged skirt;
+//   a palm (6): one star of fronds drooping round the trunk's top, a small cap in it;
+//   every other shape: its bunches gathered into a few lumps, each a shallow dome carrying
+//     the crown-top picture (see below);
+//   and the stem, a three-sided tube along the tree's own trunk line.
+// A fir's and a palm's faces are opaque plain faces (aLeaf 1.5: the species' leaf colour,
+// nothing cut out); the domes are cards of the trees' picture (aLeaf 3). 30 to 90 triangles.
+// (how many lumps round the crown, how wide each against its bunches' reach, and whether the
+// crown has a lump at its middle as well: a broad crown is one mass, a pine's or an aspen's is not)
+const SOLID_LUMPS = [0, 4, 2, 2, 2, 2, 0, 4, 2], SOLID_WIDE = [1, 0.85, 0.95, 0.95, 0.95, 0.9, 1, 0.6, 0.95], SOLID_CORE = [0, 0, 1, 1, 1, 1, 0, 0, 1];
+// (which crown-top picture a shape's domes carry: needles, leaves, blossom; as its rosette's)
+const SOLID_TOP = [null, CROWNS.N, CROWNS.L, CROWNS.L, CROWNS.L, CROWNS.N, null, CROWNS.L, CROWNS.B];
+function solidOf(near, arch, R) {
+  const s = new Shape(1); s.mid = near.mid;
+  const fol = near.tris.filter((t) => t.leaf > 0.5), wood = near.tris.filter((t) => t.leaf < 0.1);
+  const pct = (a, q) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : 0; };
+  // the trunk's line: where the wood is, height by height (followed up from the foot)
+  const woodP = wood.flatMap((t) => t.p);
+  const trunkAt = (y, from) => { let x = 0, z = 0, n = 0; for (const p of woodP) if (Math.abs(p[1] - y) < 0.05 && Math.hypot(p[0] - from[0], p[2] - from[2]) < 0.07) { x += p[0]; z += p[2]; n++; } return n ? [x / n, y, z / n] : [from[0], y, from[2]]; };
+  const foot = trunkAt(0, [0, 0, 0]);
+  let r0 = 0; for (const p of woodP) if (p[1] < 0.02) r0 = Math.max(r0, Math.hypot(p[0] - foot[0], p[2] - foot[2]));
+  r0 = Math.min(0.03, Math.max(0.008, r0 * 0.8));
+  const stem = (top) => { const pts = [foot]; for (let k = 1; k <= 2; k++) pts.push(trunkAt(top * k / 2, pts[k - 1])); s.tube(pts, [r0, r0 * 0.75, r0 * 0.4], 3); return pts[2]; };
+  // a mass's faces: plain, lit from the middle of the mass (build() leans a plain face's own
+  // normal toward straight out from `c`)
+  // (grow: the point the face grows out of as the eye rises, its mass's own middle; it goes to
+  // the vertices as aCrown, which a solid has no other use for. The stem's is each vertex itself.)
+  const grows = [];
+  // tone: each corner's place in its mass, 0 deep inside or underneath, 1 at its top or its tips
+  // (it goes to the vertices as aSway.y: a solid's faces do not flutter): the mass is painted
+  // lighter there whatever the Sun does, so that looked straight down on in flat light a fir is
+  // still tier over tier and a crown a dome.
+  const face = (a, b, c3, c, grow = c, tone = [1, 1, 1]) => { s.tri(a, b, c3, 1.5, c[0], c[1], c[2], NOUV, NOUV, NOUV, null, tone); grows.push(grow); };
+  const done = () => {
+    const g = s.build(), C = g.attributes.aCrown.array, Pg = g.attributes.position.array, L = g.attributes.aLeaf.array;
+    // (build() puts wood first, in the order made; the faces after, in theirs)
+    let f = 0;
+    for (let i = 0; i < L.length; i++) { if (L[i] < 0.5) { C[i * 3] = Pg[i * 3]; C[i * 3 + 1] = Pg[i * 3 + 1]; C[i * 3 + 2] = Pg[i * 3 + 2]; } else { const gr = grows[Math.floor(f / 3)]; f++; C[i * 3] = gr[0]; C[i * 3 + 1] = gr[1]; C[i * 3 + 2] = gr[2]; } }
+    return g;
+  };
+  if (arch === 0) {
+    // tiers: the middle mesh's own (their foliage shares a middle on the trunk), two and two
+    const by = new Map();
+    for (const t of fol) { const k = t.out[1].toFixed(4); if (!by.has(k)) by.set(k, []); by.get(k).push(...t.p); }
+    const tiers = [...by.values()].map((P) => ({ hi: pct(P.map((p) => p[1]), 0.97), lo: pct(P.map((p) => p[1]), 0.12), r: pct(P.map((p) => Math.hypot(p[0], p[2])), 0.9), n: P.length })).filter((t) => t.n > 12).sort((a, b) => a.lo - b.lo);
+    const merged = [], per = Math.ceil(tiers.length / 6); for (let k = 0; k < tiers.length; k += per) { const g = tiers.slice(k, k + per); merged.push({ hi: Math.max(...g.map((t) => t.hi)), lo: Math.min(...g.map((t) => t.lo)), r: Math.max(...g.map((t) => t.r)) }); }
+    const top = stem(merged.length ? merged[merged.length - 1].hi : 0.9);
+    merged.forEach((t, k) => {
+      const n = 10, turn = R() * TAU, ax = trunkAt((t.hi + t.lo) / 2, top), apex = [ax[0], t.hi + 0.02, ax[2]], c = [ax[0], t.lo - t.r * 0.5, ax[2]];
+      const ring = []; for (let j = 0; j < n; j++) { const a = turn + j / n * TAU, out = j % 2 ? 1 : 0.5 + 0.12 * R(), rr = t.r * 0.82 * out * (j % 2 ? 0.85 + 0.2 * R() : 1); ring.push([ax[0] + Math.cos(a) * rr, t.lo + (t.hi - t.lo) * (j % 2 ? 0.05 : 0.3), ax[2] + Math.sin(a) * rr]); }
+      for (let j = 0; j < n; j++) face(apex, ring[(j + 1) % n], ring[j], c, apex, [0.15, (j + 1) % 2 ? 1 : 0.55, j % 2 ? 1 : 0.55]);
+    });
+    // (the spire)
+    { const y = merged.length ? merged[merged.length - 1].hi : 0.9, a = [top[0], Math.min(1, y + 0.05), top[2]], c = [top[0], y - 0.05, top[2]], ring = [0, 1, 2].map((j) => [top[0] + Math.cos(j * 2.094) * 0.02, y - 0.01, top[2] + Math.sin(j * 2.094) * 0.02]); for (let j = 0; j < 3; j++) face(a, ring[(j + 1) % 3], ring[j], c, c); }
+    return done();
+  }
+  const P = fol.flatMap((t) => t.p);
+  if (arch === 6) {
+    const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cz = P.reduce((a, p) => a + p[2], 0) / P.length, hi = pct(P.map((p) => p[1]), 0.97), lo = pct(P.map((p) => p[1]), 0.2), r = pct(P.map((p) => Math.hypot(p[0] - cx, p[2] - cz)), 0.93);
+    stem(hi - 0.03);
+    const n = 9, turn = R() * TAU, apex = [cx, hi + 0.01, cz], c = [cx, lo - r * 0.4, cz], ring = [], inner = [];
+    for (let j = 0; j < n; j++) { const a = turn + j / n * TAU, a2 = a + 0.5 / n * TAU, rr = r * (0.85 + 0.2 * R()); ring.push([cx + Math.cos(a) * rr, lo - (hi - lo) * (0.3 + 0.4 * R()), cz + Math.sin(a) * rr]); inner.push([cx + Math.cos(a2) * r * 0.36, hi - (hi - lo) * 0.3, cz + Math.sin(a2) * r * 0.36]); }
+    // (each frond a blade from the crown's middle out and down, with a notch between it and the next)
+    for (let j = 0; j < n; j++) { face(apex, inner[j], ring[j], c, apex, [0.4, 0.55, 1]); face(apex, ring[j], inner[(j + n - 1) % n], c, apex, [0.4, 1, 0.55]); }
+    return done();
+  }
+  // the bunches of the middle mesh (each has its own middle), as balls
+  const by = new Map();
+  for (const t of fol) { if (t.out[1] == null) continue; const k = t.out.map((v) => v.toFixed(4)).join(','); if (!by.has(k)) by.set(k, []); by.get(k).push(...t.p); }
+  let balls = [...by.values()].map((Q) => { const c = [0, 1, 2].map((i) => Q.reduce((a, p) => a + p[i], 0) / Q.length); return { c, Q, r: pct(Q.map((p) => Math.hypot(p[0] - c[0], p[2] - c[2])), 0.85) }; });
+  if (!balls.length) balls = [{ c: [0, 0.6, 0], Q: P, r: 0.2 }];
+  // ... gathered into a few lumps: seeds far from one another (the largest first), every bunch to its nearest
+  const K = Math.min(SOLID_LUMPS[arch] || 4, balls.length), seeds = [balls.slice().sort((a, b) => b.r - a.r)[0]];
+  while (seeds.length < K) { let best = null, bd = -1; for (const b of balls) { if (seeds.includes(b)) continue; const d = Math.min(...seeds.map((q) => Math.hypot(b.c[0] - q.c[0], (b.c[1] - q.c[1]) * 1.5, b.c[2] - q.c[2]))); if (d > bd) { bd = d; best = b; } } seeds.push(best); }
+  const groups = seeds.map(() => []);
+  for (const b of balls) { let bi = 0, bd = 1e9; seeds.forEach((q, i) => { const d = Math.hypot(b.c[0] - q.c[0], (b.c[1] - q.c[1]) * 1.5, b.c[2] - q.c[2]); if (d < bd) { bd = d; bi = i; } }); groups[bi].push(...b.Q); }
+  const lumps = groups.filter((Q) => Q.length).map((Q) => {
+    const c = [0, 1, 2].map((i) => Q.reduce((a, p) => a + p[i], 0) / Q.length);
+    return { c, r: pct(Q.map((p) => Math.hypot(p[0] - c[0], p[2] - c[2])), 0.85) * SOLID_WIDE[arch], hi: pct(Q.map((p) => p[1]), 0.97), lo: arch === 5 ? pct(Q.map((p) => p[1]), 0.1) * 0.4 : pct(Q.map((p) => p[1]), 0.12) };
+  });
+  const crown = [0, 1, 2].map((i) => P.reduce((a, p) => a + p[i], 0) / P.length);
+  // (the middle of a broad crown: a lump of its own, a little higher than the ones round it)
+  if (SOLID_CORE[arch]) { const rAll = pct(P.map((p) => Math.hypot(p[0] - crown[0], p[2] - crown[2])), 0.8); lumps.push({ c: crown, r: rAll * 0.62, hi: pct(P.map((p) => p[1]), 0.995), lo: pct(P.map((p) => p[1]), arch === 5 ? 0.05 : 0.3) }); }
+  stem(Math.max(...lumps.map((l) => l.c[1])) * (arch === 5 ? 0.5 : 0.96));
+  for (const l of lumps) {
+    // A lump is a shallow dome carrying the crown-top picture (the trees' picture, CROWNS: a
+    // rounded mass of foliage with a lobed edge, cut out): a cap, a shoulder and a rim that
+    // hangs lower, the picture laid on it from its middle outward. Several of them at their
+    // bunches' own heights, one over another, are a crown with depth and a leafy outline; as
+    // bare faceted lumps the broad crowns were folded paper beside the trees' own pictures.
+    // (Being the picture, they turn, thin and flower with the tree as its other cards do.)
+    const n = 8, round = !!SOLID_CORE[arch], turn = R() * TAU, h = Math.max(l.hi - l.lo, l.r * 0.5), c = [l.c[0] * 0.7 + crown[0] * 0.3, l.lo - h * 0.2, l.c[2] * 0.7 + crown[2] * 0.3];
+    const [u0, v0, u1, v1] = crownRect(SOLID_TOP[arch]), um = (u0 + u1) / 2, vm = (v0 + v1) / 2, pt = turn + R() * TAU;
+    const uvAt = (a, f) => [um + Math.cos(a + pt) * f * (u1 - u0) / 2, vm + Math.sin(a + pt) * f * (v1 - v0) / 2];
+    const apex = [l.c[0], l.hi, l.c[2]], sh = [], rim = [], uS = [], uR = [], reach = l.r * 1.12;
+    for (let j = 0; j < n; j++) {
+      // (the rim at the picture's very edge, eight-sided: its lobes reach to nine tenths of the way, and a six-sided rim cut them straight)
+      const a = turn + j / n * TAU, a2 = a + 0.5 / n * TAU, k = 0.99;
+      sh.push([l.c[0] + Math.cos(a2) * reach * 0.52, l.hi - h * 0.2, l.c[2] + Math.sin(a2) * reach * 0.52]); uS.push(uvAt(a2 - turn, 0.52));
+      rim.push([l.c[0] + Math.cos(a) * reach * k, l.hi - h * (0.6 + 0.25 * R()), l.c[2] + Math.sin(a) * reach * k]); uR.push(uvAt(a - turn, k));
+    }
+    const mid = [l.c[0], l.hi - h * 0.4, l.c[2]], uA = uvAt(0, 0), dome = (a, b, c3, ua, ub, uc) => { s.tri(a, b, c3, 3, c[0], c[1], c[2], ua, ub, uc, null, [0, 0, 0]); grows.push(mid); };
+    for (let j = 0; j < n; j++) {
+      const k = (j + 1) % n;
+      // (a broad crown's dome has a shoulder; a pine's or an aspen's small ones are plain caps)
+      if (!round) { dome(apex, rim[k], rim[j], uA, uR[k], uR[j]); continue; }
+      dome(apex, sh[k], sh[j], uA, uS[k], uS[j]);
+      dome(sh[j], rim[k], rim[j], uS[j], uR[k], uR[j]);
+      dome(sh[j], sh[k], rim[k], uS[j], uS[k], uR[k]);
+    }
+  }
+  return done();
 }
 
 // One list per shape, of VARIANTS trees of that shape, each [close mesh, near mesh, far
@@ -247,11 +366,19 @@ export function makeTreeGeometries() {
   // far: [rosette, its radius, its height] for the whole-tree mesh
   const make = (arch, seed, far, build) => {
     const list = [];
-    for (let v = 0; v < VARIANTS; v++) list.push([2, 1, 0].map((q) => {
-      const s = new Shape(q);
-      if (q === 0) { const f = far(v); s.mid = f[3] ?? 0.6; s.whole(arch, v, f[0], f[1], f[2]); } else build(s, rng(seed + v * 7919), rng(seed + 577 + v * 7919 + q * 131), v, q);
-      return s.build();
-    }));
+    for (let v = 0; v < VARIANTS; v++) {
+      let nearShape = null;
+      const trio = [2, 1, 0].map((q) => {
+        const s = new Shape(q);
+        if (q === 0) { const f = far(v); s.mid = f[3] ?? 0.6; s.whole(arch, v, f[0], f[1], f[2]); } else build(s, rng(seed + v * 7919), rng(seed + 577 + v * 7919 + q * 131), v, q);
+        if (q === 1) nearShape = s;
+        return s.build();
+      });
+      // (the fourth make, for whoever looks down on the tree: not one of the three by distance,
+      // and kept beside them, not among them)
+      trio.solid = solidOf(nearShape, arch, rng(seed + 9001 + v * 7919));
+      list.push(trio);
+    }
     for (const trio of list) crownCoords(trio[2], trio[1]);
     out.push(list);
   };
