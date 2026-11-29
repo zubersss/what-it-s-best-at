@@ -6,7 +6,33 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Sent 2026-11-29 (afternoon): a link with the trees from the air and the sky's faults mended (read this first)
+### Sent 2026-11-29 (evening): the second link of the day (read this first)
+
+**The link** carries this branch at the commit of this note (a pull request into `main`; `main`
+was 659e55a, the afternoon's link). What is in it, in the owner's terms: clouds beyond a
+kilometre as clean shapes in two tones; the far land paler than the near, the lake paling to
+its far shore, with shallows, wind on it and a path of sunlight; woods with stands, glades and
+groves of blossom; trees that keep their size as one flies past, cast shadows seen from the
+air, have rounded crowns in flower and lace crowns when bare. The list below ("Since the
+link") has each change with its commit; `docs/briefs/trees-motion-review.md` ends with the
+behaviour changes of the review's fixes.
+**Checked**: all 47 Node checks; `smoke --no-bench` on the frozen build of eae23ba (the same
+code as this commit); pictures of the join in `docs/shots/join-2026-11-29/`.
+**The owner was told**: this link is to look at; **the big benchmark is asked for on the next
+one**, when the wood's roof and the storm are in (both change what the ground and the sky
+cost). Nothing was asked of the owner.
+**Known problems told to the owner**: the cloud nearest the eye at about 1 km is still a grey
+blur (and some cloud tops have thin spires); from 400 m a wood is still light crowns standing
+apart, not a closed roof, and the near trees change kind at 240 m; mountain shade is in blots
+(the faces are on the land helper's branch, not yet merged); foliage 60 to 150 m off is soft
+at the phone's sharpness.
+**Helpers at the time of the link** (all three working): wood (`session_01XG1DZ42mux7Fz6wnfXdPwP`:
+the ground under a wood one answer near and far, the roof closed, tones 2 to 1, the 240 m
+line), sky (`session_01XG1DZ5LptxT8KJ3M4B21ho`: the cloud within 900 m, the spires, then
+`storm-look.md`), land and water (`session_01XG1DZ7Cnko1LKh2uZML4dx`: the mountain's faces at
+6f6aeed waiting for its pairs and smoke, then the water's pairs and counts).
+
+### Sent 2026-11-29 (afternoon): a link with the trees from the air and the sky's faults mended
 
 **The link** carries this branch at the commit of this note (PR into `main`; `main` was beba48b):
 everything the other session held back (the mist from close above), the trees from above (the
