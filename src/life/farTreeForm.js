@@ -46,6 +46,17 @@ export const SOLID_FAR0 = 1000, SOLID_FAR1 = 1500;
 // Whether a tile is handed its solids' draw: when the most steeply seen of its trees at its
 // last fill is near the angle solids begin at (as shadowGate, for the shadows).
 export function solidGate(maxDown, rise, near) { return maxDown * 1.05 + Math.max(0, rise) / Math.max(50, near) > SOLID_B0 - 0.03; }
+// How a tree's solid and its pictures cross over as the solid's share g goes from 0 to 1 (the
+// angle between SOLID0 and SOLID1, or the _B pair): the solid is whole by the middle of the
+// band, and only then do the pictures and the crown's top draw in. (Crossed by g and 1 - g, both
+// were half size in the middle of the band: every tree pinched to 50 or 60 in a hundred of
+// itself and grew back as one flew past it, a ring of thin trees at a set angle under the
+// flier. docs/briefs/trees-motion-review.md, 2.) One rule for the near trees and the far forest.
+export const solidGrow = (g) => ss(0, 0.5, g), cardKeep = (g) => 1 - ss(0.5, 1, g);
+export const SOLID_CROSS_GLSL = /* glsl */`
+float solidGrow(float g) { return smoothstep(0.0, 0.5, g); }
+float cardKeep(float g) { return 1.0 - smoothstep(0.5, 1.0, g); }
+`;
 export const TOP0 = 0.30, TOP1 = 0.72;        // the rosette spreads between these
 export const TOP_POW = 0.17;                  // ... by keep^-(1/4 + this) in a closed wood. (At 1/4 more the cover would be kept whole, and every
                                               // crown would look the same size on the screen at any distance: a forest with no depth.
@@ -124,5 +135,51 @@ vec3 farGreen(vec3 leaf, float dist) {
   // the lift from 80 m, all of it by 500 m. On foot nothing changes: uAloft is 0 there.)
   float w = max(smoothstep(300.0, 2600.0, dist), FAR_ALOFT * uAloft * smoothstep(80.0, 500.0, dist));
   return c * (1.0 + (FAR_LIFT - 1.0) * green * w);
+}
+`;
+
+// ---- A far crown in two tones (the wood from 300 m to 2 km: docs/briefs/wood-from-above-3.md) ----
+// A solid crown looked down on was a pale pimple: painted light at its top and darker round
+// its skirt whatever the Sun did, lit through a rule that wraps the light round a mass (what
+// makes a cut-out card a soft round thing from the side), with light "through the leaves" on
+// the side turned from the Sun: no side of it was in the shade at all. From above a crown is
+// a solid thing with **a light side and a shade side by the Sun**, a short turn between the
+// two (CROWN_TURN0 to CROWN_TURN1 of the cosine between its surface and the Sun), the shade
+// the sky's colour on the leaf, never black.
+export const CROWN_TURN0 = -0.06, CROWN_TURN1 = 0.2;
+// (and on the light side a second, softer step toward the face turned full to the Sun, CROWN_FULL
+// of the light short of it: under a high Sun every face is in the light, and without it a
+// crown was one flat tone, a paper cut-out)
+export const CROWN_FULL = 0.3;
+export function crownSide(nl) { return ss(CROWN_TURN0, CROWN_TURN1, nl) * (1 - CROWN_FULL * (1 - ss(0.35, 0.95, nl))); }
+// **Its neighbours' shadow**: in a closed wood the tree toward the Sun stands a site away
+// (sqrt(SITE_M2 / the site's chance of a tree) metres), and its top's shadow crosses this
+// crown CROWN_REACH of that gap times the tangent of the Sun's height under this crown's own
+// top: the Sun lights a crown down to that line and no further. A high Sun lights crowns to
+// their skirts; a low one only their tops, a hillside of lit tips over a wood in shade. A
+// lone tree (an open scatter, CLOSED0) has no neighbour and is lit whole. depth: metres under
+// the crown's top; sunUp: the sine of the Sun's height; gives the share of the Sun LEFT (1: all).
+export const CROWN_REACH = 1.15, CROWN_FOOT = 0.12;   // (CROWN_FOOT: what a wood's inside keeps of the Sun, flecks through the crowns)
+export function crownNeighbour(depth, dens, sunUp) {
+  const closed = ss(CLOSED0, CLOSED1, dens), gap = Math.sqrt(SITE_M2 / Math.max(dens, 0.08));
+  const line = CROWN_REACH * gap * Math.max(sunUp, 0) / Math.sqrt(Math.max(1 - sunUp * sunUp, 1e-4));
+  return 1 - (1 - CROWN_FOOT) * closed * ss(0.55 * line, 1.5 * line + 0.5, depth);
+}
+// The far tree's PICTURES (its two upright cards) take the two tones as well, by how steeply
+// the tree is looked down on (the sine, CROWN_AIR0 to CROWN_AIR1: from 9 degrees to 27),
+// blended: from 400 m over a wood, looking ahead, most of what is in the picture is trees
+// seen at 15 to 40 degrees, still their pictures (a fir is until 38), and those were lit as
+// soft round masses with light through them, every one the same pale tone on both sides.
+// Seen from the ground (level, or up at a crown) nothing changes.
+export const CROWN_AIR0 = 0.15, CROWN_AIR1 = 0.45;
+export function crownAir(down) { return ss(CROWN_AIR0, CROWN_AIR1, down); }
+// (the same two in GLSL; crownNeighbour is asked at the vertices)
+export const CROWN_GLSL = /* glsl */`
+float crownSide(float nl) { return smoothstep(${CROWN_TURN0.toFixed(3)}, ${CROWN_TURN1.toFixed(3)}, nl) * (1.0 - ${CROWN_FULL.toFixed(3)} * (1.0 - smoothstep(0.35, 0.95, nl))); }
+float crownAir(float down) { return smoothstep(${CROWN_AIR0.toFixed(3)}, ${CROWN_AIR1.toFixed(3)}, down); }
+float crownNeighbour(float depth, float dens, float sunUp) {
+  float closed = smoothstep(${CLOSED0.toFixed(3)}, ${CLOSED1.toFixed(3)}, dens), gap = sqrt(${SITE_M2.toFixed(1)} / max(dens, 0.08));
+  float line = ${CROWN_REACH.toFixed(3)} * gap * max(sunUp, 0.0) / sqrt(max(1.0 - sunUp * sunUp, 1e-4));
+  return 1.0 - ${(1 - CROWN_FOOT).toFixed(3)} * closed * smoothstep(0.55 * line, 1.5 * line + 0.5, depth);
 }
 `;

@@ -792,6 +792,19 @@ as Earth is; what differs is where the maps come from.
 - **`treeBlock.js`** (in the terrain workers, job `trees`): the trees of a block of 0.001
   degrees: a jittered site every 7 m, taken by the class's chance, less on slopes, never
   in water or above the tree line; beside rivers and lakes the trees that follow water.
+  **A closed wood is not an even rug** (forest proper, classes 1 to 5; open country is mixed
+  tree by tree and every site by its chance, as it was): by noises of the place it has
+  glades (`life/glade.js`, `gladeAt`: a sum of plain waves through the world, so the page and
+  a shader work out the same answer from a place alone, `gladeGlsl()`; openings 40 to 120 m
+  where the trees stand back, few in most of a wood, many in its glade country; the grass asks
+  it too, and a glade grows the wood's edge country's grass and flowers), stands (`STAND`: each kind of the mix that does not flower
+  leans its own way round a circle between two noises 230 m to a cell, so one kind leads
+  for a couple of hundred metres and its opposite is all but absent; a stand is taller or
+  lower by its age) and, as everywhere, the trees that flower in drifts and groves
+  (`pickDrift`). The far forest's tiles are these trees, so the wood seen from the air has
+  them too; the ground's raised canopy beyond the far forest does not.
+  `node scripts/wood-sketch.mjs` draws a place's trees from above by kind in two seconds;
+  `node scripts/wood-stands-test.mjs` holds the promises.
 - **`trees.js`**: keeps the blocks within `radius` (240 m) of the traveller, asks for the
   nearest missing one when a worker is idle, and builds instance lists: one mesh per
   shape and make (`treeGeometry.js`: the close make, a skeleton of tapering limbs and
@@ -810,8 +823,15 @@ as Earth is; what differs is where the maps come from.
   **Looked down on, a tree of the far list is its solid make** (`treeGeometry.js`, `solidOf`,
   made from the tree's own middle mesh; `farTreeForm.js` has the angles; a fir is tiers of
   jagged cones, a broad crown shallow domes, a pine six shallow caps), growing out of each
-  mass's middle as its upright pictures draw in, by the angle from the eye's place to the
-  tree. The domes and the far makes' rosettes carry **the crown tops**: each tree shape's
+  mass's middle, whole by the middle of the band of angles, and only then do its upright
+  pictures and its crown's top draw in (`farTreeForm.js` `solidGrow`, `cardKeep`: one rule
+  with the far forest; crossed by one share both were half size in the middle), by the angle
+  from the eye's place to the tree. A tree in flower is not bare (its solid stands); a bare
+  tree has no solid and keeps its upright pictures at every angle. Each shape's solids are
+  handed over only up to the last tree of its list that can show one (`_lookDown`). Seen from
+  above a solid covers what its near mesh covers, within a sixth (`tree-solid-test`). In the
+  shadow pass nothing that shapes a tree reads where the eye is. (`node scripts/trees-motion-test.mjs`
+  holds these by the vertex shader's own lines; `docs/briefs/trees-motion-review.md`.) The domes and the far makes' rosettes carry **the crown tops**: each tree shape's
   own middle mesh drawn from straight above into the trees' picture (`treeAtlasGen.js`,
   `addCrownTops`: eight of them, the sprays cut out, lighter the higher in the crown; a
   closed crown's middle filled with its own foliage drawn in and turned, lower and darker).

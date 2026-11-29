@@ -42,7 +42,7 @@ import { ATLAS_W, ATLAS_H } from './treeAtlasLayout.js';
 import { PAINT_LEAF, TREE_WOOD, TREE_THIN, ROSETTE_THIN } from './trees.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
-import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate } from './farTreeForm.js';
+import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, CROWN_GLSL, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate } from './farTreeForm.js';
 
 // Trees one tile may hand the GPU (a fixed pool). A band of ranks of levels 0 to 2 has at
 // most 64 blocks x 256 sites x 3/4 = 12 288 sites, and a traveller in the thick of a wood
@@ -154,6 +154,10 @@ export class FarForest {
       uShadow: { value: new THREE.Vector4(0, 0, 0, 0) },
       // 1: a far tree looked down on is its solid crown; 0: its pictures and rosette, as before (?debug=treesolidoff)
       uSolid: { value: 1 },
+      // x: 1 a solid crown has a light side and a shade side by the Sun and stands in its
+      // neighbours' shadow (farTreeForm.js, crownSide, crownNeighbour); 0: lit as a soft round
+      // mass with a painted top, as before (?debug=crowntonesoff, and the benchmark's row)
+      uCrown: { value: new THREE.Vector4(1, 0, 0, 0) },
     };
     // What the vertices hand the pixels, declared once for both shaders. Packed: a phone
     // must offer no more than 15 rows of these, and each declaration takes a row (13 here).
@@ -183,6 +187,8 @@ ${LIGHTING_PARS}
       uniform float uCellMid[CELLS];
       uniform vec4 uFar, uShadow;
       uniform float uTileShadow, uSolid;
+      uniform vec4 uCrown;
+      ${CROWN_GLSL}
       // (a value noise over the world's place, for the tones neighbouring crowns share)
       float toneHash(vec3 c) { return fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float toneNoise(vec3 p) {
@@ -247,7 +253,7 @@ ${LIGHTING_PARS}
         float flowers = floor(iC.w / 256.0), rest = iC.w - 256.0 * flowers;
         float groundQ = floor(rest / 16.0), packed = rest - 16.0 * groundQ;
         float fall = floor(packed * 0.25 + 1e-3), thinQ = floor(iB.w), sunLeft = clamp((packed - fall * 4.0) / 3.0, 0.0, 1.0) * cloudShade(foot + uTileUp * (iA.w * 0.7));
-        bool solid = position.x > 3.5; float solidTone = 0.0; vec2 solidUv = vec2(0.5);
+        bool solid = position.x > 3.5; float solidTone = 0.0, solidSun = 1.0; vec2 solidUv = vec2(0.5);
         if (solid) {
           if (gS <= 0.0) NONE
           // A cap over a wide ring over a narrower one beneath, six-sided: the wide ring as wide
@@ -257,6 +263,11 @@ ${LIGHTING_PARS}
           float top = g.w, half_ = max(top - mid, 0.12), wide = iB.x * (fir ? min(wRose, 2.4) : wRose);
           float j6 = position.z * 6.0, odd = mod(floor(j6 + 0.5), 2.0), ang = position.z * 6.2831853 + (position.y > 1.5 ? 0.5236 : 0.0) + iB.w * 6.2831853;
           float own1 = fract(iB.w * 7.13 + j6 * 0.37), r = g.x * wide * (0.86 + 0.2 * own1);
+          // (crowns of a wood are not all of a size: where the thinning has spread them over
+          // their neighbours' ground, wSide and wider, each by a share of its own, 0.7 to 1.36 of
+          // it, the same ground between them covered: the spread was most of a crown's
+          // size, and the same for every tree: "all one size")
+          if (uCrown.x > 0.5) r *= mix(1.0, 0.7 + 0.66 * fract(iB.w * 5.71), smoothstep(1.0, 1.25, wRose));
           vec3 ls = vec3(0.0, top, 0.0);
           if (position.y > 1.5) ls = fir ? vec3(cos(ang) * r * 0.62, mid - half_ * 0.95, sin(ang) * r * 0.62) : vec3(cos(ang) * r * 0.5, mid - half_ * 0.8, sin(ang) * r * 0.5);
           else if (position.y > 0.5) ls = fir ? vec3(cos(ang), 0.0, sin(ang)) * (r * mix(1.0, 0.7, odd)) + vec3(0.0, mid - half_ * mix(0.85, 0.55, odd), 0.0) : vec3(cos(ang) * r, mid + half_ * (0.1 * own1 - 0.05), sin(ang) * r);
@@ -268,6 +279,8 @@ ${LIGHTING_PARS}
           solidUv = vec2(0.5) + vec2(cos(ang), sin(ang)) * (position.y < 0.5 ? 0.0 : position.y < 1.5 ? 0.3 : 0.48);
           // (painted: light at its top, dark beneath, whatever the Sun does: in flat light a crown is still a dome)
           solidTone = position.y < 0.5 ? 1.0 : position.y < 1.5 ? (fir ? mix(0.8, 0.5, odd) : 0.7) : 0.22;
+          // (how much of the Sun its neighbours leave this corner: all of it at the top, less down the crown in a closed wood)
+          solidSun = crownNeighbour((top - ls.y) * iA.w, dens, dot(uSunDir, uTileUp));
         } else
         if (position.x > 2.5) {
           // The fourth quad, drawn only from the air and in a draw of its own (the slot's shadow
@@ -332,8 +345,12 @@ ${LIGHTING_PARS}
         { vec3 ups = normalize(wp); vSnow = snowSeason(length(wp) - uPlanetRadius, ups, ups, 0.0, 0.0).x; }
         float tn = smoothstep(0.3, 0.7, toneNoise(wp / 150.0)) + 0.3 * (toneNoise(wp / 55.0 + 7.3) - 0.5);
         vTone = vec2(0.66 + 0.55 * tn + 0.6 * (groundQ / 15.0 - 0.6), cell < ${VARIANTS} ? 1.0 : 0.0);
-        if (solid) vDome = vec3(solidTone, 0.0, 0.0);          // (a solid has no dome: the slot carries its painted tone)
-        if (position.x > 1.5 && !solid) { vDome = vec3((position.y - 0.5) * 2.0, (0.5 - position.z) * 2.0, smoothstep(${TOP0.toFixed(3)}, ${TOP1.toFixed(3)}, down) * smoothstep(uFar.z, uFar.z + 200.0, d)); vDomeE = uTileEast * c + uTileNorth * s; vDomeN = uTileNorth * c - uTileEast * s; }
+        if (solid) vDome = vec3(solidTone, solidSun, 0.0);          // (a solid has no dome: the slot carries its painted tone, and the Sun its neighbours leave it)
+        if (position.x > 1.5 && !solid) { vDome = vec3((position.y - 0.5) * 2.0, (0.5 - position.z) * 2.0, smoothstep(${TOP0.toFixed(3)}, ${TOP1.toFixed(3)}, down) * smoothstep(uFar.z, uFar.z + 200.0, d)); vDomeE = uTileEast * c + uTileNorth * s; vDomeN = uTileNorth * c - uTileEast * s; if (vDome.z <= 0.0) vDome = vec3(0.0); }
+        // (an upright picture: how much of the two tones it takes, by the angle it is looked
+        // down at, and the Sun its neighbours leave it at this corner's height; farTreeForm.js.
+        // Not at the line where the trees one walks among take over: over the 200 m beyond.)
+        if (position.x < 1.5) vDome = vec3(crownAir(down) * smoothstep(uFar.z, uFar.z + 200.0, d) * uCrown.x, crownNeighbour(max(0.0, g.w - l.y / max(iA.w * grow, 1e-3)) * iA.w, dens, dot(uSunDir, uTileUp)), 0.0);
         vUv = solid ? mix(rect.xy, rect.zw, solidUv) : vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.z));
         gl_Position = projectionMatrix * viewMatrix * vec4(vRel, 1.0);
         // The Sun's light on the tree and the air between it and the eye, worked out here, at
@@ -357,7 +374,8 @@ ${LIGHTING_PARS}
     this.fragmentShader = /* glsl */`${LIGHTING_PARS}
       uniform sampler2D tTreeAtlas;        // r cover, g tone, b wood (life/treeAtlasGen.js)
       uniform vec3 uSeason;                // x: how far the leaves have turned, y: how bare, z: time
-      uniform vec4 uShadow, uFar;
+      uniform vec4 uShadow, uFar, uCrown;
+      ${CROWN_GLSL}
       ${VARY_IN}
       layout(location = 0) out vec4 fragColor;
       ${PAINT_LEAF}
@@ -416,7 +434,11 @@ ${LIGHTING_PARS}
         if (uPaint.x > 0.0) leafC = paintLeaf(leafC) * mix(0.5, 1.12, smoothstep(-0.5, 0.6, dot(N, up)));
         leafC *= 0.46 + 0.6 * cut.g;
 #ifdef FAR_SOLID
-        leafC *= mix(0.42, 1.12, solidTone);
+        // (with the two tones the Sun does that work: the painted top is only a hint, and the skirt's dark stays)
+        leafC *= uCrown.x > 0.5 ? mix(0.5, 1.0, smoothstep(0.0, 0.7, solidTone)) : mix(0.42, 1.12, solidTone);
+        // (a fir's solid darker than the round crowns about it, as its spire's rosette was: the
+        // rule below asks the dome's weight, which a solid does not carry)
+        if (uCrown.x > 0.5) leafC *= mix(1.0, 0.66, vTone.y);
 #endif
         // (the clumps' shared tone, from 250 m out; a fir's spire from above darker than the
         // round crowns about it)
@@ -440,6 +462,19 @@ ${LIGHTING_PARS}
         if (uPaint.x > 0.0) { lit = mix(lit, paintLit(wood ? nl : nl * 0.75 + 0.25) * PI, uPaint.x); albedo = paintColour(albedo); leafC = paintColour(leafC); }
         // (seen against the Sun, foliage glows: the light comes through needles and leaves)
         float through = wood ? 0.0 : max(-nl, 0.0) * 0.28 + 0.4 * pow(max(dot(-V, uSunDir), 0.0), 4.0);
+#ifndef FAR_SOLID
+        // (the pictures and the crown's top in the two tones, as far as each takes them: an
+        // upright picture by the angle it is looked down at, vDome.x, with its neighbours'
+        // shadow, vDome.y; the crown's top as far as it is a dome, vDome.z)
+        if (!wood) { float tw = (vDome.z > 0.0 ? vDome.z : vDome.x) * uCrown.x; if (tw > 0.0) { lit = mix(lit, crownSide(nl) * (vDome.z > 0.0 ? 1.0 : vDome.y), tw); through *= 1.0 - tw; } }
+#endif
+#ifdef FAR_SOLID
+        // A solid crown in two tones (farTreeForm.js): a light side and a shade side by the
+        // Sun with a short turn between, and its neighbours' shadow up to the line the Sun
+        // reaches down to. No light wrapped round it and none through it: the shade side is
+        // the sky's light on the leaf, and the green that has come down through the crowns.
+        if (uCrown.x > 0.5) { lit = crownSide(nl) * vDome.y; through = 0.0; }
+#endif
         float open = (wood ? 0.45 : mix(0.5, 1.0, smoothstep(-0.6, 0.8, dot(N, up)))) * (uPaint.x > 0.0 && !wood ? 0.8 : 1.0);
         // (the Sun's light and the air come from the picture's corners; at every pixel, as it
         // was, under ?debug=farairpixel and for an eye outside the air)
