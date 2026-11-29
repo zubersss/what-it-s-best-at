@@ -134,7 +134,7 @@ const SOUND = 343;      // m/s
 // stand-ins until they land (hasSaving and live are false until then, so the governor passes them by).
 export const SKY_SAVINGS = Object.freeze({
   'cloud-steps': 'the volume marched in fewer steps (36 -> 22; B: far slices 8 -> 5)',
-  clouds: "the clouds' shadows (today: off; C: replaced by cloud-shade-coarse)",
+  clouds: "the heaps' own shadows off: the broad shade of sheets, storm towers and fog stays (it took every cloud shadow away once)",
   'cloud-volume': 'the volume off near the traveller: the shell everywhere (B: the cells still marched)',
   rain: 'half the streaks',
   'cloud-far': 'the far heaps read at one height of their layer, not three: flat again, in the same places (sky-faults)',
@@ -144,6 +144,7 @@ export const SKY_SAVINGS = Object.freeze({
   'cloud-shade-coarse': 'C: the shade from the middle window only (220 m): the shadows stay, coarser',
   lenses: 'B: the nearest three lenses, one plate each',
   'fog-sheet': 'B: the fog on a lattice of half as many points a side (a quarter of the triangles)',
+  'bolt-glow': "D: the strokes' glow narrower and fainter, half the strokes at once",
 });
 // The parts the benchmark's cost test can leave out one at a time (perf/benchmark.js PARTS_OUT).
 // (sky-faults: 'cloud-march' the volume alone — its march, its two small passes and the six layers
@@ -203,7 +204,8 @@ export class SkySystem {
     // (the mist asks the page's own height function what stands under it: fogSheet.js _land)
     if (this.fog && 'land' in this.fog) this.fog.land = () => this.terrain?.hs || null;
     this.lenses = parts.lenses ?? new Lenticulars(renderer);         // (sky B)
-    this.probe = parts.probe ?? stubPart('probe');
+    // (sky C: the shade map's own probe, in the sky's frame order: drawn after the atlas, in beforeScene)
+    this.probe = parts.probe ?? this.treeShade.probe ?? stubPart('probe');
     this.shared.uCloud.value = this.clouds.shadow;
     // (the far low shell: drawn in the picture after the shells above the camera, in a scene of
     // its own; it was a part of the near scene, drawn last in it)
@@ -235,6 +237,7 @@ export class SkySystem {
   setWorld(world, data) {
     this.world = world;
     this.clouds.setWorld(world); this.cloudVolume.setWorld(world); this.cloudVolume.setGround?.(data?.rasters?.[0]);
+    this.treeShade.setWorld?.(world);          // (nothing of the last world's shade, probe or wet ground is kept)
     this.weather.setWorld(world);
     // the steering: every world that has clouds (weather/sky/steer.js; its numbers from the world's weather block)
     this.steer = world.clouds ? new Steer(world.weather || {}, world.radius) : null;
@@ -306,8 +309,11 @@ export class SkySystem {
     if (own) sh.uWind.value.set(wx.wind.x, wx.wind.y, wx.wind.z, speed); else sh.uWind.value.set(e[0], e[1], e[2], speed);
     // The clouds' shade on the figure and the things near it: the shade probe's (C) where it has a
     // value, else the weather's at the traveller (Earth's maps). (No clouds: none of their shade.)
-    const pv = this.noClouds ? null : this.probe.value, shade = own && !this.noClouds;
-    G.uWeather.value.set(pv ? pv.sun : shade ? wx.sunShade : 1, pv ? pv.sky : shade ? wx.skyShade : 1, own ? wx.wet : 0, Math.max(own && this.rain.enabled ? wx.veil : 0, this.noClouds ? 0 : (this.fog?.eyeVeil || 0)));
+    // (the SKY's light from the probe only where the atlas has it: a world with a field. Without
+    // one - Earth - the atlas's sky channel is a constant 1, and taking it lit the land under a
+    // hurricane by the whole clear sky: there the weather's own answer stands.)
+    const pv = this.noClouds ? null : this.probe.value, shade = own && !this.noClouds, pSky = pv && this._probeSky();
+    G.uWeather.value.set(pv ? pv.sun : shade ? wx.sunShade : 1, pSky ? pv.sky : shade ? wx.skyShade : 1, own ? wx.wet : 0, Math.max(own && this.rain.enabled ? wx.veil : 0, this.noClouds ? 0 : (this.fog?.eyeVeil || 0)));
     G.uFlash.value.copy(wx.flashLight);
     // (lightning inside the cloud: the flashes D hands over, else the one flash there is when it is in the cloud)
     this.cloudVolume.setBolts?.(wx.bolts ?? this._boltOf(wx, rig));
@@ -440,7 +446,7 @@ export class SkySystem {
     // before the main picture is begun, and laid over the ground further down: nothing
     // interrupts the main picture, see sky/cloudVolume.js)
     this.cloudVolume.place(rig.pos, this.frame);          // (sky B: the march's bounds from the field)
-    this.clouds.shadows = !(this.saving.has('clouds') || this.out.has('cloud-shade'));
+    this.clouds.shadows = !this.out.has('cloud-shade');
     const cloudFar = this.clouds.update(rig.pos, c.worldRadius, this.cloudVolume);
     // (?debug=noclouds: a clear sky, for pictures of the land from high above; their shadows go with them)
     if (none) { this.clouds.mesh.visible = false; this.clouds.shadow.x = 0; this.clouds.heap.w = 0; }
@@ -450,12 +456,20 @@ export class SkySystem {
     // the passes, each into its own target: the shade map (C; the clouds' shadow on trees and on
     // the grass's far clumps), the probe (C), the march (B)
     this.treeShade.render(c.renderer, rig, G.uSunDir.value, c.treesWanted, this.frame);
+    // (the figure and the things near it: the atlas at their own places, read back - 1 to 3 frames
+    // late in play, at once in a picture, where the frame's light is set again from it; c.lander:
+    // the lander's place, the probe's third texel)
     this.probe.render(c);
+    const pv = none ? null : this.probe.value;
+    if (pv) { G.uWeather.value.x = pv.sun; if (this._probeSky()) G.uWeather.value.y = pv.sky; }
     if (vol) this.cloudVolume.render(c.post, rig, c.time, this.clouds, this.shared.uWind, this.weather, this.frame);
     this.upper.update(c); this.fog.update(c); this.lenses.update(c);
     this.vol = vol; this.cloudFar = cloudFar;
     return cloudFar;
   }
+
+  // whether the probe's sky channel means anything: only an atlas written from the field has one
+  _probeSky() { return SKY_UNIFORMS.uSkyLow.value[3] > 0.5; }
 
   // ---- 3. after the far scene, before the near one -----------------------------------------------
   // (the ground is shaded by the very heaps the layer shows: its numbers, handed over. The shade
@@ -514,7 +528,8 @@ export class SkySystem {
       case 'cloud-steps': this.cloudVolume.steps = off ? 22 : 36; break;
       case 'cloud-volume': this.cloudVolume.enabled = !off; break;
       case 'rain': this.rain.share = off ? 0.5 : 1; break;
-      case 'clouds': this.clouds.shadows = !(this.saving.has('clouds') || this.out.has('cloud-shade')); break;
+      case 'clouds': this.treeShade.saving?.(id, off); break;
+      case 'bolt-glow': this.bolt.saving?.(id, off); break;
       case 'cloud-far': if (this.clouds.uniforms?.uHeights) this.clouds.uniforms.uHeights.value = off ? 1 : 3; break;
       case 'cloud-upper': this.upper.saving(id, off); break;
       case 'rain-shafts': this.cloudVolume.saving?.(id, off); break;
@@ -527,7 +542,8 @@ export class SkySystem {
   live(id) {
     switch (id) {
       case 'cloud-steps': case 'cloud-volume': return !!this.cloudVolume.wanted;
-      case 'clouds': return !!this.clouds.mesh.visible;
+      case 'clouds': return !!this.treeShade.live?.(id);
+      case 'bolt-glow': return !!this.bolt.live?.(id);
       case 'rain': return !!this.rain.mesh.visible;
       case 'cloud-far': return !!this.clouds.mesh.visible && !!this.field?.on;
       case 'cloud-upper': return !!this.upper.live(id);
@@ -541,7 +557,9 @@ export class SkySystem {
   // whether the saving is built at all (the benchmark's cost test measures only those)
   hasSaving(id) {
     switch (id) {
-      case 'cloud-steps': case 'cloud-volume': case 'clouds': case 'rain': return true;
+      case 'cloud-steps': case 'cloud-volume': case 'rain': return true;
+      case 'clouds': return !!this.treeShade.has?.(id);
+      case 'bolt-glow': return !!this.bolt.has?.(id);
       case 'cloud-far': return !!this.clouds.uniforms?.uHeights;
       case 'cloud-upper': return !!this.upper.has(id);
       case 'rain-shafts': return !!this.cloudVolume.has?.(id);
@@ -570,7 +588,13 @@ export class SkySystem {
   partOut(id, out) {
     if (!SKY_PARTS.includes(id)) throw new Error(`sky: no part ${id}`);
     if (out) this.out.add(id); else this.out.delete(id);
-    if (id === 'sky-all') { this.upper.partOut('cloud-upper', out || this.out.has('cloud-upper')); this.fog.partOut('fog', out || this.out.has('fog')); this.lenses.partOut('lenses', out || this.out.has('lenses')); }
+    // (every cloud, or the whole sky, out: the mid and high shells, the fog and the lenses with
+    // them - 'all the clouds' once left those three drawn - and no cloud shade anywhere)
+    if (id === 'sky-all' || id === 'clouds-all') {
+      const all = this.out.has('sky-all') || this.out.has('clouds-all');
+      this.upper.partOut('cloud-upper', all || this.out.has('cloud-upper')); this.fog.partOut('fog', all || this.out.has('fog')); this.lenses.partOut('lenses', all || this.out.has('lenses'));
+    }
+    if (id === 'cloud-shade' || id === 'clouds-all' || id === 'sky-all') this.treeShade.partOut?.(id, out);
     if (id === 'cloud-upper') this.upper.partOut(id, out);
     else if (id === 'fog') this.fog.partOut(id, out);
     else if (id === 'lenses') this.lenses.partOut(id, out);

@@ -455,7 +455,9 @@ float skyLowDensity(vec3 p) {
 //   y the Sun left after the mid and high layers along the ray (0..1);
 //   z the sky's light left under the cover over p (0..1);
 //   w the top of the low cloud along the ray, m above the sea / ${glf(V.TOP_M)} (0..1).
-vec4 skyShade(vec3 p, vec3 toSun) {
+// (heaps: 0 leaves the heaps' own shadows out and keeps the sheets' - the atlas's saving 'clouds',
+// sky/cloudShade.js - and with them the heaps' noise is not read)
+vec4 skyShadeOf(vec3 p, vec3 toSun, float heaps) {
   float r = length(p);
   vec3 up = p / r;
   vec4 L0 = skyLow(up);
@@ -468,13 +470,17 @@ vec4 skyShade(vec3 p, vec3 toSun) {
   float s = (widest - h) / max(dot(up, toSun), ${glf(V.MU_MIN)});
   vec3 uq = normalize(p + toSun * s);
   vec4 L = skyLow(uq);
-  float n = skyMass(tCloudNoise, skyToLow(uCloudSteer, uq) * ((uSkyLow.y + widest) * uSkyLow.x), uSkyLow.y + widest, uCloudRise.x);
-  float raw = max(skyHeapBody(n, L.x), L.y);
+  float raw = L.y;
+  if (heaps > 0.5) {
+    float n = skyMass(tCloudNoise, skyToLow(uCloudSteer, uq) * ((uSkyLow.y + widest) * uSkyLow.x), uSkyLow.y + widest, uCloudRise.x);
+    raw = max(skyHeapBody(n, L.x), L.y);
+  }
   vec4 b = wxRead(tWxB, uq);
   float upper = exp(-${glf(V.MID_K)} * wxMid(b) - ${glf(V.HIGH_K)} * wxHigh(b));
   float sky = 1.0 - ${glf(V.SKY_K)} * max(L0.y, 0.6 * L0.x);
   return vec4(raw * uSkyLow.w, mix(1.0, upper, uSkyLow.w), mix(1.0, sky, uSkyLow.w), clamp(L.w / ${glf(V.TOP_M)}, 0.0, 1.0) * uSkyLow.w);
 }
+vec4 skyShade(vec3 p, vec3 toSun) { return skyShadeOf(p, toSun, 1.0); }
 // The crisp edge of a cloud's shadow: what share of the Sun a raw shade x takes, before the
 // world's strength (as today's ground: 0.85 smoothstep(0.06, 0.42, heap)).
 float skyShadeCrisp(float x) { return ${glf(V.SHADOW)} * smoothstep(${glf(V.CRISP0)}, ${glf(V.CRISP1)}, x); }
@@ -510,16 +516,17 @@ export function skyLowDensityJS(maps, noise, u, p) {
   const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share);
   return skyLowAtJS(noise, q, r, u.uCloudRise?.[0] ?? 0, L[0], L[1], share, y, true) * k[3];
 }
-// (upOnly: a test's fault put back - the ray followed upward only, scripts/sky-review-test.mjs)
-export function skyShadeJS(maps, noise, u, p, toSun, upOnly = false) {
+// (opts.upOnly: a test's fault put back - the ray followed upward only, scripts/sky-review-test.mjs;
+// opts.heaps false: skyShadeOf's heaps 0)
+export function skyShadeJS(maps, noise, u, p, toSun, opts = {}) {
+  const upOnly = !!opts.upOnly, heaps = opts.heaps !== false;
   const k = u.uSkyLow, r = Math.hypot(p[0], p[1], p[2]), up = [p[0] / r, p[1] / r, p[2] / r], L0 = skyLowJS(maps, up);
   const h = r - k[1], widest = L0[2] + (L0[3] - L0[2]) * V.WIDEST;
   const s = (upOnly ? Math.max(widest - h, 0) : widest - h) / Math.max(up[0] * toSun[0] + up[1] * toSun[1] + up[2] * toSun[2], V.MU_MIN);
   const qp = [p[0] + toSun[0] * s, p[1] + toSun[1] * s, p[2] + toSun[2] * s], ql = Math.hypot(qp[0], qp[1], qp[2]), uq = [qp[0] / ql, qp[1] / ql, qp[2] / ql];
   const L = skyLowJS(maps, uq), q = skyToLowJS(u.uCloudSteer, uq), sc = (k[1] + widest) * k[0];
   q[0] *= sc; q[1] *= sc; q[2] *= sc;
-  const n = skyMassJS(noise, q, k[1] + widest, u.uCloudRise?.[0] ?? 0);
-  const raw = Math.max(skyHeapBodyJS(n, L[0]), L[1]);
+  const raw = heaps ? Math.max(skyHeapBodyJS(skyMassJS(noise, q, k[1] + widest, u.uCloudRise?.[0] ?? 0), L[0]), L[1]) : L[1];
   const b = readMap(maps.B, uq), upper = Math.exp(-V.MID_K * b[0] - V.HIGH_K * b[1]), sky = 1 - V.SKY_K * Math.max(L0[1], 0.6 * L0[0]);
   return [raw * k[3], 1 + (upper - 1) * k[3], 1 + (sky - 1) * k[3], clamp(L[3] / V.TOP_M, 0, 1) * k[3]];
 }
