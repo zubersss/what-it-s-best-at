@@ -311,6 +311,9 @@ void cloudShafts(float t0, float t1, float country) {
 // The light of a place in the layer's own cloud, as a painter has it, and the place added to the
 // ray: d how solid, inSun 1 where the Sun strikes it and 0 in its own shade (the march's steps
 // and the surface, sky/heapHull.js, each say which by their own look toward the Sun).
+// (how solid the layer's own cloud is in a step, against its measure: twice, which is what two
+// marches of every ray made it for as long as it has been looked at)
+const float LAYER_TWICE = 2.0;
 void cloudPaint(float d, float dt, float inSun, float wisp, float y, float depth, float share, float cover, vec3 p, float t) {
   float lit, glow, skyK;
   vec3 sunTint;
@@ -321,7 +324,7 @@ void cloudPaint(float d, float dt, float inSun, float wisp, float y, float depth
     float sm = skyTex3(tCloudNoise, marchPattern(gCamQ, gDirQ, t) * 1.9 + 0.23).g;
     tint *= mix(1.0, 0.36 + 1.25 * sm, uStorm * (1.0 - y / 0.6));
   }
-  cloudAdd(d, dt, lit * wisp, sunTint, glow, skyK, y, tint, 1.0, p, t);
+  cloudAdd(d * LAYER_TWICE, dt, lit * wisp, sunTint, glow, skyK, y, tint, 1.0, p, t);
 }
 
 // THE HULL'S TONE IN THE MARCH. Within HULL.NEAR of the eye the cloud is still marched (one flies
@@ -570,7 +573,13 @@ void main() {
   gSteps = 0.0;
   gSkyReads = 0.0;
   float layerLen = max(t1 - t0, 1.0);
-  float c0 = gCells > 0 ? gCellT[0].x : 1e30, c1 = gCells > 0 ? gCellT[0].y : -1e30;
+  // (WITH NO CELL ON THE RAY THERE IS ONE STRETCH, the first. The cell's end once stood at minus
+  // infinity then, so the third stretch, "the layer after the cell", was the whole ray again: every
+  // ray that crossed no storm, which is nearly every ray there is, marched its cloud TWICE, at
+  // twice the cost, and the layer's cloud was twice as solid as on a ray that did cross one.
+  // scripts/heap-count.mjs counted 14 steps in a slice of 7. The cloud keeps the solidity it has
+  // been seen with: LAYER_TWICE in cloudPaint.)
+  float c0 = gCells > 0 ? gCellT[0].x : 1e30, c1 = gCells > 0 ? gCellT[0].y : 1e30;
   for (int seg = 0; seg < 3 && !noCloud; seg++) {
     if (gT < 0.02) break;
     float a, b, ns;

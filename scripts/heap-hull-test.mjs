@@ -12,7 +12,7 @@
 //  5. The march's step counts are whole (a stretch's steps add up to the stretch, and none lands
 //     beyond its end): --break steps puts the fractional count back.
 //  6. A rain shaft's streaks hang down the place's own vertical (--break streak).
-//   node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak]
+//   node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak|twice]
 import fs from 'node:fs';
 import { havenProducer, tWeather } from './sky-scan.mjs';
 import { sampler2D, sampler3D } from './lib/glslSamplers.mjs';
@@ -161,6 +161,23 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
     worst = Math.max(worst, Math.abs(sum - L) / L);
   }
   check(bad === 0, `a stretch's steps add up to the stretch and none lands beyond its end, at ${n} step counts (${bad} do not; the sum is off by ${(100 * worst).toFixed(0)} % at most)`);
+  // ONE MARCH A RAY: the march's three stretches (the layer up to the first cell, the cell, the
+  // layer after it), replayed with the ends as the shader sets them: with no cell on the ray the
+  // stretches must add up to the ray's stretch ONCE. (--break twice: the cell's end at minus
+  // infinity when there is none, as it was: the whole stretch a second time.)
+  {
+    const src = fs.readFileSync(new URL('../src/sky/cloudVolume.js', import.meta.url), 'utf8');
+    const m = src.match(/float c0 = gCells > 0 \? gCellT\[0\]\.x : (-?1e30), c1 = gCells > 0 \? gCellT\[0\]\.y : (-?1e30);/);
+    const none0 = m ? Number(m[1]) : NaN, none1 = BREAK === 'twice' ? -1e30 : m ? Number(m[2]) : NaN;
+    const total = (mA, mB, cell) => {
+      const c0 = cell ? cell[0] : none0, c1 = cell ? cell[1] : none1;
+      let sum = 0;
+      for (let seg = 0; seg < 3; seg++) { const a = seg === 0 ? mA : seg === 1 ? Math.max(mA, c0) : Math.max(mA, c1), b = seg === 0 ? Math.min(mB, c0) : seg === 1 ? Math.min(mB, c1) : mB; if (b > a) sum += b - a; }
+      return sum;
+    };
+    const plain = total(300, 900, null), withCell = total(300, 900, [500, 700]);
+    check(!!m && Math.abs(plain - 600) < 1e-9 && Math.abs(withCell - 600) < 1e-9, `a ray is marched once: its three stretches add up to ${plain} m of a 600 m stretch with no cell on it, ${withCell} m with one`);
+  }
   const march = fs.readFileSync(new URL('../src/sky/cloudVolume.js', import.meta.url), 'utf8');
   check(/ns = marchSteps\(/.test(march) && !/ns = max\(ns, 2\.0\);/.test(march), "the march takes its step counts through marchSteps()");
 }

@@ -22,6 +22,7 @@ export const CLOUD_LOOK = Object.freeze({
   CELL_HAZE: 0.3,           // the share of the air's veil a tower far off keeps (40 km and farther; all of it within half the reach)
   ROUND: 0.18, ROUND_K: 0.22,   // the light that comes round into a cloud from its sides, and how deep it reaches
   FLOOR_DECK: 0.3,              // the least light a deck's base keeps (coloured shade, never black)
+  DECK_TOP0: 0.5, DECK_TOP1: 0.92,   // the heights in a sheet's own depth between which the cloud counted over a place goes to nought (its top is lit, its underside grey)
   GROUND_HALF: 0.5,         // under a storm the light from the ground below is halved
   MID_K: 1.2, HIGH_K: 0.35, // the Sun left by the layers above: exp(-MID_K mid - HIGH_K high)
   SHAFT_K: 0.00014, SHAFT_P: 0.85,   // the rain's optical depth a metre: K rate^P
@@ -54,6 +55,12 @@ void cloudTones(float d, float inSun, float y, float depth, float share, float c
   // heap is light all over. A sheet darkens by its own depth, however much sky is left beside
   // it: that is what makes a deck grey and a rain deck nearly slate.
   above *= max(smoothstep(0.74, 0.97, cover), share);
+  // (A DECK'S OWN TOP HAS NOTHING OVER IT. The column above was counted to the top of the LAYER,
+  // of which a sheet fills only its share: so a deck looked down on was as grey on top as it is
+  // underneath, a dull slab where the Sun should set it glowing. From the upper part of the
+  // sheet's own depth the count goes to nought at its top; its lower half, and what one sees of
+  // it from below, are as they were.)
+  above *= mix(1.0, 1.0 - smoothstep(${glf(K.DECK_TOP0)} * share, ${glf(K.DECK_TOP1)} * share, y), smoothstep(0.0, 0.3, share));
   // (two tones with a clean line between them, the shade a light one: a poster's cloud)
   float through = clamp(exp(-above) + ${glf(K.ROUND)} * exp(-${glf(K.ROUND_K)} * above), mix(1.0, ${glf(K.FLOOR_DECK)}, share), 1.0);
   // (a heap, not a deck: a warm white where the Sun strikes, and a lilac shade side with the
