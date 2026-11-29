@@ -5,10 +5,12 @@
 //           colour: 1,           how much cleaner surface colours are
 //           facets: 0.6,         how much steep rock is lit by its faces (a cut-stone look)
 //           shafts: 1,           the Sun's beams through trees and cloud (post.js)
-//           aloft: { clear, sky, lift },  from up in the air: how much of the haze a line of
+//           aloft: { clear, sky, lift, pale },  from up in the air: how much of the haze a line of
 //                                sight straight down is spared (0..1), how much more of the
 //                                sky's light falls on things (the shade), and how much the
-//                                picture's darks are lifted toward a light coloured shade
+//                                picture's darks are lifted toward a light coloured shade; pale: [r, g, b],
+//                                what the air's own light is multiplied by where the air hides all behind it
+//                                (the far land paler and warmer with distance)
 //           grade: { day, low, dusk, night } }   the picture's grade by the Sun's height
 //
 // A grade: { sat, contrast, tint (0..1: how much of the two tints), shade: [r, g, b] (the
@@ -33,7 +35,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 export class Look {
   constructor() { this.def = null; this.now = { ...NEUTRAL, shade: [1, 1, 1], light: [1, 1, 1] }; }
 
-  setWorld(world) { this.def = world.look || null; this.aloft = 0; if (!this.def) { this.apply(null, 0); G.uHaze.value = 1; G.uAloft.value = 0; G.uSkyBoost.value = 1; } }
+  setWorld(world) { this.def = world.look || null; this.aloft = 0; if (!this.def) { this.apply(null, 0); G.uHaze.value = 1; G.uAloft.value = 0; G.uSkyBoost.value = 1; G.uAirPale.value.set(1, 1, 1, 0); } }
 
   // sunDeg: the Sun's height at the traveller (degrees); altitude (m); uniforms: the
   // composite pass's (post.compositeMat.uniforms); agl: metres over the ground.
@@ -51,7 +53,9 @@ export class Look {
     // where uHaze has the say): less haze over the ground below, and the shade lifted.
     { const s = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
       this.aloft = d?.aloft ? s(20, 150, agl) * (1 - s(20000, 40000, agl)) : 0;
-      G.uAloft.value = this.aloft * (d?.aloft?.clear ?? 0); G.uSkyBoost.value = 1 + this.aloft * (d?.aloft?.sky ?? 0); }
+      G.uAloft.value = this.aloft * (d?.aloft?.clear ?? 0); G.uSkyBoost.value = 1 + this.aloft * (d?.aloft?.sky ?? 0);
+      // (and the air's own light paler and warmer over a long path: aloft.pale, [r, g, b])
+      { const p = d?.aloft?.pale; G.uAirPale.value.set(p ? p[0] : 1, p ? p[1] : 1, p ? p[2] : 1, p ? this.aloft : 0); } }
     if (this.debug?.includes('nohaze')) G.uHaze.value = 0;          // ?debug=nohaze: none of the haze over the ground (before/after pictures)
     if (!d) { this.apply(null, 0); return; }
     const x = Math.min(1, Math.max(0, (Math.log10(Math.max(1, altitude)) - 4.6) / 1.0)), near = 1 - (1 - 0.33) * x * x * (3 - 2 * x);

@@ -119,3 +119,36 @@ not this brief's, left parked.
 - **The water**: the sky where one looks (pale toward the horizon) in place of the zenith; a
   path of Sun glitter from the ripples already read; cat's-paws (ruffled and slick stretches)
   by arithmetic; three bands of depth. No new read.
+
+## 2. The far land from the air (what changed)
+
+Everything here is by height (`aloft`: nothing on foot and up to 20 m over the ground, all of it
+from some 80 to 150 m) and by distance; nothing hangs on where one looks. No texture added, no
+read added (see "Counts").
+
+1. **The air's own light grows paler and warmer over a long path** (`look.aloft.pale`, Haven:
+   `[2.0, 1.6, 1.2]`; `render/look.js` -> `G.uAirPale`; `airPale` in `render/lightingGlsl.js`,
+   called where the haze is worked out for the ground's vertices, trees, grass, far forest
+   (`hazeAffine`) and for small things (`hazeOverGroundFull`), so all agree). The air's light
+   is multiplied by up to that colour by how much of what is behind it the air hides (nothing
+   near by or straight below, all of it where the air hides two fifths). From 1 km with the
+   clouds out: the plain 15 to 25 km off 114 139 148 -> 137 152 147, the lit mountain and the
+   near wood unchanged. Tuned in one loaded view (1.45/1.35/1.2 by plain opacity: next to
+   nothing; 2.5/1.8/1.15: the far third of the picture a cream fog).
+2. **A far mountain in two tones cut clean** ("THE GROUND FROM AFAR, 3", `kc`): from the air
+   and beyond 1.2 to 3 km, a slope is in the light or out of it with a narrow edge (where it
+   turns from the relief light's Sun), in place of the two wide ramps; the planes' ramp and the
+   rock bands (the ruler lines) fade out where the cut is in (on foot both are as they were).
+   **One shade colour**: the land's own shadow and a cloud's on such a slope are the same shade
+   as a face turned from the Sun (four tenths of the light; at three tenths the shade was a muddy dark, 56 % of the light under a cloud), not a darker one inside it: a
+   hollow in shadow was an ink blot once its edge was sharp.
+3. **The snow line cut sharp** from the air beyond 0.7 to 2.2 km (`snowCut`): the map's pale
+   blur is cut at a level, and snow lies on a mountain's steep faces too.
+
+Not changed: the far rocks' specks (the rocks' own files; their reach from above is already
+cut to 0.45), the land's colour map, the painted patches (2).
+
+**Found and not mine** (`found_canopy_wedge_air3k.jpg`): the dark teal wedge beside the lake in
+08 (`shot=air3k`) is the raised canopy ("THE GROUND FROM AFAR, 1"), not a shadow and not the
+air: it stays with the land's shadow off, the haze off and the far trees out, and goes with
+`vShell = 0`. Its edges are straight, as a patch's are. For the wood helper.
