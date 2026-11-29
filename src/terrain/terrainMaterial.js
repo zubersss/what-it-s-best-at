@@ -957,6 +957,10 @@ void main() {
         left = mix(mix(left, roofSunMean(su), roofCover(gone)), own, pixR);
       }
       shadow *= mix(1.0, left, kGap); ao *= mix(1.0, 0.85, kGap * (1.0 - left));          // (and a little less of the sky: a gap is a hollow)
+      // (and what lies in that shade is the wood's under-storey, dark and cool: the floor's
+      // own litter, an olive brown, was lighter and warmer in the sky's light than the shade
+      // side of the trees standing on it. Where the roof is on, only: uRoof.w)
+      if (uRoof.w > 0.5 && uRoof.w < 1.5) albedo *= mix(vec3(1.0), vec3(0.55, 0.74, 0.72), kGap * (1.0 - left) * (1.0 - shellOut));
     }
     // (the glade's colour: where the rule says glade; and, as before, where the land's cover
     // map leaves the canopy open beyond the near trees. Only where the canopy is open or a
@@ -965,7 +969,10 @@ void main() {
     float open = uCrownTones > 0.5 ? max(gl, smoothstep(0.45, 0.15, closedW)) : smoothstep(0.45, 0.15, shellOut);
     float glade = open * smoothstep(250.0, 500.0, dist) * smoothstep(0.15, 0.35, dot(V, up)) * flatW;
     if (glade > 0.0) {
-      albedo = mix(albedo, grassColour(uGrassTone.x, 0.62) * mapTint * (0.85 + 0.3 * d0.b), 0.85 * glade);
+      // (the meadow's own colour, as the open ground beside the wood wears it, farGrassColour's:
+      // with the land's colour map in it, which under a wood is the wood's green, a glade was
+      // a lime patch, the purest green in the picture)
+      albedo = mix(albedo, grassColour(uGrassTone.x, 0.62) * (uCrownTones > 0.5 ? vec3(0.82 + 0.36 * d0.b) : mapTint * (0.85 + 0.3 * d0.b)), 0.85 * glade);
       ao = mix(ao, ao / mix(1.0, 0.55, canopyShade), glade); canopyShade *= 1.0 - glade;
     }
   }

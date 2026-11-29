@@ -40,6 +40,49 @@ others there; whether flat patterned crowns among standing ones hold at the phon
 to be looked at with `--dsf 2.2`); behaviour in motion not yet looked at (the canopy's height
 now changes with the angle it is looked down at, blended over 9 to 27 degrees).
 
+## Third hand-back (2026-11-30, early): bare stands, glades, the floor
+
+On top of the sunk canopy (pictures `*_3_on.png` against `*_3_off.png`, each pair one page
+load; "off" is `uRoof.w = 0`, which puts back the old canopy and the floor's old tone, not the
+twigs or the glade's colour):
+
+- **A bare far tree's twigs are in the Sun** (`farForest.js`): wood looked down on was darkened
+  as "a trunk under its own crown" (0.08 of the Sun), and a bare tree has no crown: a bare
+  stand beyond the near trees was black-violet specks beside the same trees pale inside the
+  line. Now the same pale lace either side (`wood160_3_on.png`: no line in the aspens).
+- **A glade is the meadow's colour** (block 1): `farGrassColour`'s base without the land's
+  colour map, which under a wood is the wood's green (the lime patches). Its rim as the
+  crowns' shadow on the near side: NOT done.
+- **The floor in the trees' shade is dark and cool** (block 1): the under-storey's tone
+  (x 0.55 / 0.74 / 0.72) where the dark between crowns lies and no canopy is raised.
+
+| view | | lightest fifth | darkest fifth | ratio in green |
+|---|---|---|---|---|
+| `wood300` | before | 122 / 159 / 104 | 58 / 116 / 80 | 1.38 |
+| `wood300` | now | 132 / 160 / 111 | 51 / 97 / 76 | 1.66 |
+| 160 m over the wood (box 0.05,0.1,0.55,0.6) | before | 116 / 161 / 122 | 58 / 116 / 78 | 1.40 |
+| 160 m over the wood | now | 126 / 161 / 127 | 52 / 97 / 76 | 1.67 |
+
+The lightest fifth in `wood300` is now partly the bare aspens' pale lace (warm, a little
+pink): it reads close to the cherries' blossom from 500 m. The twig's colour is the near
+trees' (`twigC`); if it is too pink far off, it is too pink near by.
+
+**What flattens the two tones (point 4), as far as found**: the lightest fifth has stood at
+159 to 161 in green through every change: the lit crowns are where they were. The dark fifth
+went from 115 to 97 and stops there: what is left in it is the spruces' shade sides and the
+floor in the sky's light, and the sky's light on a leaf lifted by `farGreen` (x 1.9 from the
+air at 500 m, on shade as on light: the last helper's answer 3, still true) cannot go under
+about 95. To reach 2 to 1 (80 against 160) the lift must come off what the Sun does not
+light. Not done: it is in `FAR_GREEN_GLSL`, which the near trees and the canopy share.
+
+**Open, most visible first**: beyond 1 km the trees stand apart on a pale sheet and the roof's
+crowns are faint there (`wood300_3_zoom_fov21_pitch30.png`, top left: the dark between crowns
+and the roof both fade by the angle from 27 degrees down to 7); the roof's flat crowns
+between 600 m and 1 km not judged at the phone's density; no motion strip (case
+`haven_wood_160` is in `scripts/stability.mjs`, not run); `ledge` not pictured; points 3
+(grain by the leading kind) and 5 (the 240 m line) not begun, though with whole trees either
+side of the line the 160 m picture shows no line in the firs; no counts.
+
 The first hand-back's text follows as it was written; its "why it shows so little" is
 superseded by the above (its cause 1 was this).
 
