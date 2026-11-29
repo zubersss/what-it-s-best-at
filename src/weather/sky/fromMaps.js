@@ -196,7 +196,9 @@ export function createEarthSky(opts = {}) {
       _pd[0] = place2[0] / r; _pd[1] = place2[1] / r; _pd[2] = place2[2] / r;
       lat = latOf(_pd); lon = lonOf(_pd); h = r - R;
     } else { lat = place2.lat; lon = place2.lon; h = place2.h ?? 0; dirOf(lat, lon, _pd); }
-    const s = snapshot(0);
+    // (the day's one snapshot itself: snapshot(0) hands out a copy of all three maps, 4.5 MB a call)
+    if (!snap) snapshot(0);
+    const s = snap;
     uvOfLatLon(lat, lon, _uv);
     const F = fieldAt(s, null, 0, _uv[0], _uv[1], out.field);
     const ml = lonOfMap(lon);

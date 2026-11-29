@@ -78,8 +78,8 @@ export const MODES = {
 // setters of parts not built yet: cloud-upper, rain-shafts, cloud-shade-rate, cloud-shade-coarse.
 // Their `live` is the sky's (false until their packages land: passed by) and `has` says whether
 // the part is built at all (the benchmark's cost test measures only those). Their `buys` are the
-// plan's estimates until the phone has measured them. 'clouds' (every cloud shadow off) goes when
-// package C lands: 'cloud-shade-coarse' takes its place, the shadows kept, coarser.
+// plan's estimates until the phone has measured them. 'clouds' no longer takes every cloud shadow
+// away: it leaves out the heaps' own and keeps the broad shade (sky/cloudShade.js, saving).
 // (reach: 0 whenever none are drawn, in the air above the trees' height for one: the count is
 // the last list's, kept after a take-off)
 const nearTrees = (app) => (app.trees?.count ?? 0) > 0 && (app.trees.reach ?? 1) > 0 && !app.trees.hidden;
@@ -130,8 +130,12 @@ export const FEATURE_STEPS = [
   // layer is one texture on the sky)
   // (the clouds plan's: the shadows kept, coarser; it takes the place of 'clouds' when its package lands)
   skyStep('cloud-shade-coarse', 0.5, 'coarser cloud shadows'),
-  // (4.0 ms at the opening view on the ninth results; 1.3 from the air on the thirteenth, nothing elsewhere)
-  { id: 'clouds', buys: 1.0, label: "the clouds' shadows on the ground", live: (app) => !!app.clouds?.mesh?.visible, apply: (app, off) => { app.sky?.setSaving('clouds', off); } },
+  // (The heaps' own shadows: the broad shade - sheets, storm towers, fog - stays on the land, so
+  // a storm still darkens what is under it. It was every cloud shadow off (4.0 ms at the opening
+  // view on the ninth results, 1.3 from the air on the thirteenth, for the old rule): a dark
+  // storm over a sunlit land. What the thinned step buys is the heaps' noise in the atlas's
+  // passes, not yet measured on the phone: a guess, small, until the cost test has read it.)
+  skyStep('clouds', 0.5, "the heaps' own shadows on the ground"),
   // (7.0 ms in the wood, 10.1 from the air on the thirteenth; 9.4 from the air on the ninth)
   { id: 'cloud-volume', buys: 8.5, label: 'clouds with depth (they stay as a layer)', live: cloudVolume, apply: (app, off) => { app.sky?.setSaving('cloud-volume', off); } },
   // (4.9 from the air on the thirteenth; 3.5 at the opening view and 2.1 from the air before)
@@ -164,6 +168,9 @@ export const FEATURE_STEPS = [
   // (0.5 ms in dry weather, where there is none to thin; thinning 1 400 streaks to 560 saved
   // nothing that could be measured on the phone in a storm either)
   { id: 'rain', buys: 0.3, label: 'thinner rain and snow', live: (app) => !!app.rain?.mesh?.visible, apply: (app, off) => { app.sky?.setSaving('rain', off); } },
+  // (the strokes of lightning: a narrower, fainter glow and half as many at once; a stroke still
+  // strikes and reaches the ground. Live only while one is drawn. Unmeasured.)
+  skyStep('bolt-glow', 0.1, "lightning's glow narrower, fewer strokes at once"),
   // (nothing: -0.6, -4.5)
   { id: 'leaves', buys: 0.3, label: 'leaves in the wind', apply: (app, off) => { if (app.leaves) app.leaves.enabled = !off; if (app.petals) app.petals.enabled = !off; if (app.treeLeaves) app.treeLeaves.enabled = !off; if (app.kicked) app.kicked.enabled = !off; } },          // (petals: thinned to a third, not taken away)
   // (the glow round bright things: 0.4 in one view of the tenth, -2.4 on the thirteenth)

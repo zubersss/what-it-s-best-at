@@ -6,6 +6,102 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
+### Sent 2026-11-29 (afternoon): a link with the trees from the air and the sky's faults mended (read this first)
+
+**The link** carries this branch at the commit of this note (PR into `main`; `main` was beba48b):
+everything the other session held back (the mist from close above), the trees from above (the
+solid makes; **crown tops drawn from the trees' own meshes**; **a tree is as near as its nearest
+part**, so a low flier has full trees under it; a pine's shallow caps), the ground helper's
+lift of woods seen from the air, and **the sky's review put right** (`sky-review-fixes-report.md`
+lists every behaviour change). Checked: all Node checks (`all-node-checks.sh`, `trees-near-test`,
+`tree-solid-test`), `smoke --no-bench` on the frozen build of 6d51269 (10 checks, every shader
+inside a phone's limits), the two motion cases over the wood (no tree pops; they look mostly
+at the lake: aim them at the wood, heading 150, before the next run), eight pictures.
+**Not in it**: the heaps as a surface (the sky helper's branch: two tones and a clean cut by
+its second pair; it was mid-run when the link went).
+**The owner was told**: not to run the big benchmark on this build; it is asked for on the
+next one, with the clouds in.
+**An independent critic on the eight pictures**: `docs/briefs/air-critic-2026-11-29.md`. Its
+order is the work's order now: (1) the wood from above is still an even rug from 400 m and
+flat scraps from 90 m (no light and shade side, no dark between crowns, no variety); (2) the
+storm pale and flat, the fair clouds wallpaper, staircase outlines; (3) far plains darker
+than near, mountains as stains; (4) water and mist as empty slabs; (5) near foliage fuzzy from
+low height, no Sun in frame.
+
+### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
+
+**Who is working now.** The owner said "Continue" in the session of branch
+`ccr-aa39490a-qiw63x` on 2026-11-29 (08:40 UTC). The session of `ccr-6f4f9272-64jkgl` and its
+helpers (speed, ground, sky) had made no commit since 2026-11-28 06:40 UTC and cannot be reached
+from here (their session ids answer "not found"). So this branch took everything over:
+- 7b3803a: `ccr-6f4f9272-64jkgl` joined in whole (its code is the base: `main` at beba48b plus
+  the 20 commits it held back while the owner's big benchmark might be running: the mist from
+  close above, notes, the brief for the heaps from the air);
+- 969d158: **the trees from above** (`ccr-6f4f9272-speed`, 12 commits that were "in work":
+  `docs/briefs/trees-above.md` and its report): a fourth make of every tree, drawn for trees
+  looked down on. The owner's first priority ("really refine the trees though before working on
+  other things");
+- 790135f: the ground helper's two held commits (`ccr-6f4f9272-seasons`: its pairs, and a wood
+  looked down on from the air lifted from nearer; unchecked when its session stopped).
+`ccr-6f4f9272-water` (living water, parked by its own report) is not merged. The fresh sky
+session for the heaps from the air (`docs/briefs/heaps-from-air.md`) never pushed anything.
+All 34 Node checks and `tree-solid-test` pass on the joined head.
+
+**Also here and nowhere else**: `docs/briefs/sky-review.md`, the sky's cold code review of
+2026-11-25 (38 findings, 33 held against a refuter), which the notes below call lost. Fixed
+since by the other session: the field's default, the snapshots' textures. Not yet weighed
+against today's code: the rest (Earth's strokes without a foot, the trees taking the clouds'
+shade twice, the atlas not tracing below its 2 500 m sphere, the storm's hold on the picture
+from any height, a fast or backwards clock, the march's top cut by 25 looks, the fog sheet's
+anchor, the lenses every frame, at() taking cells at the snapshot's time). And sky C's last
+code commit (519e906: the probe in the frame order, the lander's texel, shade without the old
+cloud map, no 'clouds' step) is not in: the other session changed the same files after it and
+kept the 'clouds' step on the phone's thirteenth results; to be re-applied by hand with the
+review's C findings.
+
+**The owner has not sent the big benchmark's text.** Nothing was deployed to `main` by this
+session yet (`main` is beba48b, the link of 2026-11-28).
+
+**Helpers, 2026-11-29 09:05 UTC** (two, with this session three of the owner's four):
+`session_01XG1DZ3dSxrezJThG1gNQUH` (`ccr-aa39490a-sky-fixes`, brief `sky-review-fixes.md`: the
+review's parts 1, 3, 4, 5 against today's code, mended with checks; sky C's 519e906 by hand);
+`session_01XG1DZ5LptxT8KJ3M4B21ho` (`ccr-aa39490a-sky-air`, brief `heaps-from-air-2.md` over
+`heaps-from-air.md`: the heaps as a surface in two tones, and the review's part 2). The trees
+stay here. Since the join: d9bb64e, **the crown tops drawn from the trees' own meshes** (the
+solid makes' domes carried drawn discs: lily pads; sheets in `docs/shots/trees-above/`).
+
+**The sky's review put right, merged 2026-11-29 11:35 (6d51269)**: the sky-fixes helper went
+through the review's parts 1, 3, 4, 5 against today's code (21 of 30 held, 3 in part, 6 gone)
+and mended them with checks that fail on the fault (`scripts/sky-review-test.mjs`,
+`sky-slots-test.mjs`): `docs/briefs/sky-review-fixes-report.md` has every mend, its commit, its
+check and **every behaviour change** (to list in the checkpoint: trees no longer shaded twice
+under cloud; the traveller's rain and dark from the storm that is drawn; the storm's hold on the
+picture only from under it; Earth's strokes drawn again; cloud shadows under low cloud where
+the cloud is; a fast or backwards clock keeps its clouds; storm cells whole from birth to end;
+the `clouds` step thins and keeps a storm's shade; thunder timed to the stroke's channel).
+Left, small: cloud-shade-test check 4, `at()` on a fast clock, a wind per place far off.
+The heaps from the air (the other helper): two tones and a clean cut by its second pair
+(`docs/shots/heaps-air/v2_air3k_*` on its branch), the review's part 2 mended; not merged yet.
+
+**The trees from above, here, 2026-11-29** (pictures in the scratchpad until the set is whole;
+sheets in `docs/shots/trees-above/`):
+- d9bb64e: the crown tops drawn from the trees' own meshes (eight, `addCrownTops`);
+- 8c81555: **a tree is as near as its nearest part** (`treeLod.js` `treeD2`): from 90 m over
+  the mist lake's shore every tree was a far make ("2454 trees, 15k triangles"), from 55 m
+  too, because the distance was to the foot. Now at 55 m: 80k triangles, the pines and
+  cherries under the flier are trees (`low45`: `lat=-58.68&lon=26.99&alt=545&heading=250&pitch=-35&t=5`).
+  At 90 m the crowns are 62 m and more away: still the solid makes, as they should be;
+- f1adfe2: a pine's caps shallow and six, an aspen's five (they were steep tents: green maple
+  leaves from 60 degrees down).
+To do: the owner's dawn view, 300 m and 1 km over the wood, the floor; the two motion cases
+(`haven_wood_sink`, `haven_wood_over`); the layers counted (`scripts/overdraw.mjs`).
+
+**Next, in this order** (the owner's order): (1) the trees from above finished: the owner's view
+before and after from this head, full and at the floor, the layers counted, the two motion
+cases, then whatever the pictures show; (2) what else is dark or poor from the air (the plains,
+the heaps: `plains-far.md`, `heaps-from-air.md`); (3) the sky review's findings that still hold;
+(4) a link, and the big benchmark asked for again.
+
 ### Sent 2026-11-27: everything joined and merged, and the owner's sculpted character
 
 **Who is working now.** The session of branch `ccr-6f4f9272-64jkgl` (the one that built Earth
@@ -42,6 +138,44 @@ session and has not been run again. **Known wrong in the character**: see its se
 traveller sees at noon), the sky's code review, and the fourth round's critic gaps.
 
 ### The owner, 2026-11-28 02:50 UTC: "Give me a playable link and a benchmark a big one so you dont have to keep asking"
+
+**Sent 2026-11-28 04:35 UTC: PR #45, main at beba48b.** In the link: the big benchmark and
+the air route; the Superman flying pose; lakes ending at their true shore; the far woods
+lighter with distance and the land's colour map made again with lighter woods (the ground
+helper's 4d11258: forest 43 78 35, woodland 79 102 48; the map's old mean kept in haven.js on
+purpose); the far woods' season, white snow; the ground's second cut and `ground-far`, the
+upper shells' light and the clouds' shade at vertices, the field's shader made while loading.
+NOT in it: the trees from above (speed helper, 2e5a9c8 and after), the mist from close above
+(sky helper, after 5a6a899), the rest of the plains' pairs.
+Checked: 37 Node checks on the merged head; the whole smoke at `--dsf 0.5` (18 checks) on the
+build before the big benchmark and on the one with it; the short smoke (10) on the merged
+head; `big-bench-run --chain` (two runs follow one another in the real page, one text) and
+`--air` (five stops reached); pictures of the opening view (ground, 2.5 km), storm and mist.
+**Asked of the owner: the big benchmark's text, nothing else.** **Do not deploy to `main`
+while that run may be going** (the page reloads between runs; a new build begins the chain
+again): hold the helpers' merges on this branch until the text is in, or ask first.
+**On this branch beyond the link (held, see above)**: the sky helper's mist from close above
+(9b77bb2, merged 05:45 UTC: things in the mist go into it by their own depth under its top,
+no level cut at the shore, the inland terraces gone; its strips clean; pair
+`docs/shots/sky-faults/mist_close_pair.png`). To judge again with the trees from above when
+they land: the inland wood's trees now stand pale-footed in rows, which shows the far trees
+as upright cards more than before.
+**Helpers, 2026-11-28 06:40 UTC** (four sessions with this one, the owner's limit):
+speed `session_01R5Bri3Vc6gREhGM2yuwUwB` (`ccr-6f4f9272-speed`, the trees from above);
+ground `session_01R5Bri2SJsiHEniM3EYxxpQ` (`ccr-6f4f9272-seasons`, the plains from the air:
+972bc43 held until its next line); **a fresh sky session**
+`session_01R5BrhzzVarsHmvGi2siTad` (`ccr-6f4f9272-sky-air`, brief
+`docs/briefs/heaps-from-air.md`: the low heaps seen from 1 to 5 km are one dull tone, soft
+and grainy; find the hull and shade it as a surface, the march only near and inside; then
+the sky's cost with the phone's table). The old sky session
+(`session_01R5Bri3JsgPNqFWmnrwMeAB`) is done and archived: the mist merged, the heap's fine
+weave not cured (its eighth note says what is ruled out).
+**When the text arrives**: tune the governor first (runs A, D, F: steps and late frames on
+the ground route and the air route); then B against C (what the savings buy at one size), E
+(the air at one size: the forest's layers, the sky), the cost test's rows for the sky's parts
+one by one, the forest's group and its what-it-adds rows, the ground's shading and "ground
+not drawn", the owner's wood at dawn; send each helper its rows.
+
 
 **The big benchmark** (`src/perf/bigBench.js`; the start screen's button "Big benchmark · 30
 min", or `?bench=big`): six of the page's own benchmarks one after another, each opened by

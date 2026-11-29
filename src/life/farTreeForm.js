@@ -24,6 +24,28 @@
 // The shadow's quad is handed over only from the air (two triangles a tree more, there);
 // none of the rest is seen from the ground (down < TOP0).
 
+// The solid make of a tree one flies among (60 to 240 m: life/treeGeometry.js, solidOf; drawn
+// by life/trees.js): it grows out of the crown's middle between these sines of the angle the
+// tree is looked down at (38 and 59 degrees), and the tree's pictures draw in as it grows.
+// From the side a tree is its pictures, from above a thing with a top and sides. (First set
+// at 20 to 38 degrees: looked at from 30 degrees up a tree's pictures still show its side,
+// finely cut, and the solids were the poorer picture there; it is from steeper than 40 that
+// the pictures are cards on edge.)
+export const SOLID0 = 0.62, SOLID1 = 0.86;
+// ... those are a fir's and a palm's (their pictures show a spire or a fan of fronds finely cut
+// until one is nearly over them). A broad crown, a pine, a bush is its leafy domes from 25
+// degrees to 40: its rosette is a plate with its upright pictures across it from as low as that.
+export const SOLID_B0 = 0.42, SOLID_B1 = 0.64;
+// (the shapes that keep their pictures longer: life/cover.js ARCH, conifer and palm)
+export const solidLate = (arch) => arch === 0 || arch === 6;
+// ... and of a far tree (life/farForest.js: one faceted crown a tree, shaped in the vertex
+// shader from the tree's own measures, spread as the rosette is where the wood is thinned):
+// by the same angles, out to these distances (m), beyond which a tree is a few pixels and its
+// rosette serves.
+export const SOLID_FAR0 = 1000, SOLID_FAR1 = 1500;
+// Whether a tile is handed its solids' draw: when the most steeply seen of its trees at its
+// last fill is near the angle solids begin at (as shadowGate, for the shadows).
+export function solidGate(maxDown, rise, near) { return maxDown * 1.05 + Math.max(0, rise) / Math.max(50, near) > SOLID_B0 - 0.03; }
 export const TOP0 = 0.30, TOP1 = 0.72;        // the rosette spreads between these
 export const TOP_POW = 0.17;                  // ... by keep^-(1/4 + this) in a closed wood. (At 1/4 more the cover would be kept whole, and every
                                               // crown would look the same size on the screen at any distance: a forest with no depth.
@@ -92,9 +114,15 @@ float farGreenW(float dist) { return smoothstep(300.0, 1300.0, dist); }
 // in the air layer by layer" begins with the wood's own tone: a rich mid green from afar,
 // the dark of a leaf only near by, where one is among the trees. Green leaves only.)
 const float FAR_LIFT = 3.0;
+const float FAR_ALOFT = 0.45;
 vec3 farGreen(vec3 leaf, float dist) {
   float green = 1.0 - smoothstep(0.0, 0.3, (leaf.r - leaf.g) / max(leaf.r, 1e-4));
   vec3 c = mix(leaf, dot(leaf, vec3(0.3, 0.6, 0.1)) * vec3(0.72, 0.88, 0.38), 0.7 * farGreenW(dist) * green);
-  return c * (1.0 + (FAR_LIFT - 1.0) * green * smoothstep(300.0, 2600.0, dist));
+  // (and from up in the air, uAloft of the lighting text, part of it from much nearer: a wood
+  // looked down on shows its crowns' tops, the most lit thing a tree has, and from 300 m up
+  // the wood a kilometre off was a quarter as bright as the meadow beside it. FAR_ALOFT of
+  // the lift from 80 m, all of it by 500 m. On foot nothing changes: uAloft is 0 there.)
+  float w = max(smoothstep(300.0, 2600.0, dist), FAR_ALOFT * uAloft * smoothstep(80.0, 500.0, dist));
+  return c * (1.0 + (FAR_LIFT - 1.0) * green * w);
 }
 `;

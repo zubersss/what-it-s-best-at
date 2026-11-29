@@ -43,11 +43,31 @@ export function stormLight(here) {
   return Math.max(0.12, (1 - 0.85 * deck) * (1 - 0.88 * storm));
 }
 
+// HOW MUCH OF THE CLOUD OVER A PLACE IS OVER THE TRAVELLER: all of it under its base, none of it
+// from above its top (at least 500 m of fade, for a layer with no depth). alt, base, top: m above
+// the sea. The storm's hold on the picture is the cloud overhead's: what at() says of a place is
+// its whole column's, and without this a traveller in full Sun above an anvil, or passing over a
+// storm in orbit, had the picture held 1.4 stops down, graded and under a grey sky.
+export function cloudOverhead(alt, base, top) {
+  if (!(base >= 0) || !(top >= 0)) return 1;
+  return 1 - ss(base, Math.max(top, base + 500), alt);
+}
+
 // How much of the storm grade (look.js) the picture takes: a storm overhead, or a rain deck.
 export function stormGrade(here) {
   if (!here) return 0;
   const storm = here.storm > 0 ? here.storm : 0;
   return Math.min(1, 0.85 * storm + 0.5 * ss(0.55, 0.95, here.overcast > 0 ? here.overcast : 0));
+}
+
+// The point of a stroke's channel nearest a place (planet axes, m): the channel runs along the
+// unit direction (x, y, z) from the ground (R + h0) up to the cloud's base (R + h1). Thunder
+// arrives first from there, and the land is lit from there: measured to the base alone, a
+// stroke 500 m off on the ground was heard after 3.8 s instead of 1.5.
+export function channelNearest(place, x, y, z, R, h0, h1, out = [0, 0, 0]) {
+  const along = place[0] * x + place[1] * y + place[2] * z, r = Math.min(R + Math.max(h0, h1), Math.max(R + Math.min(h0, h1), along));
+  out[0] = x * r; out[1] = y * r; out[2] = z * r;
+  return out;
 }
 
 // ---- lightning's own clock ------------------------------------------------------------------

@@ -36,10 +36,14 @@ export function impostorRect(arch, variant) {
 }
 
 // Crown tops: a tree's crown seen from above (the far mesh's rosette, which the far forest
-// draws too): solid rounded masses of clumps, 256 pixels, in the whole trees' free cells
-// (shapes 9 x 3 variants fill 27 of the 32). N needles, L leaves, B blossom.
+// draws too, and what a tree's solid make carries on its domes): 256 pixels, in the whole
+// trees' free cells (shapes 9 x 3 variants fill 27 of the 32: room for ten).
 export const CROWN = 256, CROWN_X0 = IMP_X0 + 3 * IMP_W, CROWN_Y0 = 3 * IMP_H;
-export const CROWNS = { N: 0, L: 1, B: 2 };
+export const CROWNS = { N: 0, L: 1, B: 2, P: 3, T: 4, U: 5, J: 6, S: 7 };
+// Each is its tree shape's own middle mesh seen from straight above (treeAtlasGen.js,
+// addCrownTops): N a fir (shape 0), L a broadleaf (2), B a tree in blossom (8), P a pine (1),
+// T a tropical crown (3), U an umbrella crown (4), J a bush (5), S a slender tree (7).
+export const CROWN_OF = { N: 0, L: 2, B: 8, P: 1, T: 3, U: 4, J: 5, S: 7 };
 export function crownCell(k) { return [CROWN_X0 + (k % 5) * CROWN, CROWN_Y0 + Math.floor(k / 5) * CROWN]; }
 export function crownRect(k) {
   const [x, y] = crownCell(k), m = 1.5;

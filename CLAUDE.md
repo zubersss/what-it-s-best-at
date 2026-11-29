@@ -253,8 +253,9 @@ npm run treeshadows   # the trees' shadows in motion, without a browser (about 4
 node scripts/season-test.mjs [--break year|opening|evergreen|far|ground|jump|litter|snow|grass|whole|farwood]   # the season's one rule (life/season.js): Haven's opening morning unchanged (calendar, bare trees, flowering, snow, grass, flowers), evergreens never turn, one answer near, far and in the ground, the leaves on the ground, the snow line, the meadow's kinds through the year, going to a season in whole days (no browser, seconds); node scripts/tree-preview.mjs --year 5 [--alt 1400 --lat 45]   # a species through its year at its three distances
 node scripts/leaf-rest-test.mjs [--break relist]   # the lying leaves and petals replayed at rest (life/leaves.js): while they are laid only that frame's stretch of the buffer goes to the GPU, and nothing once they lie, nor when the same trees are listed again (no browser, seconds)
 node scripts/sky-system-test.mjs [--break <fault>]   # the sky's step 0 (docs/briefs/sky-step0.md): the shared cloud rule's GLSL against its JS, the clouds going with the day's low wind and rising on the game clock, the guards that let a shader take two shared texts, the frame order and the interfaces the sky packages build on, the governor's and the benchmark's hooks, the debug switches (no browser, 10 s; --break puts one fault in to see its check fail)
+node scripts/sky-review-test.mjs [--break twice|snap|height|nofoot|uponly|narrow|switch|ratehold|earthsky|cloudsoff|noprobe|base|landfoot|moments|seafog|gust]   # the sky's review put right (docs/briefs/sky-review-fixes-report.md), one check a mend, the wiring on the game's own sky system built in Node (only the cloud shell stood in): trees shaded by cloud once, the traveller's rain and wind of the drawn storm, the storm's hold only from under it, Earth's strokes on the ground, a low deck's shadow under the deck, storm cells whole from birth to end, nothing of the shade carried to another world, the governor's 'clouds' step thinning, thunder from the stroke's channel, no moment of the weather worked out a frame, no seam in the sea fog, the far wind eased (no browser, a minute)
 node scripts/sky-list-test.mjs [--break hold|nofast]   # the storm cells and anvils asked every frame from moments 2 s apart and blended: within a few cm of the model's own answer, forwards and backwards, and the model asked about once in 60 frames (no browser, 3 s)
-node scripts/sky-slots-test.mjs [--break reslot]   # the sky field's snapshots on the GPU: every blend of the 'now' maps reads the pair's own two snapshots, forwards, backwards and after jumps (a renderer that only keeps count; no browser, seconds)
+node scripts/sky-slots-test.mjs [--break reslot|slow|nojump]   # the sky field's snapshots on the GPU: every blend of the 'now' maps reads the pair's own two snapshots, forwards, backwards and after jumps; and with a worker that takes half a second a snapshot the maps keep up at x60, x600 and x3600 both ways, and a jump fades in over two seconds (a renderer that only keeps count; no browser, 20 s)
 node scripts/sky-scan.mjs [--t 4] [--lat .. --lon ..] [--span 120] [--stub fair]   # the sky field's numbers round a place at an hour of the game (?t=): heap, sheet, base, thickness, country, mid, high (no browser, seconds)
 node scripts/sky-above.mjs [--t 4] [--span 120] [--stub fair] [--out file.png]   # the low cloud from straight above as the game cuts it: the hour's cover (left) and the cloud carved from it (right), with the share of the land under cloud (no browser, 20 s)
 node scripts/sky-probe.mjs --distdir <build> [--shot ledge] --query "alt=2500&heading=243&t=8.25" --out dir/name [--try "upper=__app.sky.partOut('cloud-upper',true);;flat=__app.sky.setSaving('cloud-far',true)"] [--size 440x206]   # one view of the real game loaded once, then pictured again with a switch tried each time (seconds a switch, where a page load is minutes): for telling WHICH part of the sky draws or hides a thing
@@ -269,6 +270,7 @@ node scripts/cost-plan-test.mjs [--break drift|pass|bytes]   # the benchmark's c
 node scripts/grass-blocks-test.mjs [--break reach|ring|table|height]   # the grass handed over block by block (life/grassBlocks.js) leaves out nothing the shader would draw: 105 views over a made-up land, the shader's own tests replayed for every cell (no browser, 6 s)
 node scripts/far-forest-cull-test.mjs [--break ball|plane]   # the far trees the vertex shader throws out before its heavy work, for standing outside the picture, could never have been in it: 60 000 made-up trees, eyes and lenses (no browser, seconds); in the game `debug=farwhole` throws none out and `debug=farairpixel` works their Sun light and air out at every pixel as before: the same picture each way (`scripts/grass-cull-pair.mjs --set ..` takes such a pair in one session)
 node scripts/shader-first-use.mjs --distdir <frozen build> [--seconds 540]   # the shaders the game makes during play, frame by frame from the start screen, each by the material it belongs to (ten minutes): one made after the first frames is a hitch on a phone; `App.precompile` makes every scene's ahead while loading
+node scripts/tree-preview.mjs --solid [--down 60] [--file f.png]   # the trees' solid makes (what a tree is to whoever looks down on it: life/treeGeometry.js, solidOf) from above and from the side, beside the pictures they replace there, in seconds; node scripts/tree-solid-test.mjs [--break tall|wide|lean|grow]   # each solid is the same tree as its middle-distance mesh (no browser)
 npm run probe          # top-down shaded relief of the height function (no browser)
 node scripts/sky-table.mjs [--lat .. --lon ..]   # where the sky bodies are from a place over time (no browser)
 node scripts/profile-chunks.mjs --world moon   # chunk build times per level (no browser)
@@ -310,7 +312,7 @@ frozen in mid-flight; `dust=run` with an on-foot pose: the puffs of the last foo
 `debug=noclouds` (a clear sky: no cloud layer, no cloud volume and none of their shadows; from 1.2 km over Haven's opening place one is in cloud),
 `debug=treeshade` (the far trees painted by how much of the Sun the land and the clouds leave them: red all, blue none),
 `debug=nofar` (none of the from-space terrain changes; or one at a time: `norelief`,
-`nofarrough`, `noboost`) for before/after pictures, `debug=farrocksoff` (none of the far rocks, for before/after pictures), `debug=farwhole` and `debug=farairpixel` (the far forest as before its savings: no tree thrown out by the vertex shader for standing outside the picture; its Sun light and air at every pixel instead of at each picture's corners), `debug=treeairpixel` (the same for the near trees: light and air at every pixel instead of at the vertices), `debug=grasswhole` (every cell of the grass and the flowers handed to the GPU, none chosen by the page: the picture must be the same, three times the triangles), `debug=groundskypixel`, `debug=groundbothmaps` (the ground's shading as before two of its cuts: the sky's light asked at every pixel; a patch's own maps read wherever its parent's are; the benchmark has a row for each), `debug=floor` (every saving of the
+`nofarrough`, `noboost`) for before/after pictures, `debug=farrocksoff` (none of the far rocks, for before/after pictures), `debug=farwhole` and `debug=farairpixel` (the far forest as before its savings: no tree thrown out by the vertex shader for standing outside the picture; its Sun light and air at every pixel instead of at each picture's corners), `debug=treeairpixel` (the same for the near trees: light and air at every pixel instead of at the vertices), `debug=treesolidoff` (trees looked down on as their upright pictures and a flat rosette, as before the solid makes), `debug=grasswhole` (every cell of the grass and the flowers handed to the GPU, none chosen by the page: the picture must be the same, three times the triangles), `debug=groundskypixel`, `debug=groundbothmaps` (the ground's shading as before two of its cuts: the sky's light asked at every pixel; a patch's own maps read wherever its parent's are; the benchmark has a row for each), `debug=floor` (every saving of the
 governor on and Smooth's share of the patches: what a phone that has given everything up
 draws).
 
@@ -870,8 +872,26 @@ finished benchmark leaves its text in `window.__benchResult`.
   says "is" a thing, the fine ground decides where it ends; and what is let through must be
   joined to the thing (the ground under the level all the way to a lake cell: without that
   test water stood 8 m deep beyond the lip a lake spills over). Seen only from the air.
+- "How far is the tree" has two answers once the eye leaves the ground. Every tree's make was
+  chosen by the distance to its FOOT: a flier 50 m over a wood's floor had crowns 20 m under
+  the eye, all of them far makes, and three rounds of work on "the trees from above" polished
+  the far make without anyone asking why a crown that near was one. Measure to the nearest
+  part of the thing (`treeLod.js` `treeD2`), and when a thing looks poor from a new place,
+  ask first which of its makes is being drawn there (the picture's own count: "2454 trees,
+  15k triangles" is six a tree).
+- A picture laid on a form is only as good as the picture: the solid makes' domes carried
+  discs drawn by rule and were lily pads. Draw such pictures from the thing itself (its own
+  mesh from that side), as the whole-tree pictures are.
 - The same thing drawn three ways must take its season from one answer (near meshes, whole
   tree pictures, the far forest): bare aspens were full green crowns from 60 m on for as
   long as only the nearest mesh asked. And a rule's colours must be looked at after
   everything the look does to them (`paintLeaf`, `farGreen` pulled gold toward olive).
 
+- A threshold worked out from a number that already holds the thing it tests can never fire
+  (the sky field's jump test took the clock's rate with the jump in it): test against the
+  value from before. And a rule that asks its neighbours needs THEIR neighbours whole: a list
+  one reach wide judged its end members on half their evidence, and storm cells were there or
+  not by the window they were asked through.
+- The game's own sky system builds in Node with one part stood in (the cloud shell: its map is
+  an image). Checks of wiring belong on it (`scripts/sky-review-test.mjs`), not on a set of
+  stand-ins that pass whatever the game does.

@@ -487,8 +487,8 @@ if (BREAK === 'clock') {
   // (the order of 2026-11-27, from the thirteenth phone results' families: the cloud volume's coarser
   // steps first, the trees', the Sun's beams, the ground's; the depth of sky and land; then what
   // bought nothing, the sky's small steps among it until the sky helper's cuts are measured)
-  const LADDER = ['cloud-steps', 'trees-far', 'far-trees', 'tree-leaves', 'leaf-carpet', 'sun-beams', 'detail', 'terrain-1', 'terrain-2', 'cloud-shade-coarse', 'clouds', 'cloud-volume', 'far-relief', 'ground-far', 'cloud-far', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'rain', 'leaves', 'bloom', 'edge-glow', 'water', 'snow-edge', 'fine-shadows', 'soft-shadows', 'contact', 'far-rock-shadows', 'air-shadow', 'grass-mid', 'grass', 'pollen', 'cloak', 'figure', 'dust', 'rocks', 'far-rocks', 'tree-shadows'];
-  check(FEATURE_STEPS.map((f) => f.id).join(',') === LADDER.join(','), "the governor's ladder: as set from the thirteenth results, every step of the plan and of living water in it ('cloud-shade-coarse' before 'clouds')");
+  const LADDER = ['cloud-steps', 'trees-far', 'far-trees', 'tree-leaves', 'leaf-carpet', 'sun-beams', 'detail', 'terrain-1', 'terrain-2', 'cloud-shade-coarse', 'clouds', 'cloud-volume', 'far-relief', 'ground-far', 'cloud-far', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'rain', 'bolt-glow', 'leaves', 'bloom', 'edge-glow', 'water', 'snow-edge', 'fine-shadows', 'soft-shadows', 'contact', 'far-rock-shadows', 'air-shadow', 'grass-mid', 'grass', 'pollen', 'cloak', 'figure', 'dust', 'rocks', 'far-rocks', 'tree-shadows'];
+  check(FEATURE_STEPS.map((f) => f.id).join(',') === LADDER.join(','), "the governor's ladder: as set from the thirteenth results, every step of the plan and of living water in it ('cloud-shade-coarse' before 'clouds', the strokes' 'bolt-glow' after the rain)");
   check(LADDER.indexOf('cloud-shade-coarse') < LADDER.indexOf('clouds') && LADDER.indexOf('cloud-steps') < LADDER.indexOf('cloud-volume'), "the governor's ladder: the clouds' shadows coarser before they go, the cloud volume's steps coarser before the volume goes");
   // the plan's four: through the sky's setters; not live and not built while their parts are stand-ins
   {
@@ -507,10 +507,10 @@ if (BREAK === 'clock') {
   sky.setWorld(haven, DATA);
   let ok = true; const why = [];
   for (const id of Object.keys(SKY_SAVINGS)) { try { sky.setSaving(id, true); } catch (e) { ok = false; why.push(e.message); } }
-  ok &&= parts.cloudVolume.steps === 22 && parts.cloudVolume.enabled === false && sky.rain.share === 0.5 && parts.clouds.shadows === false;
+  ok &&= parts.cloudVolume.steps === 22 && parts.cloudVolume.enabled === false && sky.rain.share === 0.5 && parts.clouds.shadows !== false;
   for (const id of Object.keys(SKY_SAVINGS)) sky.setSaving(id, false);
-  ok &&= parts.cloudVolume.steps === 36 && parts.cloudVolume.enabled === true && sky.rain.share === 1 && parts.clouds.shadows === true;
-  check(ok, `every saving of the sky (${Object.keys(SKY_SAVINGS).length}) is taken and given back: steps 36 -> 22, the volume, half the rain, the shadows${why.length ? ': ' + why.join('; ') : ''}`);
+  ok &&= parts.cloudVolume.steps === 36 && parts.cloudVolume.enabled === true && sky.rain.share === 1 && parts.clouds.shadows !== false;
+  check(ok, `every saving of the sky (${Object.keys(SKY_SAVINGS).length}) is taken and given back: steps 36 -> 22, the volume, half the rain; no saving takes the clouds' shadows away (the real parts: scripts/sky-review-test.mjs)${why.length ? ': ' + why.join('; ') : ''}`);
   let threw = false; try { sky.setSaving('no-such', true); } catch { threw = true; }
   check(threw, 'a saving the sky does not have is an error, not a silent nothing');
 }
@@ -552,7 +552,7 @@ if (BREAK === 'clock') {
   }
   // the steps not built yet are not measured
   const stubIdx = FEATURE_STEPS.map((f, i) => (f.has && !f.has(app) ? i : -1)).filter((i) => i >= 0);
-  check(stubIdx.length === 7 && !ct.configs.some((c) => stubIdx.includes(c[0])), `the cost test measures no step that is not built yet (${stubIdx.map((i) => FEATURE_STEPS[i].id).join(', ')})`);
+  check(stubIdx.length === 8 && !ct.configs.some((c) => stubIdx.includes(c[0])), `the cost test measures no step whose part is a stand-in here (${stubIdx.map((i) => FEATURE_STEPS[i].id).join(', ')})`);
   ct.restore();
   check(app.paused === false, '... and let go again when the test is over');
   // the route's clock is pinned: the game's own pace whatever the player had, given back at the end

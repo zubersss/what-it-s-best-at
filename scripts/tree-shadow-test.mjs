@@ -45,7 +45,7 @@ import * as TREES from '../src/life/trees.js';
 import { loadWorld } from './lib/loadWorld.mjs';
 import { setMadeCover } from './lib/madeCover.mjs';
 import { treeBlock, blockDeg, blockLon } from '../src/life/treeBlock.js';
-import { radii } from '../src/life/treeLod.js';
+import { radii, treeD2 } from '../src/life/treeLod.js';
 
 globalThis.fetch = () => new Promise(() => {}); globalThis.createImageBitmap = () => new Promise(() => {});      // (the trees' picture: not needed)
 const { Trees, TREE_VERT, treeReach } = TREES;          // (treeReach: not in a build before it, where part 3's first check is left out)
@@ -182,9 +182,10 @@ const placeVertex = (() => {
 const drawn = () => {
   const out = new Map(), a = sh.uAnchorRel.value, cut = sh.uLodCut.value, rad = sh.uTreeRadius.value, A = trees.anchor;
   for (const s of trees.sets.flat(2)) for (let i = 0; i < s.count; i++) {
-    const I = s.iA.array, x = I[4 * i], y = I[4 * i + 1], z = I[4 * i + 2];
-    // (the vertex shader's cut: past the radius, or a far card inside the near radius at the last choice)
-    if (Math.hypot(a.x + x, a.y + y, a.z + z) > rad || (s.lod === 2 && Math.hypot(x - cut.x, y - cut.y, z - cut.z) < cut.w)) continue;
+    const I = s.iA.array, x = I[4 * i], y = I[4 * i + 1], z = I[4 * i + 2], up = sh.uTreeUp.value;
+    // (the vertex shader's cut: past the radius, or a far card inside the near radius at the last choice,
+    // the tree's distance being to its stem's line, foot to top: life/treeLod.js treeD2)
+    if (Math.hypot(a.x + x, a.y + y, a.z + z) > rad || (s.lod === 2 && Math.sqrt(treeD2(x - cut.x, y - cut.y, z - cut.z, up.x, up.y, up.z, I[4 * i + 3])) < cut.w)) continue;
     const key = `${s.iB.array[4 * i + 2]}|${Math.round(A.x + x)},${Math.round(A.y + y)},${Math.round(A.z + z)}`;
     const e = out.get(key) || []; e.push([s, i]); out.set(key, e);
   }
@@ -253,7 +254,7 @@ for (const [label, leaves, far, walk] of [['every saving on', false, false, 120]
       // its far card for that choice, by design: life/treeLod.js CUT_IN. Anything else drawn twice is wrong.)
       if (list.length > 1) {
         const card = list.find(([s]) => s.lod === 2), I = card && card[0].iA.array, i = card && card[1];
-        const d = card ? Math.hypot(I[4 * i] - cut.x, I[4 * i + 1] - cut.y, I[4 * i + 2] - cut.z) : -1;
+        const up = sh.uTreeUp.value, d = card ? Math.sqrt(treeD2(I[4 * i] - cut.x, I[4 * i + 1] - cut.y, I[4 * i + 2] - cut.z, up.x, up.y, up.z, I[4 * i + 3])) : -1;
         if (list.length === 2 && card && list.some(([s]) => s.lod < 2) && d >= cut.w && d < cut.w + 0.02) onLine++; else twice++;
       }
       const P = list.map(([s]) => s.lod).sort().join(''), C = [...new Set(list.flatMap(([s]) => castNow.get(s) || []))].sort().join('');

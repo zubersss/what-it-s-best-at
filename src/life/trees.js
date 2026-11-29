@@ -16,14 +16,14 @@ import { localFrame } from '../core/ephemeris.js';
 import { makeTreeGeometries, VARIANTS, sharedCorners } from './treeGeometry.js';
 import { ATLAS_W, ATLAS_H } from './treeAtlasLayout.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
-import { EDGE0, EDGE1, TOP0, TOP1 } from './farTreeForm.js';
+import { EDGE0, EDGE1, TOP0, TOP1, SOLID0, SOLID1, SOLID_B0, SOLID_B1, solidLate } from './farTreeForm.js';
 import { SPECIES, bloomOf, treeLook, canopyYear, canopyFar } from './cover.js';
 import { treeSeason } from './season.js';
 
 // A tree of the middle sort (turns orange to red, neither early nor late): what the season of a place is said by
 const MIDDLE_TREE = { leaf: [0.06, 0.11, 0.03], fall: 1 };
 import { blockDeg, TREE_FLOATS, blockLon } from './treeBlock.js';
-import { REBUILD_M, radii, fineStep, toMake, inFarList, nearCandidates, makeOf, castMake, CUT_IN } from './treeLod.js';
+import { REBUILD_M, radii, fineStep, toMake, inFarList, nearCandidates, makeOf, castMake, CUT_IN, treeD2 } from './treeLod.js';
 
 const CLOSE_CAP = 192, NEAR_CAP = 768, FAR_CAP = 4096;       // instances of one shape: close, near and far mesh
 // (which make a tree gets, and when the lists are made again: life/treeLod.js)
@@ -45,6 +45,11 @@ export const ASK_ABOVE = 1.6;
 // What a texel of the trees' picture is (its blue: 0 a leaf, a half a petal, 1 wood): ONE
 // rule, used by the near trees' picture and shadow passes and by the far forest
 // (life/farForest.js imports it). Written in two places, the two crossed over twice.
+// What the trees' material is compiled with. OWN_CLOUD_SHADOW: a tree takes the clouds' shade at
+// its own place (vCloud, the shade atlas), so directSun must not also dim it by uWeather.x, the
+// shade at the traveller's feet: every wood in view went dark as the traveller walked into a
+// cloud's shadow, and trees in that shadow were shaded twice (scripts/sky-review-test.mjs).
+export const treeDefines = () => ({ ...atmosphereDefines(), OWN_CLOUD_SHADOW: 1 });
 export const TREE_WOOD = /* glsl */`
 bool treeWood(vec3 cut) { return cut.b > 0.75; }`;
 
@@ -139,8 +144,9 @@ uniform vec4 uTreeWind;      // xyz: where the wind blows to (unit), w: its spee
 uniform float uGustPhase;    // the gust's phase at the anchor (Trees.update): a tree's gust is its place's, whatever the anchor
 uniform vec3 uSeason;        // z: time (s). (x, y: the season of the place, for the leaves in the air; a tree's own season is in iB.w and its leaf colour)
 uniform float uTreeRadius;
-in float iF;                  // 1: a tree of the far list (its cards), drawn only outside uLodCut's radius (life/treeLod.js)
+in float iF;                  // 1: a tree of the far list (its cards), drawn only outside uLodCut's radius (life/treeLod.js); 2: the same tree's solid make (life/treeGeometry.js, solidOf)
 uniform vec4 uLodCut;         // xyz: the eye at the last choice of makes, from the anchor (m); w: the near radius then
+uniform float uSolid;         // 1: trees of the far list looked down on are their solid make; 0: their pictures, as before (?debug=treesolidoff, and the benchmark's row)
 bool treeCull;                // set by treePosition: this tree is the far forest's to draw
 vec3 treePosition(out vec3 foot, out float leaf) {
   foot = uAnchorRel + iA.xyz;
@@ -155,16 +161,32 @@ vec3 treePosition(out vec3 foot, out float leaf) {
   // the same tree at 150 m and at 400 m), and the rosette in the crown is the tree from there.
   // (Not in the shadow pass: a shadow is the tree seen from the Sun, never from the eye. Drawn
   // in by the eye's angle there, every tree in a ring under anyone looking down cast a disc.)
+  // And a tree of the far list looked down on is its solid make: a thing with a top and sides,
+  // where its pictures are cards on edge and a plate. The solid grows out of each mass's own
+  // middle (aCrown, on a solid) between SOLID0 and SOLID1 of the angle from the eye's PLACE to
+  // the tree (never the view's: nothing changes when the head turns), and the pictures and the
+  // rosette draw in as it grows. Not a bare tree (its pictures are its boughs; a solid has
+  // none). (The far forest goes on with solids of its own beyond the line, by the same angles.)
 #ifdef TREE_DEPTH
   float edge = 1.0;
 #else
-  float edge = aLeaf > 3.5 ? 1.0 - smoothstep(${EDGE0.toFixed(3)}, ${EDGE1.toFixed(3)}, dot(-normalize(foot + uTreeUp * (iA.w * 0.7)), uTreeUp)) : 1.0;
+  bool solidMake = iF > 1.5;
+  float downT = dot(-normalize(foot + uTreeUp * (iA.w * 0.7)), uTreeUp);
+  // (iF's fraction: a quarter on the shapes that are solid from lower down, farTreeForm.js SOLID_B0)
+  bool solidEarly = fract(iF) > 0.1;
+  float solidG = iF > 0.5 ? smoothstep(solidEarly ? ${SOLID_B0.toFixed(3)} : ${SOLID0.toFixed(3)}, solidEarly ? ${SOLID_B1.toFixed(3)} : ${SOLID1.toFixed(3)}, downT) * (1.0 - smoothstep(0.35, 0.5, iB.w)) * uSolid : 0.0;
+  float edge = aLeaf > 3.5 ? (1.0 - smoothstep(${EDGE0.toFixed(3)}, ${EDGE1.toFixed(3)}, downT)) * (1.0 - solidG) : 1.0;
+  if (solidMake && aLeaf > 0.5) p = mix(aCrown, p, solidG);
 #endif
   // The crown's top, from low down, draws in inside the side pictures (lying flat at crown
   // height and wider than the crown seen from the side, it was a pink or green pad laid on
   // every tree from 20 degrees down); from above it is the crown, whole (the far trees' rule,
   // TOP0 to TOP1). It is its old size again from 180 m to the 240 m line, as the far forest's.
+#ifdef TREE_DEPTH
   if (aCrown.z > 2.5) p.xz *= mix(mix(0.55, 1.0, smoothstep(${TOP0.toFixed(3)}, ${TOP1.toFixed(3)}, dot(-normalize(foot + uTreeUp * (iA.w * 0.7)), uTreeUp))), 1.0, smoothstep(180.0, 240.0, length(foot)));
+#else
+  if (aCrown.z > 2.5 && !solidMake) p.xz *= (1.0 - solidG) * mix(mix(0.55, 1.0, smoothstep(${TOP0.toFixed(3)}, ${TOP1.toFixed(3)}, dot(-normalize(foot + uTreeUp * (iA.w * 0.7)), uTreeUp))), 1.0, smoothstep(180.0, 240.0, length(foot)));
+#endif
   p.xz *= iB.x * (1.0 - 0.85 * gone) * edge;
   vec3 l = vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c) * iA.w;
   // wind: the whole tree leans a little and its crown swings, gust by gust, each tree in
@@ -180,12 +202,18 @@ vec3 treePosition(out vec3 foot, out float leaf) {
   // last 14 % of the radius, from when nothing stood beyond it.)
   // A far card is cut where its tree stands inside the near radius of the eye at the last
   // choice of makes: the close and near lists have it there (life/treeLod.js).
-  treeCull = length(foot) > uTreeRadius || edge <= 0.0 || (iF > 0.5 && length(iA.xyz - uLodCut.xyz) < uLodCut.w);
+  // (the distance is to the nearest point of the tree's stem line, foot to top, as the lists
+  // measure it: life/treeLod.js treeD2. An eye over a wood is near the crowns under it.)
+  treeCull = length(foot) > uTreeRadius || edge <= 0.0 || (iF > 0.5 && length(iA.xyz - uLodCut.xyz + uTreeUp * clamp(dot(uLodCut.xyz - iA.xyz, uTreeUp), 0.0, iA.w)) < uLodCut.w);
+#ifdef TREE_DEPTH
+#else
+  treeCull = treeCull || (solidMake ? solidG <= 0.0 : (aCrown.z > 2.5 && solidG >= 1.0));
+#endif
   float fade = 1.0;
   leaf = aLeaf;
   // (single leaves flutter, each in its own time, harder the harder it blows)
   vec3 flutter = vec3(0.0);
-  if (aLeaf > 1.5 && aLeaf < 3.5) { float ph = dot(position, vec3(41.0, 57.0, 73.0)) + iB.z * 31.0, amp = aSway.y * iA.w * (${WIND_FLUTTER[0]} + ${WIND_FLUTTER[1]} * uTreeWind.w); flutter = (uTreeEast * sin(uSeason.z * 7.3 + ph) + uTreeUp * sin(uSeason.z * 9.1 + ph * 1.7) + uTreeNorth * sin(uSeason.z * 6.1 + ph * 0.6)) * amp; }
+  if (aLeaf > 1.75 && aLeaf < 3.5) { float ph = dot(position, vec3(41.0, 57.0, 73.0)) + iB.z * 31.0, amp = aSway.y * iA.w * (${WIND_FLUTTER[0]} + ${WIND_FLUTTER[1]} * uTreeWind.w); flutter = (uTreeEast * sin(uSeason.z * 7.3 + ph) + uTreeUp * sin(uSeason.z * 9.1 + ph * 1.7) + uTreeNorth * sin(uSeason.z * 6.1 + ph * 0.6)) * amp; }
   return foot + (uTreeEast * l.x + uTreeUp * l.y + uTreeNorth * l.z + uTreeWind.xyz * bend + flutter) * fade;
 }
 vec3 treeNormal() {
@@ -244,6 +272,7 @@ export class Trees {
       // 1: the Sun's light and the air worked out at every pixel, as before they were taken
       // from the vertices (?debug=treeairpixel, and the benchmark's row)
       uTreeOld: { value: 0 },
+      uSolid: { value: 1 },
     };
     // The trees' picture (made by scripts/make-tree-atlas.mjs). Until it has come, no tree is drawn.
     this.atlasReady = false;
@@ -254,7 +283,7 @@ export class Trees {
     // What the vertices hand the pixels, declared once for both shaders. Packed: a phone must
     // offer no more than 15 rows of these, and each declaration takes a row (14 here).
     const vary = (io) => /* glsl */`
-        ${io} vec4 vBloom; ${io} vec2 vTall;  // (vTall: the tree's height in metres; how bare it is)
+        ${io} vec4 vBloom; ${io} vec3 vTall;  // (vTall: the tree's height in metres; how bare it is; on a solid make, the corner's tone: treeGeometry.js, solidOf)
         ${io} vec3 vRel; ${io} vec3 vN; ${io} vec3 vLeafC; ${io} vec3 vTrunkC; ${io} vec3 vTreeM;
         ${io} vec4 vUvOwn;                // xy: where in the trees' picture, zw: the tree's own number, and how much of its leaves is off it
         ${io} vec4 vBits;                 // x: leaf or wood (aLeaf), y: the height in the tree, z: how much of the Sun the clouds and the land leave it, w: new snow lying where the tree stands (render/snowGlsl.js)
@@ -268,7 +297,7 @@ export class Trees {
         #define vCloud vBits.z
         #define vSnow vBits.w`;
     this.material = new THREE.ShaderMaterial({
-      name: 'Trees', glslVersion: THREE.GLSL3, defines: atmosphereDefines(), uniforms: this.shared, side: THREE.DoubleSide,
+      name: 'Trees', glslVersion: THREE.GLSL3, defines: treeDefines(), uniforms: this.shared, side: THREE.DoubleSide,
       vertexShader: /* glsl */`
 #define HAZE_UV 1
 ${LIGHTING_PARS}
@@ -283,12 +312,12 @@ ${TREE_VERT}
           vec3 foot; float leaf;
           vec3 rel = treePosition(foot, leaf);
           // (beyond the radius the far forest draws this tree: out of the picture here)
-          if (treeCull) { vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); vCloud = 1.0; vRel = vec3(0.0); vN = vec3(0.0, 0.0, 1.0); vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vLeaf = 0.0; vY = 0.0; vOwn = vec2(0.0); vTreeM = vec3(0.0); vUv = vec2(0.0); vBloom = vec4(0.0); vTall = vec2(0.0); vSnow = 0.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          if (treeCull) { vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); vCloud = 1.0; vRel = vec3(0.0); vN = vec3(0.0, 0.0, 1.0); vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vLeaf = 0.0; vY = 0.0; vOwn = vec2(0.0); vTreeM = vec3(0.0); vUv = vec2(0.0); vBloom = vec4(0.0); vTall = vec3(0.0); vSnow = 0.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           { vec3 pp = uCamPlanetPos + foot, ups = normalize(pp); vSnow = snowSeason(length(pp) - uPlanetRadius, ups, ups, 0.0, 0.0).x; }
           vTreeM = vec3(position.x * iB.x, position.y, position.z * iB.x) * iA.w + iB.z * 37.0;        // metres in the tree's own frame (for the pattern of its leaves)
-          vRel = rel; vN = treeNormal(); vLeaf = leaf; vY = position.y; vLeafC = iC; vTrunkC = iD.rgb; vOwn = vec2(iB.z, iB.w); vUv = aUv; vBloom = iE; vTall = vec2(iA.w, aLeaf < 3.5 ? iB.w : iB.w * (1.0 - max(iE.w, 0.0)) * (aCrown.z > 2.5 ? ${ROSETTE_THIN.toFixed(1)} : 1.0));          // (a whole tree's picture in flower keeps its crown: the far forest's rule, TREE_THIN)
+          vRel = rel; vN = treeNormal(); vLeaf = leaf; vY = position.y; vLeafC = iC; vTrunkC = iD.rgb; vOwn = vec2(iB.z, iB.w); vUv = aUv; vBloom = iE; vTall = vec3(iA.w, aLeaf < 3.5 ? iB.w : iB.w * (1.0 - max(iE.w, 0.0)) * (aCrown.z > 2.5 ? ${ROSETTE_THIN.toFixed(1)} : 1.0), aSway.y);          // (a whole tree's picture in flower keeps its crown: the far forest's rule, TREE_THIN)
           vCloud = cloudShade(foot + uTreeUp * (iA.w * 0.7)) * iD.w;
-          { float c = cos(iB.y), s = sin(iB.y); vec3 ax = aCrown.z > 1.5 && aCrown.z < 2.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); vCardX = uTreeEast * (ax.x * c - ax.z * s) + uTreeNorth * (ax.x * s + ax.z * c); vCrown = aCrown; }          // (the clouds' shadow, from the map of it: life/treeShade.js)
+          { float c = cos(iB.y), s = sin(iB.y); vec3 ax = aCrown.z > 1.5 && aCrown.z < 2.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); vCardX = uTreeEast * (ax.x * c - ax.z * s) + uTreeNorth * (ax.x * s + ax.z * c); vCrown = iF > 1.5 ? vec3(0.0) : aCrown; }          // (the clouds' shadow, from the map of it: life/treeShade.js)
           gl_Position = projectionMatrix * viewMatrix * vec4(rel, 1.0);
           // The Sun's light where the vertex is and the air between it and the eye, worked out
           // here and not at every pixel: over a face of a tree they change by next to nothing,
@@ -382,13 +411,21 @@ ${TREE_VERT}
             leafC = paintLeaf(leafC) * mix(0.64, 1.15, smoothstep(-0.45, 0.55, dot(N, up)));
             // (a crown is bunches of leaves, drawn as patches of three tones with clean edges;
             // not from far off, where a patch is smaller than a pixel)
-            float c = leafCells(vTreeM * 2.6) * 0.65 + leafCells(vTreeM * 6.1 + 3.3) * 0.35, near = 1.0 - smoothstep(60.0, 140.0, length(vRel));
+            // (a solid make's masses carry the patches too, larger, as far as they are drawn: a
+            // mass in one tone was a plate with corners)
+            bool solidF = vLeaf > 1.4 && vLeaf < 1.75;
+            float c = solidF ? leafCells(vTreeM * 0.9) * 0.6 + leafCells(vTreeM * 2.3 + 3.3) * 0.4 : leafCells(vTreeM * 2.6) * 0.65 + leafCells(vTreeM * 6.1 + 3.3) * 0.35, near = solidF ? 1.0 : 1.0 - smoothstep(60.0, 140.0, length(vRel));
             leafC *= mix(1.0, 0.72 + 0.3 * smoothstep(0.40, 0.44, c) + 0.26 * smoothstep(0.58, 0.62, c), near);
           }
           // (single leaves: each lighter or darker than its neighbours)
           leafC *= 1.0 - 0.36 * under;
-          if (vLeaf > 1.5) leafC *= 0.94 + 0.44 * smoothstep(0.35, 0.65, leafCells(vTreeM * 4.7 + 1.9));
-          else if (vLeaf > 1.1) leafC *= 0.46;          // (the heart of a mass of foliage: the dark inside, see Shape.heart in treeGeometry.js)
+          bool solid = !card && vLeaf > 1.4 && vLeaf < 1.75;          // (a face of the solid make)
+          if (vLeaf > 1.75) leafC *= 0.94 + 0.44 * smoothstep(0.35, 0.65, leafCells(vTreeM * 4.7 + 1.9));
+          else if (vLeaf > 1.1 && !solid) leafC *= 0.46;
+          // (a solid's masses are painted: light at their tops and tips, dark inside and beneath)
+          if (solid) leafC *= mix(0.4, 1.12, vTall.z);
+          // (a solid crown in flower: its petals' colour, deep under and pale where it looks up)
+          if (solid && vBloom.w > 0.0) leafC = mix(leafC, mix(vBloom.rgb * vec3(0.62, 0.42, 0.52), mix(vBloom.rgb, vec3(0.8, 0.76, 0.76), 0.45), smoothstep(-0.3, 0.7, dot(N, up))), smoothstep(0.0, 0.6, vBloom.w));          // (the heart of a mass of foliage: the dark inside, see Shape.heart in treeGeometry.js)
           // (a card's foliage: cleaner green, lighter where the crown looks up; and each needle
           // and leaf its own tone, from the picture)
           if (card) {
@@ -404,7 +441,7 @@ ${TREE_VERT}
             leafC = mix(leafC, mix(vBloom.rgb * vec3(0.62, 0.42, 0.52), mix(vBloom.rgb, vec3(0.8, 0.76, 0.76), 0.45), pale), petal);
           }
           // (the heart of a bunch: the dark inside of the crown, see Shape.heart in treeGeometry.js)
-          bool heart = (vLeaf > 3.1 && vLeaf < 3.5) || (vLeaf > 1.1 && vLeaf < 1.5);
+          bool heart = (vLeaf > 3.1 && vLeaf < 3.5) || (vLeaf > 1.1 && vLeaf < 1.4);
           if (vLeaf > 3.1 && vLeaf < 3.5) leafC *= 0.5;
           // (a twig, drawn in a spray or a thin tube of its own: grey-brown whatever the trunk's
           // colour, and darker than the limb it grows from; a pine's red is its trunk's plates)
@@ -495,7 +532,7 @@ ${TREE_VERT}
         }`,
     });
     // one mesh per shape, variant and distance: [shape][variant][0 close, 1 near, 2 far]
-    this.sets = this.geos.map((variants) => variants.map((pair) => pair.map((base, lod) => {
+    this.sets = this.geos.map((variants, arch) => variants.map((pair) => pair.map((base, lod) => {
       const cap = [CLOSE_CAP, NEAR_CAP, FAR_CAP][lod], geo = new THREE.InstancedBufferGeometry();
       // (the same triangles, each corner that several share handed over once: half the vertices)
       const shared = sharedCorners(base, ['position', 'normal', 'aLeaf', 'aSway', 'aUv', 'aCrown']);
@@ -505,12 +542,31 @@ ${TREE_VERT}
       const iA = at(4), iB = at(4), iC = at(3), iD = at(4), iE = at(4);
       geo.setAttribute('iA', iA); geo.setAttribute('iB', iB); geo.setAttribute('iC', iC); geo.setAttribute('iD', iD); geo.setAttribute('iE', iE);
       // (iF: 1 on the far list's cards, cut inside the near radius; written once)
-      const iF = new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(lod === 2 ? 1 : 0), 1); geo.setAttribute('iF', iF);
+      const iF = new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(lod === 2 ? 1 + (solidLate(arch) ? 0 : 0.25) : 0), 1); geo.setAttribute('iF', iF);
       geo.instanceCount = 0;
       const mesh = new THREE.Mesh(geo, this.material);
       mesh.frustumCulled = false; mesh.visible = false; mesh.userData.lod = lod;
       return { geo, mesh, cap, iA, iB, iC, iD, iE, iF, count: 0, tris: base.attributes.position.count / 3, lod };
     })));
+    // The solid make of each shape and variant: the far list's own trees (its instance
+    // buffers, its count), drawn a second time as a solid where they are looked down on
+    // (TREE_VERT, solidG). It casts no shadow: a shadow is the tree seen from the Sun, and the
+    // far list's pictures cast it as before.
+    this.solids = [];
+    this.geos.forEach((variants, a) => variants.forEach((makes, v) => {
+      const far = this.sets[a][v][2], base = makes.solid, geo = new THREE.InstancedBufferGeometry();
+      const shared = sharedCorners(base, ['position', 'normal', 'aLeaf', 'aSway', 'aUv', 'aCrown']);
+      for (const name of ['position', 'normal', 'aLeaf', 'aSway', 'aUv', 'aCrown']) geo.setAttribute(name, shared.attributes[name]);
+      geo.setIndex(shared.index);
+      for (const name of ['iA', 'iB', 'iC', 'iD', 'iE']) geo.setAttribute(name, far[name]);
+      geo.setAttribute('iF', new THREE.InstancedBufferAttribute(new Float32Array(far.cap).fill(2 + (solidLate(a) ? 0 : 0.25)), 1));
+      geo.instanceCount = 0;
+      const mesh = new THREE.Mesh(geo, this.material);
+      mesh.frustumCulled = false; mesh.visible = false; mesh.userData.lod = 1.5;
+      const solid = { geo, mesh, far, tris: base.attributes.position.count / 3 };
+      this.sets[a][v].solid = solid; this.solids.push(solid);
+    }));
+    this.solidOn = true; this.lookedDown = false; this.solidTrees = 0;
     // What casts a tree's shadow (life/treeLod.js, castMake: the near mesh while the tree is
     // drawn with skeleton and sprays, its far mesh, two crossed pictures of the tree and a
     // rosette in its crown, once it is drawn so; every tree its far mesh while the close mesh
@@ -541,7 +597,7 @@ ${TREE_VERT}
         });
       }
     });
-    this.meshes = this.sets.flat(2).map((s) => s.mesh);
+    this.meshes = this.sets.flat(2).map((s) => s.mesh).concat(this.solids.map((s) => s.mesh));
     this.blocks = new Map();                 // 'bi:bj' -> { state: 0 asked, 1 ready, origin, trees, count, used }
     this.asked = 0; this.frame = 0; this.serial = -1;
     this.anchor = new THREE.Vector3(); this.builtAt = new THREE.Vector3(1e12, 0, 0); this.fineAt = new THREE.Vector3(1e12, 0, 0); this.nearest = 0; this.dirty = false;
@@ -557,6 +613,7 @@ ${TREE_VERT}
     this.blocks.clear(); this.asked = 0; this.gen = (this.gen || 0) + 1; this.sunStale = 0; this.sunDirty = false; this.dirty = true; this.serial = -1; this._gustSet = false;
     this.shared.uSeason.value.set(0, 0, 0);
     for (const s of this.sets.flat(2)) { s.count = 0; s.geo.instanceCount = 0; for (const g of s.castGeos) g.instanceCount = 0; s.mesh.visible = false; }
+    for (const s of this.solids) { s.geo.instanceCount = 0; s.mesh.visible = false; }
     this.count = 0; this.triangles = 0; this.names = ''; this.falling = 0; this.reach = 0; this.blooming = []; this.shedding = []; this.day = 0;
   }
 
@@ -584,6 +641,10 @@ ${TREE_VERT}
     if (!show) this.reach = 0;
     // (hidden: the cost test takes the near trees out without moving the line the far forest begins at)
     for (const s of this.sets.flat(2)) s.mesh.visible = show && !this.hidden && s.count > 0 && this.atlasReady;
+    // (the solids: only while some tree of the far list is looked down on steeply enough for
+    // one to begin; an eye on level ground hands none of them over)
+    this._lookDown(rig);
+    for (const s of this.solids) s.mesh.visible = s.far.mesh.visible && this.lookedDown && this.solidOn;
     const p = rig.pos, len = p.length(), lat = Math.asin(p.z / len) * 180 / Math.PI, lon = ((Math.atan2(p.y, p.x) * 180 / Math.PI) + 360) % 360;
     {
       // The year in the leaves (worked out whether or not trees are drawn: the far forest
@@ -737,7 +798,7 @@ ${TREE_VERT}
     // Every tree within reach, nearest first: the lists are filled in that order and the
     // meshes drawn close, near, far, so that what stands in front is drawn first and what
     // it hides is never shaded (a forest is layers of cut-out pixels).
-    const list = this._list || (this._list = []); let n = 0;
+    const list = this._list || (this._list = []); let n = 0, tallMax = 0;
     for (const b of this.blocks.values()) {
       if (b.state !== 1 || !b.count) continue;
       const ox = b.origin[0] - A.x, oy = b.origin[1] - A.y, oz = b.origin[2] - A.z, T = b.trees;
@@ -746,10 +807,12 @@ ${TREE_VERT}
         const x = ox + T[q], y = oy + T[q + 1], z = oz + T[q + 2], d2 = x * x + y * y + z * z;
         if (d2 > r2) continue;
         const e = list[n] || (list[n] = {}); n++;
-        e.d2 = d2; e.x = x; e.y = y; e.z = z; e.b = b; e.k = k; e.q = q;
+        e.d2 = d2; e.x = x; e.y = y; e.z = z; e.b = b; e.k = k; e.q = q; e.tall = T[q + 3];
+        if (e.tall > tallMax) tallMax = e.tall;
       }
     }
     list.length = n; list.sort((p, q) => p.d2 - q.d2);
+    this._tallMax = tallMax;          // (the tallest tree in reach: how far off a foot can stand whose crown is near an eye overhead)
     const blooming = [], shedding = [], tl = this._tl || (this._tl = {}), lat = this._lat = Math.asin(A.z / A.length()) * 180 / Math.PI;
     for (const e of list) {
       const T = e.b.trees, q = e.q, d2 = e.d2, sp = SPECIES[T[q + 6]];
@@ -765,7 +828,7 @@ ${TREE_VERT}
     }
     this.shedding = shedding;                 // the nearest trees dropping their leaves, or with leaves lying under them (life/leaves.js, TreeLeaves)
     this.blooming = blooming;                 // the nearest trees in flower (from the anchor, m): the petals come off these (life/leaves.js)
-    for (const trio of this.sets.flat()) this._send(trio[2]);
+    for (const trio of this.sets.flat()) { this._send(trio[2]); trio.solid.geo.instanceCount = trio[2].count; }
     this.falling = falling; this.near = near;          // (near: trees within 60 m, for the leaves that come off them)
     this.names = [...names.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0]).join(', ');
     this._fine(p);
@@ -778,11 +841,12 @@ ${TREE_VERT}
     const A = this.anchor, ex = p.x - A.x, ey = p.y - A.y, ez = p.z - A.z, { close, near } = radii(this.fraction, this.closeOn !== false);
     this.closeInLists = close > 0;          // (which meshes cast the shadows: castMake)
     for (const trio of this.sets.flat()) trio[0].count = trio[1].count = 0;
-    const reach2 = nearCandidates(near) ** 2, list = this._list || [], pick = this._pick || (this._pick = []);
+    const reach2 = nearCandidates(near, this._tallMax || 0) ** 2, list = this._list || [], pick = this._pick || (this._pick = []), U = this._u;
     let n = 0, cut = 0, cutTris = 0, nearest2 = reach2;
     for (const e of list) {
-      if (e.d2 >= reach2) break;              // (the list is nearest first from the anchor)
-      const dx = e.x - ex, dy = e.y - ey, dz = e.z - ez, d2 = dx * dx + dy * dy + dz * dz;
+      if (e.d2 >= reach2) break;              // (the list is nearest first from the anchor, by the trees' feet)
+      // (the tree's distance from the eye: to its stem's line, foot to top, with the up the shader has: treeLod.js treeD2)
+      const d2 = treeD2(e.x - ex, e.y - ey, e.z - ez, U[0], U[1], U[2], e.tall);
       if (d2 < nearest2) nearest2 = d2;
       if (d2 >= near * near) continue;
       if (e.far) { cut++; cutTris += e.trio[2].tris; }          // (its far card is cut in the vertex shader)
@@ -796,13 +860,33 @@ ${TREE_VERT}
       if (lod < 2) this._put(e.trio[lod], e);
     }
     this.shared.uLodCut.value.set(ex, ey, ez, Math.max(0, near - CUT_IN));
-    this.nearest = Math.sqrt(nearest2);          // (the nearest tree's foot from the eye: how soon the makes are chosen again)
+    this.nearest = Math.sqrt(nearest2);          // (the nearest tree from the eye: how soon the makes are chosen again)
     let count = 0, tris = 0;
     for (const s of this.sets.flat(2)) {
       if (s.lod < 2) this._send(s);
       count += s.count; tris += s.count * s.tris;
     }
     this.count = count - cut; this.triangles = tris - cutTris;          // (trees drawn: the far cards cut inside the near radius are not)
+  }
+
+  // Whether any tree of the far list is looked down on from where the eye is, by the vertex
+  // shader's own measure (the sine of the angle to seven tenths of the tree's height against
+  // SOLID0, less a margin): the solids are handed over only then. A sum over the far lists
+  // (a few thousand trees at most), every frame: the eye rises and sinks without the lists
+  // being made again.
+  _lookDown(rig) {
+    const A = this.anchor, ex = rig.pos.x - A.x, ey = rig.pos.y - A.y, ez = rig.pos.z - A.z, u = this.shared.uTreeUp.value, limit = SOLID_B0 - 0.03;
+    let any = false, n = 0;
+    for (const s of this.solids) {
+      const I = s.far.iA.array, c = s.far.count;
+      for (let i = 0; i < c && !any; i++) {
+        const h = I[i * 4 + 3] * 0.7, x = ex - (I[i * 4] + u.x * h), y = ey - (I[i * 4 + 1] + u.y * h), z = ez - (I[i * 4 + 2] + u.z * h);
+        const up = x * u.x + y * u.y + z * u.z;
+        if (up > 0 && up * up > limit * limit * (x * x + y * y + z * z)) any = true;
+      }
+      n += c;
+    }
+    this.lookedDown = any; this.solidTrees = any ? n : 0;
   }
 
   // One tree into a list: where it stands from the anchor, its size, kind and colours.
