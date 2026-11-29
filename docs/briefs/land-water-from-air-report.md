@@ -182,3 +182,45 @@ toward the Sun and away (`shot=wood300&north=-4000&alt=600&heading=5&pitch=-15`,
 `heading=185&pitch=-12`); the largest river near the opening place from 500 m
 (`shot=ledge&lat=-50.46406&lon=50.91133&alt=810&heading=45&pitch=-30&t=4`: 80 m3/s, by
 `scripts/haven-rivers.mjs`).
+
+## 4. Hand-back 2: the far land, before and after (both halves on the owning head 769590f)
+
+Before: the owning head built alone. After: this branch with it merged (675afef). Reference
+size (880 x 412 at 1.25). Pairs in `docs/shots/land-water/` (before above, after below):
+
+| view | noon | the opening hour | noon, the governor's floor |
+|---|---|---|---|
+| `shot=air1k` | `pair_air1k_noon.jpg` | `pair_air1k_opening.jpg` | `pair_air1k_noon_floor.jpg` |
+| `shot=air3k` | `pair_air3k_noon.jpg` | `pair_air3k_opening.jpg` | `pair_air3k_noon_floor.jpg` |
+| the big mountain from 2 km (`shot=ledge&alt=3500&heading=250&pitch=-6`) | `pair_mtn2km_noon.jpg` | `pair_mtn2km_opening.jpg` | `pair_mtn2km_noon_floor.jpg` |
+
+(The brief's mountain view holds: the range fills the right half. At noon the day's heaps
+stand over it; the floor's pair, where the clouds are thin, shows the range best.)
+
+`shot=air1k`, box means of 255, before -> after:
+
+| | the plain 15 to 25 km | the plain 6 km | the wood near by | the lake | the lit mountain |
+|---|---|---|---|---|---|
+| noon (under the cloud) | 89 118 132 -> 112 131 130 | 76 105 108 -> 78 105 105 | 57 87 45 -> 55 85 44 | 53 87 123 -> 63 95 121 | 175 123 108 -> 165 115 103 |
+| noon, floor | 109 135 145 -> 134 149 144 | 95 122 122 -> 97 122 119 | 67 97 52 -> 63 94 49 | 68 102 137 -> 79 110 135 | 192 137 123 -> 183 131 118 |
+| the opening hour | 113 131 136 -> 139 146 135 | 98 117 113 -> 102 119 112 | 74 96 48 -> 71 93 46 | 80 102 134 -> 92 110 130 | 191 127 111 -> 180 120 108 |
+
+What the pairs say, plainly:
+- The far plain is a quarter lighter and warm where it was slate (the red up by 23 to 26
+  levels, the blue not at all); the near wood is the same to two or three levels. The plain at
+  6 km has not moved: there the air hides too little for the rule to act, and the wood's own
+  green is what one sees. The whole picture is some 5 % darker in the lit mountain (the meter
+  making room for the paler distance).
+- Under the broad cloud of 06 the far plain is still the darkest thing after the lake: the
+  cloud's shade is the sky's, and this work does not undo it.
+- The mountain is light and shade with cut edges and no ruler lines; the shade's shapes are
+  blots where the ground undulates (a slope's turn from the Sun on round normals), not planes
+  as a faceted rock has them. The far range's shade is lighter than it was (one shade colour,
+  and the paler air): its relief is flatter than before from 10 km. The pepper specks (far
+  rocks) are as they were.
+- The snow's edge is a line.
+
+Checks on 675afef: `./scripts/all-node-checks.sh` (none failed; `from-air-test` is in it),
+`npm run smoke -- --no-bench` (10 checks; every shader compiles and fits a phone's limits).
+Still to come: the eye-height pairs (`ledge`, `sun`, `dusk`), the read counts
+(`ground-cost-run.sh --tiers`, old against new), the water's pairs.
