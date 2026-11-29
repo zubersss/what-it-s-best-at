@@ -37,6 +37,7 @@ export const HULL = Object.freeze({
   STEP_PX: 3,             // ... or this many pixels of the small picture at that distance, if longer: the edge's ramp (a wisp thinner than the ramp is not drawn, so need not be found; a step INTO a heap is put right by the halvings)
   STEP_FAR: 0.0,         // the longest step, as a share of the distance from the eye ...
   STEP_MAX: 700,          // ... plus this (m)
+  AWAY: 1400,             // m: the step from a place outside the layer's own slab over it, going AWAY from the slab (above it and climbing, below it and sinking): only the field's change from texel to texel can bring cloud to the line
   CLEAR: 700,             // m: the step where the field holds no low cloud at all (its maps are 1.5 km a pixel)
   // THE EDGE. How far inside the heap's outline a line of sight passes is what the small picture
   // holds as its alpha: a ramp RIM_PX of its pixels wide (between RIM_MIN and RIM_MAX metres),
@@ -81,7 +82,8 @@ const readMap = (m, d) => m.sample([Math.atan2(d[1], d[0]) / TWO_PI, Math.acos(c
 export function hullLowJS(maps, noise, u, p, fine = true, reach = 0, t = 0, held = null, sinE = 0) {
   const r = Math.hypot(p[0], p[1], p[2]), up = [p[0] / r, p[1] / r, p[2] / r], k = u.uSkyLow;
   let a, L;
-  if (held) { a = held.a; L = held.L; } else { a = readMap(maps.A, up); L = skyLowOfJS(a); if (reach > 0) L[0] *= 1 - sstep(0.7 * reach, reach, t); }
+  a = held ? held.a : readMap(maps.A, up);
+  L = skyLowOfJS(a); if (reach > 0) L[0] *= 1 - sstep(0.7 * reach, reach, t);
   const depth = Math.max(L[3] - L[2], 1), h = r - k[1], y = (h - L[2]) / depth;
   const o = { d: 0, g: -4, y, cover: L[0], sheet: L[1], depth, base: L[2], none: L[0] < 0.01, gap: 0, far: 0, inn: 0, heapG: -4, share: 0, reads: held ? 0 : 1, a, L };
   if (o.none) return o;
@@ -119,7 +121,7 @@ export function hullHeapJS(n, nTop, c, y, e) {
 export function hullStepJS(a, t, px, sinE) {
   const lo = Math.max(HULL.STEP_MIN, Math.min(HULL.STEP_PX * px * t, HULL.RIM_MAX)), hi = HULL.STEP_MAX + HULL.STEP_FAR * t;
   if (a.none) return Math.max(lo, HULL.CLEAR);
-  if (a.gap > 0) return clamp(a.gap / Math.max(Math.abs(sinE), 0.05), lo, hi);
+  if (a.gap > 0) return (a.y > 1) === (sinE > 0) ? Math.max(lo, HULL.AWAY) : clamp(a.gap / Math.max(Math.abs(sinE), 0.05), lo, hi);
   return clamp(a.far, lo, hi);
 }
 // How far (m) a line of sight may go from a place that is not cloud before it can meet any: n the
@@ -318,7 +320,7 @@ float hullAt(vec3 p, vec3 q, float t, bool fine) {
 float hullStep(float g, float t, float px, float sinE) {
   float lo = max(${glf(HULL.STEP_MIN)}, min(${glf(HULL.STEP_PX)} * px * t, ${glf(HULL.RIM_MAX)})), hi = ${glf(HULL.STEP_MAX)} + ${glf(HULL.STEP_FAR)} * t;
   if (gHullNone) return max(lo, ${glf(HULL.CLEAR)});
-  if (gHullGap > 0.0) return clamp(gHullGap / max(abs(sinE), 0.05), lo, hi);
+  if (gHullGap > 0.0) return (gHullY > 1.0) == (sinE > 0.0) ? max(lo, ${glf(HULL.AWAY)}) : clamp(gHullGap / max(abs(sinE), 0.05), lo, hi);
   return clamp(gHullFar, lo, hi);
 }
 float hullSolid(float g) { return clamp(g * ${glf(HULL_SOLID)}, 0.0, 1.0); }
