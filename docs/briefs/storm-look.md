@@ -1,8 +1,8 @@
 # The storm seen from the air, and the fair clouds from below (2026-11-29)
 
-For the sky helper (`ccr-aa39490a-sky-air`), **after** the heaps' surface is handed back
-(`heaps-from-air-2.md`). Same branch, same rules, the report goes on in
-`docs/briefs/heaps-from-air-report.md` under a new heading. This is the second gap of the
+For a sky helper on a machine of its own (see "Where the sky stands" below for the branch and
+the report; the rules are those of `heaps-from-air.md` and `heaps-from-air-2.md`, which read
+first with their report). This is the second gap of the
 independent critic (`docs/briefs/air-critic-2026-11-29.md`), and the owner's own words from
 before it: "thunder clouds should be much darker and stormy looking with lightning and
 thunder", "I want the game to look beautiful when you're flying high above".
@@ -10,6 +10,31 @@ thunder", "I want the game to look beautiful when you're flying high above".
 The files that were another helper's are free now (its work is merged): `model.js`,
 `cellShape.js`, `cloudShade.js`, `weather.js`, `bolt.js`, `storm.js` may be changed where the
 look needs it. `skyField.js` and `governor.js`: send me the line.
+
+## Where the sky stands (2026-11-29, 23:00 UTC), and three things left over from the heaps
+
+The heaps' helper finished its brief (`HEAPS-AIR-DONE`, its branch's 7a77aa6, merged into the
+owning branch; `docs/briefs/heaps-from-air-report.md` ends with what is not done). **This
+brief is a fresh session's**: branch `ccr-aa39490a-sky-storm`, begun from
+`origin/ccr-aa39490a-qiw63x`; report `docs/briefs/storm-look-report.md`. Before the storm,
+three things the join's pictures showed and the heaps' helper did not get to (its notes
+reached it late), each small beside the storm; do them first if they are quick, say so if not:
+
+1. **The cloud within 900 m of the eye is still the soft march**: from 1 km up the heap whose
+   base is just overhead is a grey blurred slab over the top third of the frame
+   (`docs/shots/join-2026-11-29/air1k_bccadf1.png`, `shot=air1k`; the report's own cure: all
+   the steps inside the cloud, between the entry found by halvings and a set depth behind it).
+   Wanted: the same two tones and the same clean cut as beyond 900 m, as near the eye as they
+   can come; inside the cloud itself the soft march is right.
+2. **Thin vertical spires on the heaps' tops** seen side on from near their own height
+   (`docs/shots/land-water/pair_mtn2km_noon.jpg`: `shot=ledge&alt=3500&heading=250&pitch=-6`
+   at noon): a dozen needles, tall as the heap again. A heap's top is rounded bulges.
+3. From 3 km the heaps read as flat cut-out blobs with a lilac patch more than as heaps with
+   a top and an underside (`docs/shots/join-2026-11-29/air3k_bccadf1.png`).
+
+The owning session's notes reach you only when your turn ends unless they are marked to join a
+running turn: end a turn (a one-line hand-back with the commit and your context's state) after
+every pair and at least every hour and a half.
 
 ## What is wrong today, in one picture
 
