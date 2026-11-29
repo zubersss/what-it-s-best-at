@@ -75,6 +75,7 @@ import { HULL, HULL_GLSL, hullBoundsJS } from './heapHull.js';
 export { CLOUD_LOOK } from './cloudLook.js';
 const K = CLOUD_LOOK;
 const glf = (x) => { const s = String(x); return /[.eE]/.test(s) ? s : s + '.0'; };
+const SHEET_LOOK = 1500;    // m between the looks that ask the field where the sheets are on a ray, before those slices march them
 const SHEET_PACE = 3000;    // m of the way through the sheets' slab that gets the full count of steps in one of the slices that march the sheets alone
 
 const VERT = /* glsl */`
@@ -493,6 +494,27 @@ void main() {
   }
   t0 = max(t0, tA); t1 = min(t1, tB);
   if (cellsOnly) { t0 = 1.0; t1 = -1.0; }
+  // WHERE THE SHEETS ARE ON THIS RAY (the slices that march the sheets alone). Most rays cross
+  // the sheets' slab and meet no sheet: marched whole, each of their steps read the field and
+  // found nothing. The field is asked first, a look every SHEET_LOOK metres of the stretch (its
+  // texels are 1.5 km, and a sheet one texel wide shows over three): the march is then of the
+  // part between the first look that found a sheet and the last, with all the steps in it.
+  if (cellTile && !cellsOnly && t1 > t0) {
+    float len = t1 - t0, cnt = clamp(ceil(len / ${glf(SHEET_LOOK)}), 2.0, 8.0), ta = 1e30, tb = -1e30;
+    for (float i = 0.0; i < 8.0; i += 1.0) {
+      if (i >= cnt) break;
+      float tt = t0 + len * (i + 0.5) / cnt;
+      vec3 pp = uCamPlanetPos + dir * tt;
+      float rr = length(pp);
+      vec4 A = skyTex2(tWxA, wxUV(pp / rr));
+      if (wxSheet(A) <= 0.01) continue;
+      // (inside the slab over that place, or near it: its base and its own top, a look's width to spare)
+      float hh = rr - uSkyLow.y, bs = wxBase(A), margin = 0.5 * len / cnt * abs(dot(dir, pp / rr)) + 150.0;
+      if (hh < bs - margin || hh > bs + ${glf(CLOUD_RULE.SHEET_TOP + CLOUD_RULE.SHEET_LUMP)} * skyLowSheetDepth(A) + margin) continue;
+      ta = min(ta, tt - len / cnt); tb = max(tb, tt + len / cnt);
+    }
+    if (tb > ta) { t0 = max(t0, ta); t1 = min(t1, tb); } else { t0 = 1.0; t1 = -1.0; }
+  }
   if (hull) {
     // The layer's cloud as a surface: where this line of sight enters it, which way the hull
     // faces there, how high in the heap, how far off. Its colour is made when the picture is
