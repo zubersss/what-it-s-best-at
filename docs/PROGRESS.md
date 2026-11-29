@@ -100,8 +100,13 @@ sheets in `docs/shots/trees-above/`):
   At 90 m the crowns are 62 m and more away: still the solid makes, as they should be;
 - f1adfe2: a pine's caps shallow and six, an aspen's five (they were steep tents: green maple
   leaves from 60 degrees down).
-To do: the owner's dawn view, 300 m and 1 km over the wood, the floor; the two motion cases
-(`haven_wood_sink`, `haven_wood_over`); the layers counted (`scripts/overdraw.mjs`).
+- after the link: 401cb1d, a solid's domes lit as balls (a side toward the Sun, a side in
+  shade: subtle at midday, a hemisphere seen from above is mostly lit); bcbafbe, **a crown's
+  picture darker toward its rim** (`trees.js`, the card branch: 1.1 at the middle to 0.48 at
+  the rim, on the solids' domes and the far makes' rosettes): each dome stands off the one
+  under it, a crown is a rounded mass with dark between it and the next
+  (`docs/shots/trees-above/pair_day60_rims_bcbafbe.png`, `wood_110m_afternoon_bcbafbe.png`).
+Not done: the layers counted (`scripts/overdraw.mjs`); the motion cases aimed at the wood.
 
 **Next, in this order** (the owner's order): (1) the trees from above finished: the owner's view
 before and after from this head, full and at the floor, the layers counted, the two motion
