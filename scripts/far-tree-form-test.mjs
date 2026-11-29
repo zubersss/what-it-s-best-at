@@ -10,7 +10,7 @@
 // 5. A lone tree stays its own size from above (at most 1.5 wide, as from the side).
 // 6. Shadows lying over one another at a wood's edge come to SHADOW_DARK, and a lone
 //    tree's shadow is SHADOW_DARK.
-import { widths, shadowAlpha, TOP0, SHADOW_DARK, SITE_M2, TOP_MAX, SHADOW0 } from '../src/life/farTreeForm.js';
+import { widths, shadowAlpha, TOP0, SHADOW_DARK, SITE_M2, TOP_MAX, SHADOW0, crownSide, crownNeighbour, CROWN_FOOT, CROWN_FULL, CROWN_GLSL, CROWN_TURN0, CROWN_TURN1, CROWN_REACH } from '../src/life/farTreeForm.js';
 import { tileShadow } from '../src/life/farForest.js';
 
 let failed = false;
@@ -64,6 +64,21 @@ const FULL = 450, keepAt = (d) => Math.min(1, (FULL / d) ** 2), old = (keep) => 
   check(down > SHADOW0 && a.air === 1 && a.reach && b.air === a.air, `a valley's trees from a rim 670 m over them, looked down on at ${(Math.asin(down) * 180 / Math.PI).toFixed(0)} degrees: their shadows drawn ${(a.air * 100).toFixed(0)} %, handed over ${a.reach}; a metre on ${(b.air * 100).toFixed(0)} %`);
   const flat = tileShadow(R + 2, R, 300);
   check(flat.air === 0, `on the ground among the trees no shadows are drawn (${(flat.air * 100).toFixed(0)} %)`);
+}
+{ // 7. A far crown in two tones (crownSide, crownNeighbour; --break tones puts a fault in)
+  const brk = process.argv.includes('--break') && process.argv[process.argv.indexOf('--break') + 1] === 'tones';
+  const side = brk ? (nl) => 0.5 + 0.5 * nl : crownSide, nb = brk ? (d, dens, su) => 1 - 0.5 * dens : crownNeighbour;
+  // a light side and a shade side: none of the Sun on a face turned from it, all on one turned to it, a short turn between
+  let jump = 0, mono = true; for (let nl = -1; nl < 1; nl += 0.01) { jump = Math.max(jump, Math.abs(side(nl + 0.01) - side(nl))); if (side(nl + 0.01) < side(nl) - 1e-9) mono = false; }
+  check(side(-0.2) === 0 && side(1) === 1 && Math.abs(side(0.3) - (1 - CROWN_FULL)) < 0.02 && mono && jump < 0.07, `a crown's shade side has none of the Sun (${side(-0.2).toFixed(2)}), the face turned to it all (${side(1).toFixed(2)}), the light side ${side(0.3).toFixed(2)}; the turn is short and nothing jumps (${jump.toFixed(3)} a hundredth)`);
+  // its neighbours' shadow: the top always lit, a lone tree lit whole, a closed wood's crowns lit to their skirts by a high Sun and only at their tops by a low one
+  let top = 1, lone = 1; for (let su = 0; su <= 1; su += 0.05) for (let dens = 0; dens <= 1; dens += 0.1) { top = Math.min(top, nb(0, dens, su)); } for (let su = 0; su <= 1; su += 0.05) for (let d = 0; d < 30; d += 1) lone = Math.min(lone, nb(d, 0.1, su));
+  const high = nb(6, 1, Math.sin(70 * Math.PI / 180)), low = nb(6, 1, Math.sin(10 * Math.PI / 180)), mid = nb(6, 1, Math.sin(40 * Math.PI / 180));
+  check(top === 1 && lone === 1 && high > 0.97 && low < CROWN_FOOT + 0.02 && mid > low && mid < high, `a crown's top keeps all of the Sun (${top.toFixed(2)}), a lone tree all of it at every depth (${lone.toFixed(2)}); 6 m down a crown of a closed wood: ${high.toFixed(2)} under a Sun 70 degrees up, ${mid.toFixed(2)} at 40, ${low.toFixed(2)} at 10`);
+  let dark = 1; for (let su = 0; su <= 1; su += 0.02) for (let d = 0; d < 60; d += 0.5) dark = Math.min(dark, nb(d, 1, su));
+  check(dark >= CROWN_FOOT - 1e-9 && dark > 0.05, `the inside of a wood is never black: at least ${dark.toFixed(2)} of the Sun is left`);
+  // the shader's text holds the same numbers
+  check([CROWN_TURN0, CROWN_TURN1, CROWN_FULL, CROWN_REACH, 1 - CROWN_FOOT].every((v) => CROWN_GLSL.includes(v.toFixed(3))), 'the shader text of the two rules carries the same numbers');
 }
 console.log(failed ? '\nfar tree forms: FAILED' : '\nfar tree forms: every check passed');
 process.exit(failed ? 1 : 0);
