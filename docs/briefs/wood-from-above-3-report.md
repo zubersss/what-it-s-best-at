@@ -2,12 +2,13 @@
 
 Written as the work goes. Pictures in `docs/shots/wood-above/`. Nothing here is a frame rate.
 
-## State
+## State: WOOD-ABOVE-DONE (2026-11-29)
 
-- **Third hand-back (2026-11-29)**: the look is settled and in the game; pairs of every view of
-  the brief; the opening view kept. See "What was built", "Pictures", "Tried and wrong".
-- The floor pictures, the motion strip and the dawn-later pair are noted at the end as they
-  arrive ("Last").
+Everything the brief asked to be handed back is in, with two things short of it, said plainly:
+**the dawn view shows no change** (no Sun reaches its hillside: "Last"), and **the counts are
+the picture runs' own read-out** (draw calls, triangles, trees: identical before and after),
+not a run of `overdraw.mjs` or `gl-count.mjs`. The phone has not seen any of it: the cost
+test's row `crown-tones-off` is there for the next big benchmark.
 
 ## What the picture is made of (`shot=wood300`: 400 m over the wood, looking 35 degrees down)
 
@@ -208,7 +209,11 @@ stays at 15 of 16); no "OVER" line in any picture run.
 - **The hand-over beyond 3.5 km** is as it was: the ground's own crowns (from 3 km) were not
   given the Sun's side. From 2 to 3.5 km the dark between crowns fades out and the wood pales,
   by distance, with no line; from 400 m that reads as the wood going into the air.
-- **Dawn**: no change where the Sun does not reach. A pair an hour later (`t=1.6`) is queued.
+- **Dawn: not answered.** The brief's "long light and shade over a hillside of trees" needs a
+  hillside the low Sun reaches, and `woodDawn`'s does not, at its hour or an hour later (see
+  "Last"). The rule for it is in (a low Sun lights only the crowns' tops, `crownNeighbour`, and
+  the check holds it to 0.12 of the Sun 6 m down a crown at 10 degrees), but **no picture of
+  this job shows it in the game**. A view of a wooded slope facing a low Sun is wanted.
 - The far trees' shadow quads on the canopy of a closed wood now lie on ground that is already
   in the crowns' shade (they take half of what light is left there); not retuned.
 - The crown sheet (`far-crown-sheet.mjs`) draws solids only, not pictures or rosettes.
@@ -236,3 +241,9 @@ stays at 15 of 16); no "OVER" line in any picture run.
   blends by rule, not seen in motion here), nor of the Sun moving with the clock.
 - The view at heading 150 is a closed fir wood and shows the look at its best: dark spires
   with a lit side, standing close, dark between.
+- **Dawn** (`woodDawn_floor.png`; `woodDawn_later_before.png`, `woodDawn_later_after.png`:
+  the same view at `t=1.6`, an hour later): the pair is the same picture to the last pixel. The
+  shore's trees are in the Sun by then (the near trees, not this job's), the hillside behind is
+  still in the land's shadow, and in shade the two tones and the dark between crowns have
+  nothing to act on (they scale the Sun's light). The far firs there are pale blue silhouettes
+  in the mist, one tone.
