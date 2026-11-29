@@ -6,7 +6,33 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Sent 2026-11-29 (afternoon): a link with the trees from the air and the sky's faults mended (read this first)
+### Sent 2026-11-29 (evening): the second link of the day (read this first)
+
+**The link** carries this branch at the commit of this note (a pull request into `main`; `main`
+was 659e55a, the afternoon's link). What is in it, in the owner's terms: clouds beyond a
+kilometre as clean shapes in two tones; the far land paler than the near, the lake paling to
+its far shore, with shallows, wind on it and a path of sunlight; woods with stands, glades and
+groves of blossom; trees that keep their size as one flies past, cast shadows seen from the
+air, have rounded crowns in flower and lace crowns when bare. The list below ("Since the
+link") has each change with its commit; `docs/briefs/trees-motion-review.md` ends with the
+behaviour changes of the review's fixes.
+**Checked**: all 47 Node checks; `smoke --no-bench` on the frozen build of eae23ba (the same
+code as this commit); pictures of the join in `docs/shots/join-2026-11-29/`.
+**The owner was told**: this link is to look at; **the big benchmark is asked for on the next
+one**, when the wood's roof and the storm are in (both change what the ground and the sky
+cost). Nothing was asked of the owner.
+**Known problems told to the owner**: the cloud nearest the eye at about 1 km is still a grey
+blur (and some cloud tops have thin spires); from 400 m a wood is still light crowns standing
+apart, not a closed roof, and the near trees change kind at 240 m; mountain shade is in blots
+(the faces are on the land helper's branch, not yet merged); foliage 60 to 150 m off is soft
+at the phone's sharpness.
+**Helpers at the time of the link** (all three working): wood (`session_01XG1DZ42mux7Fz6wnfXdPwP`:
+the ground under a wood one answer near and far, the roof closed, tones 2 to 1, the 240 m
+line), sky (`session_01XG1DZ5LptxT8KJ3M4B21ho`: the cloud within 900 m, the spires, then
+`storm-look.md`), land and water (`session_01XG1DZ7Cnko1LKh2uZML4dx`: the mountain's faces at
+6f6aeed waiting for its pairs and smoke, then the water's pairs and counts).
+
+### Sent 2026-11-29 (afternoon): a link with the trees from the air and the sky's faults mended
 
 **The link** carries this branch at the commit of this note (PR into `main`; `main` was beba48b):
 everything the other session held back (the mist from close above), the trees from above (the
@@ -139,8 +165,21 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   over it (`leafCells`) are soft blobs. Not taken up yet (the critic's fifth gap; a picture of
   it takes this machine half an hour): the cures to weigh are patches with a cut edge at a
   leaf's own scale, or the near meshes further out on Sharp.
-- Running here (18:30 UTC): the shadows of the near trees from the air, before and after; the
-  bare grove from above.
+- 84e874b: **the wood helper's third hand-back merged** (746141d: the dark between the crowns
+  taken from the Sun's light on the canopy, not from its colour (in the colour a wood under a
+  cloud was darkened twice); the far pictures take half their neighbours' shadow; the solids'
+  tones matched to the near domes). Its own report's first known problem, "far crowns small
+  and apart", is what the owner sees: it was sent one list in order (the ground under a wood
+  one answer near and far; the roof closed; a stand shows as a stand; tones 2 to 1; the 240 m
+  line's crowns).
+- 8d9fabc: the far shadow of a near tree fades pixel by pixel (the first form, at the quad's
+  corners, doubled long shadows near the eye: seen in the difference of a before and after).
+  eae23ba: **a bare crown top is a lace over the whole crown** (the first form, limbs and
+  drawn twigs alone, was a small pale star: a bare grove from 90 m was a clearing with pale
+  splats, `docs/shots/trees-above/bare_crown_tops_sheet.png` is the picture now).
+- Running here (19:15 UTC): the shadows of the near trees from the air at a higher Sun, before
+  and after; the far land on the join (air1k); the bare grove, the wood from 160 m and from
+  400 m on eae23ba.
 
 ### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 
