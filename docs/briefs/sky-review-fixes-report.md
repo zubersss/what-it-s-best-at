@@ -164,3 +164,24 @@ In `docs/shots/sky-fixes/` (880 x 412 at 1.25, the reference shape, unless said)
 - Every picture above ran the shader checks of `scripts/lib/glLimits.mjs` too (the Haven ones
   compile the trees' new define, the atlas's writer and the thinned shade).
 - `./scripts/all-node-checks.sh`: 40 of 40 at f71a623 (and again at the final head, below).
+- `npm run worlds -- --only earth,moon` (frozen build of 6c7da0d): **the Moon passes all four
+  checks** (opens and settles in 518 s, ground drawn, no errors, 55 shaders within a phone's
+  limits). **Earth passes three of four**: ground drawn (139 patches), no errors in the page,
+  67 shaders within a phone's limits; its "opens and settles" check **failed at the script's
+  fixed 900 s limit** (912 s). It is the limit, not a fault that was found: the same view from
+  the same build settled in the picture run after 1 090 s (`earth_ledge.png`, frame 200,
+  nothing waited for), which is this machine's pace for a wooded ground-level view. Not
+  compared against a build without these mends (no baseline time was taken), so "no slower
+  than before" is not shown; nothing of the mends runs on Earth every frame that did not
+  before, bar the probe's one sky test.
+
+## 4. What Earth and the airless worlds draw after the mends
+
+- **Earth**: strokes of lightning drawn again (with a foot on the ground under the traveller);
+  the sky's light under overcast and storms the weather's own again; no storm hold from above
+  the cloud tops or from orbit; trees take the cloud's shade at their own place only. Its
+  field is not on without `debug=sky:model`, so nothing of the model, the cells or the field's
+  clock changes there. The governor's `clouds` step now keeps Earth's map shade and drops only
+  the heaps' pattern in it.
+- **Airless worlds**: nothing draws differently. After a switch from Haven they no longer
+  read Haven's wet ground or its shade (they read none).
