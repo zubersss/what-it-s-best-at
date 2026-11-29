@@ -3,7 +3,47 @@
 Written as the work goes, by the session on `ccr-aa39490a-wood-roof`. Pictures in
 `docs/shots/wood-roof/`. Nothing here is a frame rate.
 
-## State: first hand-back (2026-11-29, late). NOT done: the first roof hardly shows.
+## State: second hand-back (2026-11-29, night). The cause is found and cured; points 3 to 5 open.
+
+**"Far crowns small and apart" was not the thinning and not the trees: the far trees were
+buried.** Beyond the near trees (240 m) the ground is raised to 0.72 of the trees' height as
+the wood's canopy, and the far forest's trees stand on the real ground under it: from above a
+20 m spire was its last 5 m, a point a metre wide on a sheet, and a tree shorter than its
+neighbours was not there at all. (`farForest.js` said so itself: "the canopy hides the lower
+part of a far tree for nothing".) Seen in a probe at the phone's density
+(`wood300_zoom_buried_trees_solids_over_pictures.png`: `fov=21&pitch=-52`, some 35 tips in a
+patch where the wood has a hundred trees).
+
+**The cure** (`terrainMaterial.js`, the vertex shader's raised canopy, "THE CANOPY STANDS ASIDE
+FOR THE TREES THAT ARE DRAWN"): looked down on (the sine of the angle from 0.15 to 0.45, the
+angles the far crowns' two tones come in by; from the ground nothing changes), the canopy is
+raised only by the share of far trees NOT drawn at that distance: on the ground where the far
+forest stands whole (to 450 m), at 0.32 of the trees' height at 600 m, at its old height where
+trees are few. Its weight as canopy in the shading sinks with it, so under whole trees the
+ground is the wood's floor as it is under the near trees: one answer. What is left of the
+canopy carries the roof's crowns (below). No cost: arithmetic at the vertices.
+
+| `shot=wood300`, one page load | lightest fifth | darkest fifth | ratio in green | red / green | blue / green |
+|---|---|---|---|---|---|
+| as before (`uRoof.w = 0`, `?debug=roofoff`) | 116 / 159 / 103 | 59 / 115 / 82 | 1.38 | 0.73 against 0.51 | 0.65 against 0.72 |
+| the canopy sunk under the drawn trees, the roof on what is left | 120 / 160 / 105 | 54 / 95 / 84 | **1.68** | 0.75 against 0.57 | 0.65 against 0.88 |
+
+`wood300_sunk_on.png`, `wood300_sunk_off.png`, and the foreground three times enlarged,
+`wood300_sunk_crop_on_over_off.png` (new on top): a wood of whole spires and cones standing
+close, their shadows on the floor, against tips on a sheet. The dark fifth is now cooler as
+well as darker (the shadows and the spruces' shade sides). 2 to 1 is not reached: point 4.
+
+**Seen and not cured yet**: the floor between the trees is an olive brown, lighter and warmer
+than the trees' shade (it wants to be dark and cool: point 4); from 600 m to 1 km the canopy
+is partly raised and the kept trees partly buried again (by design: the roof stands for the
+others there; whether flat patterned crowns among standing ones hold at the phone's density is
+to be looked at with `--dsf 2.2`); behaviour in motion not yet looked at (the canopy's height
+now changes with the angle it is looked down at, blended over 9 to 27 degrees).
+
+The first hand-back's text follows as it was written; its "why it shows so little" is
+superseded by the above (its cause 1 was this).
+
+## (first hand-back) NOT done: the first roof hardly shows.
 
 Said plainly: a first version of the roof is in and works by its rule, and **in `shot=wood300`
 it changes next to nothing** (the fifths' number 1.38 without it, 1.39 with it). The probe that

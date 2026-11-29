@@ -13,7 +13,7 @@ import { SKY_UNIFORMS } from '../sky/skyGlsl.js';
 import { SHADE_READ_GLSL, SHADE_WET_GLSL, CLOUD_SHADE_UNIFORMS, CLOUD_WET_UNIFORMS } from '../sky/cloudShade.js';
 import { GRASS_GLSL, FLOWERS_GLSL, GRASS_GROUND, KINDS } from '../life/grassRules.js';
 import { PAINT_LEAF } from '../life/trees.js';
-import { FAR_GREEN_GLSL, CROWN_GLSL, ROOF_GLSL, FAR_SHARE_GLSL } from '../life/farTreeForm.js';
+import { FAR_GREEN_GLSL, CROWN_GLSL, ROOF_GLSL, FAR_SHARE_GLSL, SHARE_EASE, CROWN_AIR0, CROWN_AIR1 } from '../life/farTreeForm.js';
 import { gladeGlsl } from '../life/glade.js';
 import { FAR_GROUND } from './farGround.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
@@ -78,6 +78,7 @@ uniform highp sampler2DArray tNormal;   // (its fourth number says where water i
 uniform vec4 uSea;
 uniform sampler2D tRingColour;          // (its fourth number: how tall the canopy stands, 0.2 m a step)
 uniform vec4 uRingColour;
+uniform vec4 uRoof;          // the far forest's trees: x: at full density out to here (m), y: from here, z: the governor's share of them, w: 1 the canopy sinks under them and carries the crowns of those not drawn, 0 as before (see the fragment shader)
 uniform vec3 uShell;         // the forest raised as a whole: from x to y metres away it rises to its height; z: 1 if this world has forests
 out vec3 vHMS;               // x the height above the datum, y the morph (0 = this chunk's own shape and shading, 1 = its parent's), z how much of the canopy stands here (0: none, the ground is the ground)
 out vec3 vSun;               // the Sun's light reaching the place (directSun)
@@ -176,6 +177,18 @@ void main() {
       // between the vertices and came out as stripes down every hillside. By distance,
       // not by patch: neighbours of different detail must agree along their edge.)
       float crowns = 0.72 + 0.14 * (1.0 - smoothstep(160.0, 380.0, length(rel))) * (sin(6.2831853 * (5.0 * vDetailUv.x + 3.0 * vDetailUv.y)) + sin(6.2831853 * (-4.0 * vDetailUv.x + 7.0 * vDetailUv.y)));
+      // THE CANOPY STANDS ASIDE FOR THE TREES THAT ARE DRAWN. The far forest's trees stand on
+      // the ground, and the canopy raised to 0.72 of their height buried them to their tips:
+      // seen from above, a 20 m spire was its last 5 m, a point 1 m wide on a sheet, and a
+      // tree shorter than its neighbours was not there at all ("far crowns small and apart").
+      // Looked down on (the sine of the angle from CROWN_AIR0 to CROWN_AIR1: with the far
+      // crowns' two tones; from the ground nothing changes), the canopy is raised only by the
+      // share of the trees that are NOT drawn at this distance: on the ground where the far
+      // forest stands whole, at its full height where the trees are few. What is left of it
+      // carries the crowns of the trees left out (the fragment shader, THE ROOF).
+      float dS = length(rel), sink = 0.0;
+      if (uRoof.w > 0.5 && uRoof.w < 1.5) sink = smoothstep(${CROWN_AIR0.toFixed(2)}, ${CROWN_AIR1.toFixed(2)}, dot(-rel, up) / max(dS, 1.0)) * min(1.0, uRoof.x * uRoof.x / max(dS * dS, 1.0)) * mix(1.0, uRoof.z, smoothstep(uRoof.y, uRoof.y + ${SHARE_EASE.toFixed(1)}, dS));
+      k *= 1.0 - sink;
       vShell = k * smoothstep(0.5, 5.0, tall);
       rel += up * (tall * crowns * k);
       vRel = rel;
