@@ -257,3 +257,15 @@ flank and end at ridges. It costs arithmetic on the slopes between 200 m and 1.2
 the air (no read; the counts will say). Tried and dropped: asking the face of the patch's
 normal map alone (to keep the near ground's grain out of it): the kilometre-wide face broke
 into streaks; the ground's whole normal, with the far relief in it, is what makes a face.
+
+## 6. Nothing changes at eye height
+
+`shot=ledge`, `sun`, `dusk`, the same two builds as the land's pairs (before: this work taken
+out; after), 528 x 247. Pixels more than 8 levels of 255 apart: `ledge` 2.6 %, `sun` 2.1 %,
+`dusk` 10.5 %, and every one of them a blade of grass
+(`eye_height_dusk_ledge_before_after_difference.jpg`: before, after, the difference x 6; the
+mountain, the far wood, the lake's mist and the sky are black in it). The parts of the pictures
+with no grass in them differ by at most 6 levels (`ledge`), 2 (`sun`), 1 (`dusk`). The blades
+sway in the wind; that two runs of ONE build differ by as much was not run here, so this is read
+off the picture, not measured. On foot every term of this work has weight zero
+(`from-air-test`, check 1).
