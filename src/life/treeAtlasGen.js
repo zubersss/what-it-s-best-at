@@ -317,6 +317,7 @@ export function addImpostors(A, geos) {
 //   what the sky lights), and the dark heart of a bunch dark;
 //   a broad crown's middle is closed (the dark inside: the eye never sees through a crown
 //   to the ground); a pine's, a slender tree's and a fir's rim stay open as they are.
+const BARE_LACE = 34;                // of a hundred grains of a bare crown's leaf places, so many are twig ends
 const CROWN_CLOSED = { L: 0.62, B: 0.62, T: 0.6, U: 0.55, J: 0.7, N: 0.45, P: 0, S: 0 };
 export function addCrownTops(A, geos) {
   const W = CROWN * SS, H = CROWN * SS;
@@ -355,8 +356,17 @@ export function addCrownTops(A, geos) {
           if (u < 0 || w < 0 || r < 0) continue;
           const z = u * a[2] + w * b[2] + r * c[2], i = y * W + x; if (z <= zb[i]) continue;
           let tn = leaf < 0.5 ? 0.6 : leaf > 1.1 && leaf < 1.5 ? 0.3 : 0.85, wd = leaf < 0.5 ? WOOD : 0;
-          if (card) { const sm = sampleAtlas(A, u * ua[0] + w * ub[0] + r * uc[0], u * ua[1] + w * ub[1] + r * uc[1]); if (sm[0] < 0.42) continue; if (bare && !(sm[2] > 0.75)) continue; tn = sm[1] * (leaf > 3.1 && leaf < 3.5 ? 0.4 : 1); wd = sm[2] > 0.75 ? WOOD : sm[2] > 0.25 ? PETAL : 0; }
-          if (bare) { tn = 0.62; wd = WOOD; }
+          let tip = false;
+          if (card) {
+            const sm = sampleAtlas(A, u * ua[0] + w * ub[0] + r * uc[0], u * ua[1] + w * ub[1] + r * uc[1]); if (sm[0] < 0.42) continue;
+            // (a bare crown: the twigs of its sprays, and where their leaves were the twigs' fine
+            // ends, a third of them in grains two pixels of the picture wide: a lace over the
+            // whole crown. By its limbs and the sprays' drawn twigs alone a bare crown was a
+            // small pale star, a tenth of its cell.)
+            if (bare && !(sm[2] > 0.75)) { if (leaf > 3.1 && leaf < 3.5) continue; const gx = Math.floor(x / (SS * 2)), gy = Math.floor(y / (SS * 2)); if ((((gx * 73856093) ^ (gy * 19349663)) >>> 0) % 100 >= BARE_LACE) continue; tip = true; }
+            tn = sm[1] * (leaf > 3.1 && leaf < 3.5 ? 0.4 : 1); wd = sm[2] > 0.75 ? WOOD : sm[2] > 0.25 ? PETAL : 0;
+          }
+          if (bare) { tn = tip ? 0.5 : 0.62; wd = WOOD; }
           const hN = Math.min(1, Math.max(0, (z + under - yLo) / Math.max(1e-3, yHi - yLo)));
           zb[i] = z; cov[i] = 1; tone[i] = Math.min(1, tn * (0.5 + 0.62 * hN ** 0.8) * share); wood[i] = wd;
         }
