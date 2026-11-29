@@ -6,6 +6,46 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
+### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again (read this first)
+
+**Who is working now.** The owner said "Continue" in the session of branch
+`ccr-aa39490a-qiw63x` on 2026-11-29 (08:40 UTC). The session of `ccr-6f4f9272-64jkgl` and its
+helpers (speed, ground, sky) had made no commit since 2026-11-28 06:40 UTC and cannot be reached
+from here (their session ids answer "not found"). So this branch took everything over:
+- 7b3803a: `ccr-6f4f9272-64jkgl` joined in whole (its code is the base: `main` at beba48b plus
+  the 20 commits it held back while the owner's big benchmark might be running: the mist from
+  close above, notes, the brief for the heaps from the air);
+- 969d158: **the trees from above** (`ccr-6f4f9272-speed`, 12 commits that were "in work":
+  `docs/briefs/trees-above.md` and its report): a fourth make of every tree, drawn for trees
+  looked down on. The owner's first priority ("really refine the trees though before working on
+  other things");
+- 790135f: the ground helper's two held commits (`ccr-6f4f9272-seasons`: its pairs, and a wood
+  looked down on from the air lifted from nearer; unchecked when its session stopped).
+`ccr-6f4f9272-water` (living water, parked by its own report) is not merged. The fresh sky
+session for the heaps from the air (`docs/briefs/heaps-from-air.md`) never pushed anything.
+All 34 Node checks and `tree-solid-test` pass on the joined head.
+
+**Also here and nowhere else**: `docs/briefs/sky-review.md`, the sky's cold code review of
+2026-11-25 (38 findings, 33 held against a refuter), which the notes below call lost. Fixed
+since by the other session: the field's default, the snapshots' textures. Not yet weighed
+against today's code: the rest (Earth's strokes without a foot, the trees taking the clouds'
+shade twice, the atlas not tracing below its 2 500 m sphere, the storm's hold on the picture
+from any height, a fast or backwards clock, the march's top cut by 25 looks, the fog sheet's
+anchor, the lenses every frame, at() taking cells at the snapshot's time). And sky C's last
+code commit (519e906: the probe in the frame order, the lander's texel, shade without the old
+cloud map, no 'clouds' step) is not in: the other session changed the same files after it and
+kept the 'clouds' step on the phone's thirteenth results; to be re-applied by hand with the
+review's C findings.
+
+**The owner has not sent the big benchmark's text.** Nothing was deployed to `main` by this
+session yet (`main` is beba48b, the link of 2026-11-28).
+
+**Next, in this order** (the owner's order): (1) the trees from above finished: the owner's view
+before and after from this head, full and at the floor, the layers counted, the two motion
+cases, then whatever the pictures show; (2) what else is dark or poor from the air (the plains,
+the heaps: `plains-far.md`, `heaps-from-air.md`); (3) the sky review's findings that still hold;
+(4) a link, and the big benchmark asked for again.
+
 ### Sent 2026-11-27: everything joined and merged, and the owner's sculpted character
 
 **Who is working now.** The session of branch `ccr-6f4f9272-64jkgl` (the one that built Earth
