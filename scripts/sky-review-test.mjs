@@ -5,6 +5,10 @@
 //   node scripts/sky-review-test.mjs --break <fault>  one fault put back:
 //        twice     the trees' material compiled without OWN_CLOUD_SHADOW (the clouds' shade taken
 //                  at the tree and again at the traveller's feet)
+//        gust      the wind at the traveller's spot handed to every blade and wave as it comes
+//        seafog    the sea fog's banks read in the map's coordinates and switched by the day's number
+//        moments   a whole moment of the weather worked out every frame (for the strikes), and the
+//                  snapshot's moment pushed out of the cache
 //        base      thunder and the flash's light measured to the cloud's base, not the channel
 //        landfoot  a stroke's foot on the weather's coarse land, not the drawn ground
 //        switch    nothing of the shade reset on a world switch
@@ -422,6 +426,55 @@ const fieldLive = (on) => { SKY_UNIFORMS.uSkyLow.value[1] = R; SKY_UNIFORMS.uSky
   const bolt = new Bolt(G); bolt.update(wx, 2, 1);
   const an = bolt.slots.find((q) => q.flash)?.anchor;
   check(!!an && Math.abs(Math.hypot(...an) - (R + DRAWN)) < 1, `and its ribbon stands on it (${an ? (Math.hypot(...an) - R).toFixed(0) : '?'} m)`);
+}
+
+// ---- 13. a frame of play does not work a whole moment of the weather out ----------------------
+{
+  const field = fieldOf(BREAK === 'moments' ? { momentEveryFrame: true } : {}), p = field.producer;
+  const place = [posAt(0).x, posAt(0).y, posAt(0).z], out = makeSkyAt();
+  let t = tOf(8.25) + 7, prev = t - 1 / 30;
+  for (let k = 0; k < 90; k++) { field.at(place, t, out); field.cells(t); field.anvils(t); p.strikes(prev, t); prev = t; t += 1 / 30; }       // (warm)
+  const before = p.momentsMade, FRAMES = 600;
+  for (let k = 0; k < FRAMES; k++) { field.at(place, t, out); field.cells(t); field.anvils(t); p.strikes(prev, t); prev = t; t += 1 / 30; }
+  const made = p.momentsMade - before;
+  check(made <= FRAMES / 60 + 4, `${FRAMES} frames of play (at(), the cells, the anvils, the strikes): ${made} moments of the weather worked out (one every two seconds for the lists; it was one a frame and more)`);
+}
+
+// ---- 14. the sea fog has no seam at longitude 0 ------------------------------------------------
+{
+  const p = fieldOf(BREAK === 'seafog' ? { seaFogByDay: true } : {}).producer, { cWidth: CW, cHeight: CH } = p.layout;
+  let worst = 0, seen = 0, at = '';
+  for (let day = 0; day < 4; day++) for (const hour of [0, 6, 12, 18]) {
+    const s = p.snapshot(tOf(day * 24 + hour));
+    let seam = 0, inner = 0, n = 0;
+    for (let j = 0; j < CH; j++) {
+      const a = s.C[(j * CW + CW - 1) * 2], b = s.C[(j * CW) * 2], c = s.C[(j * CW + 1) * 2], d = s.C[(j * CW + CW - 2) * 2];
+      if (a || b) { n++; seam += Math.abs(a - b); inner += 0.5 * (Math.abs(b - c) + Math.abs(a - d)); }
+    }
+    if (n < 6) continue;
+    seen++;
+    const ratio = (seam / n) / (inner / n + 1);
+    if (ratio > worst) { worst = ratio; at = `day ${day} + ${hour} h: ${(seam / n).toFixed(1)} bytes across the meridian, ${(inner / n).toFixed(1)} between the texels beside it`; }
+  }
+  check(seen >= 2 && worst < 2, `fog on the meridian at ${seen} of 16 moments: its top steps no more across longitude 0 than between neighbours anywhere (worst: ${at})`);
+}
+
+// ---- 15. a gust front at the traveller does not turn every blade and wave in view at once -----
+{
+  const sky = realSky(); if (BREAK === 'gust') sky.windAtOnce = true;
+  const wx = sky.weather; let blow = 4, dirE = 1;
+  wx.update = function () { this.own = true; this.takesStrikes = true; this.wind.set(0, dirE, 0); this.windSpeed = blow; this.sunShade = this.skyShade = 1; this.wet = 0; this.veil = 0; this.rain = this.snow = 0; this.flashLight.set(0, 0, 0); this.flashes.length = 0; };
+  sky.setWorld(haven, null); sky.fieldWanted = false;
+  sky.field = { on: true, busy: false, update() {}, at: (p, t, out) => out, cells: () => [], strikes: () => [], anvils: () => [], setWorld() {} }; sky.frame.field = sky.field;
+  const uW = sky.shared.uWind.value, rig = { ...rigAt(0), east: [0, 1, 0], camera: { fov: 48 }, throttle: 1 };
+  const jd0 = dateToJD(Date.parse(haven.scene.dateUTC));
+  const frame = (k) => sky.weatherStep({ now: 1000 + k * 33, dt: 1 / 30, jd: jd0 + k / 30 / 86400, timeRate: 1, paused: false, rig, day: 265, sunE: 1, viewW: 880, viewH: 412, bench: false, transfer: null, audio: null });
+  for (let k = 0; k < 30; k++) frame(k);
+  const first = uW.w;
+  blow = 17; dirE = -1;                                        // (the front arrives: 4 -> 17 m/s, from the other side)
+  let step = 0, prev = uW.w, after10 = 0;
+  for (let k = 30; k < 30 + 600; k++) { const sp = frame(k); step = Math.max(step, Math.abs(uW.w - prev)); prev = uW.w; if (k === 30 + 300) after10 = uW.w; void sp; }
+  check(Math.abs(first - 4) < 0.01 && step < 0.5 && after10 > 14 && Math.abs(uW.w - 17) < 0.2 && uW.y < -0.99, `a front takes the traveller's wind from 4 to 17 m/s in a frame: the wind on the grass and the waves follows at ${step.toFixed(2)} m/s a frame at most, ${after10.toFixed(1)} after ten seconds, ${uW.w.toFixed(1)} at last`);
 }
 
 console.log(failed ? 'FAILED' : 'all passed');

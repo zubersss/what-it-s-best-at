@@ -89,7 +89,7 @@ export const MODEL_DEFAULTS = Object.freeze({
     anvilBlow: 420, anvilLength: [10000, 30000] }),   // s of the high wind the anvil reaches downwind, and its limits
   cells: CELL_DEFAULTS,
   systems: SYSTEM_DEFAULTS,
-  test: Object.freeze({ jumpCover: false, rainAnywhere: false, flatLand: false, noDay: false }),
+  test: Object.freeze({ jumpCover: false, rainAnywhere: false, flatLand: false, noDay: false, cellsAtSnap: false, momentEveryFrame: false, seaFogByDay: false }),
 });
 
 const DEG = Math.PI / 180, TWO_PI = 2 * Math.PI, HOUR = 3600;
@@ -226,10 +226,15 @@ export function createSkyModel(opts = {}) {
 
   // What does not change over a snapshot's texels: the day, the Sun, the systems, the day's own
   // moisture and wind. Kept for the few times at() and the cells ask about (a pure function of t).
+  // (the one used last is kept longest: kept in the order they were made, the snapshot's moment
+  // that at() reads every frame was pushed out by 24 newer ones and worked out again, with its
+  // coarse grid, every 24 frames. `made` counts the moments worked out: scripts/sky-review-test.mjs)
   const times = new Map();
+  let made = 0;
   function timeOf(t) {
     let c = times.get(t);
-    if (c) return c;
+    if (c) { if (!cfg.test.momentEveryFrame) { times.delete(t); times.set(t, c); } return c; }
+    made++;
     const doy = dayOfYear(t), decl = declinationOf(doy), season = seasonOf(t, decl);
     const dayIndex = steer.dayIndex(t), pin = (W0.days || {})[steer.dateOfDay(dayIndex)] || {};
     const m = cfg.moisture;
@@ -818,6 +823,7 @@ export function createSkyModel(opts = {}) {
     putC(C, j * CW + i, fogTopAt(c, i, j, u, v), land.at('hC', u, v));
   }
   // the fog's top (m above the sea; 0: none): a basin on a calm, humid, clear night, and sea fog
+  const _fd = [0, 0, 0], _fq = [0, 0, 0], SEA_FOG_K = 40 / (2 * Math.PI);       // (banks some 39 km across, as before)
   function fogTopAt(c, i, j, u, v) {
     const F = cfg.fog;
     if (F.none) return 0;
@@ -845,11 +851,24 @@ export function createSkyModel(opts = {}) {
       if (depth < 60 || strength <= 0.05) return 0;
       return gmin + clamp(F.depth * depth, F.min, F.max) * strength;
     }
-    // sea fog: on some days, by a hash of the day
-    const chance = u01(c.dayIndex, 0x5ea, 0x13, seed);
-    if (chance > F.sea) return 0;
-    const n = 0.5 + 0.5 * noise3(u * 40 + 3.1, v * 40 + 7.3, c.dayIndex * 0.37);
-    const s2 = ss(0.5, 0.75, n) * ss(F.hum[0], F.hum[1], humFog) * calm;
+    // sea fog: on some days (F.sea of them)
+    if (cfg.test.seaFogByDay) {
+      // (as it was, for a test: the pattern read in map coordinates and switched by the day's number)
+      if (u01(c.dayIndex, 0x5ea, 0x13, seed) > F.sea) return 0;
+      const n0 = 0.5 + 0.5 * noise3(u * 40 + 3.1, v * 40 + 7.3, c.dayIndex * 0.37);
+      const s0 = ss(0.5, 0.75, n0) * ss(F.hum[0], F.hum[1], humFog) * calm;
+      return s0 > 0.05 ? (F.seaTop[0] + (F.seaTop[1] - F.seaTop[0]) * n0) * s0 : 0;
+    }
+    // Whether it is a day for it comes and goes smoothly (a knot a day), and its banks are a
+    // pattern on the globe itself, carried with the low wind. (It was read in the map's own
+    // coordinates, 40 cycles round: at longitude 0 the two sides disagreed and every bank ended on
+    // a straight north-south line; and by the day's number, so that at the world's midnight every
+    // bank on the planet changed shape or was switched on or off at once.)
+    const on = 1 - ss(F.sea - 0.06, F.sea + 0.06, knot(c.t, 24 * HOUR, 0x5ea, seed));
+    if (on <= 0) return 0;
+    dirOf(lat, lon, _fd); lowFrame(c, _fd, _fq);
+    const n = 0.5 + 0.5 * noise3(_fq[0] * SEA_FOG_K + 3.1, _fq[1] * SEA_FOG_K + 7.3, _fq[2] * SEA_FOG_K + c.t / (24 * HOUR) * 0.37);
+    const s2 = ss(0.5, 0.75, n) * ss(F.hum[0], F.hum[1], humFog) * calm * on;
     return s2 > 0.05 ? (F.seaTop[0] + (F.seaTop[1] - F.seaTop[0]) * n) * s2 : 0;
   }
 
@@ -874,9 +893,13 @@ export function createSkyModel(opts = {}) {
   function partialSnap(tk) {
     let e = partial.get(tk);
     if (!e) {
-      e = { s: makeSnapshot(layout, tk), c: timeOf(tk), ab: new Uint8Array(W * H), cc: new Uint8Array(CW * CH) };
+      // (the oldest one's buffers are used again: a new snapshot's 4.9 MB for every snapshot time
+      // was megabytes of garbage a frame with the clock run fast)
+      let old = null;
+      if (partial.size >= 4) { const k0 = partial.keys().next().value; old = partial.get(k0); partial.delete(k0); }
+      if (old) { old.ab.fill(0); old.cc.fill(0); old.s.t = tk; old.c = timeOf(tk); e = old; }
+      else e = { s: makeSnapshot(layout, tk), c: timeOf(tk), ab: new Uint8Array(W * H), cc: new Uint8Array(CW * CH) };
       partial.set(tk, e);
-      if (partial.size > 4) partial.delete(partial.keys().next().value);
     }
     return e;
   }
@@ -1012,9 +1035,11 @@ export function createSkyModel(opts = {}) {
     snapshot,
     at,
     cells: (t) => cellsOf(timeOf(t)).map((k) => ({ ...k })),
-    records: (ta, tb) => recordsOf(timeOf(tb), ta, tb),
+    records: (ta, tb) => recordsOf(null, ta, tb),
+    // (the strikes' bases from the moment of the snapshot before them, which at() holds already:
+    // a moment of exactly t was worked out for them every frame, hour tables and walk grids and all)
     strikes: (t0, t1) => {
-      const c = timeOf(Math.max(t0, t1));
+      const tb = Math.max(t0, t1), c = timeOf(cfg.test.momentEveryFrame ? tb : Math.floor(tb / SNAP_STEP) * SNAP_STEP);
       const rec = recordsOf(c, Math.min(t0, t1), Math.max(t0, t1));
       return strikesIn(rec, t0, t1, (r, o, t, out) => cellPlace(steer, r, o, t, out), (lat, lon) => baseSimple(c, lat, lon), (lat, lon) => Math.max(0, land.atLatLon('g', lat, lon)), R);
     },
@@ -1027,6 +1052,7 @@ export function createSkyModel(opts = {}) {
     // what a texel of the field holds, and everything that went into it (the tools and the tests)
     texel: (i, j, t) => ({ ...kindsAt(timeOf(t), ((i % W) + W) % W, Math.max(0, Math.min(H - 1, j)), kinds()) }),
     cfg,
+    get momentsMade() { return made; },
   };
 }
 

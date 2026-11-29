@@ -128,6 +128,7 @@ const STRIKE_CEILING = 18000;
 // traveller up to 30 km high from about this far (DETERMINISM AND THE TRAVELLER).
 export const CELL_REACH = 200000;
 const SOUND = 343;      // m/s
+const WIND_EASE = 4;    // s: over which the wind handed to the grass, the trees and the waves follows the wind at the traveller
 
 // The governor's savings that touch the sky (its ladder is perf/governor.js; it calls setSaving).
 // The first four do what they did; the others are the plan's, their setters the packages'
@@ -243,6 +244,7 @@ export class SkySystem {
     // the steering: every world that has clouds (weather/sky/steer.js; its numbers from the world's weather block)
     this.steer = world.clouds ? new Steer(world.weather || {}, world.radius) : null;
     this.t = null; this.noiseT = null; this.tPrev = null; this.thunder.length = 0; this.flashOwn = null;
+    if (this._wind) this._wind.w = -1;          // (the eased wind begins again on a new world)
     if (!this.steer) this._stillSky();
     const u = SKY_UNIFORMS.uSkyLow.value, v = world.clouds?.volume;
     u[0] = 1 / (v?.scale ?? 5200); u[1] = world.radius; u[2] = world.clouds?.shadow ?? 0.6;
@@ -306,8 +308,21 @@ export class SkySystem {
     // (no clouds: no strokes out of them either, nor their light, nor the rain that falls from them)
     if (this.noClouds) { wx.flash = null; if (wx.flashes) wx.flashes.length = 0; wx.flashLight.set(0, 0, 0); wx.thunder.length = 0; this.thunder.length = 0; wx.rain = wx.snow = 0; wx.veil = 0; wx.wet = 0; wx.bolts = null; }
     const own = !!wx.own;
-    const speed = own ? Math.max(1.5, wx.windSpeed) : (this.world.surface.sea?.wind ?? 6);
-    if (own) sh.uWind.value.set(wx.wind.x, wx.wind.y, wx.wind.z, speed); else sh.uWind.value.set(e[0], e[1], e[2], speed);
+    let speed = own ? Math.max(1.5, wx.windSpeed) : (this.world.surface.sea?.wind ?? 6);
+    if (own && f.here && !this.windAtOnce) {
+      // The wind every blade, every tree and every wave in view is moved by is ONE number, and on
+      // a world with a field it is the field's wind at the traveller's own spot, gust front and
+      // all: handed over as it came, a front passing the traveller turned every blade to the
+      // horizon and halved or doubled a far lake's waves in one frame. It is eased over a few
+      // seconds here (at once in a picture, and in the first frame on a world). What hangs in the
+      // air beside the traveller still takes the wind of the spot (wx.wind, below).
+      const w = this._wind || (this._wind = new THREE.Vector4(0, 0, 0, -1));
+      const k = this.shotMode || w.w < 0 ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) / WIND_EASE);
+      w.x += (wx.wind.x * speed - w.x) * k; w.y += (wx.wind.y * speed - w.y) * k; w.z += (wx.wind.z * speed - w.z) * k;
+      const l = Math.hypot(w.x, w.y, w.z);
+      w.w = speed = Math.max(1.5, l);
+      if (l > 1e-6) sh.uWind.value.set(w.x / l, w.y / l, w.z / l, speed); else sh.uWind.value.set(wx.wind.x, wx.wind.y, wx.wind.z, speed);
+    } else if (own) sh.uWind.value.set(wx.wind.x, wx.wind.y, wx.wind.z, speed); else sh.uWind.value.set(e[0], e[1], e[2], speed);
     // The clouds' shade on the figure and the things near it: the shade probe's (C) where it has a
     // value, else the weather's at the traveller (Earth's maps). (No clouds: none of their shade.)
     // (the SKY's light from the probe only where the atlas has it: a world with a field. Without
