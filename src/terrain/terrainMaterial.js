@@ -13,7 +13,7 @@ import { SKY_UNIFORMS } from '../sky/skyGlsl.js';
 import { SHADE_READ_GLSL, SHADE_WET_GLSL, CLOUD_SHADE_UNIFORMS, CLOUD_WET_UNIFORMS } from '../sky/cloudShade.js';
 import { GRASS_GLSL, FLOWERS_GLSL, GRASS_GROUND, KINDS } from '../life/grassRules.js';
 import { PAINT_LEAF } from '../life/trees.js';
-import { FAR_GREEN_GLSL, CROWN_GLSL } from '../life/farTreeForm.js';
+import { FAR_GREEN_GLSL, CROWN_GLSL, ROOF_GLSL, FAR_SHARE_GLSL } from '../life/farTreeForm.js';
 import { gladeGlsl } from '../life/glade.js';
 import { FAR_GROUND } from './farGround.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
@@ -459,6 +459,20 @@ float farCrownTilt(bool stand) { return stand ? 0.2 : 0.3; }
 uniform float uCrownTones;      // 1: this, 0: the canopy between the far trees as lit as their crowns, as before (?debug=crowntonesoff)
 ${CROWN_GLSL}
 ${gladeGlsl()}
+// THE ROOF: where far trees are left out (beyond the far forest's full density), the canopy
+// carries their crowns (life/farTreeForm.js, ROOF_GLSL: what it is and what cured the "bubble
+// wrap" of the ground's own crowns). x: the far trees stand at full density out to here (m),
+// y: they begin here, z: the governor's share of them (life/farForest.js hands the three
+// over each frame; all nought where no far tree is drawn: the roof is whole); w: 1 this,
+// 0 the canopy between the far trees one dark sheet as before (?debug=roofoff), 2: the
+// ground's own old crowns put back within 3 km, to see them (?debug=roofbubble).
+uniform vec4 uRoof;
+${FAR_SHARE_GLSL}
+${ROOF_GLSL}
+// (what the roof keeps of the Sun on a crown, taken over a crown: where a crown is under a
+// pixel the roof is this. su: the sine of the Sun's height. Measured: node scripts/roof-sketch.mjs)
+float roofSunMean(float su) { return max(0.0, min(1.1 * su - 0.005, 0.55 + 0.35 * su)); }
+float roofCover(float gone) { return 0.83 * clamp((gone - 0.1) / 0.75, 0.0, 1.0); }
 float farGapShade(float cover, float tall, float su) { return min(crownNeighbour(0.45 * tall, cover, su), 0.85); }
 // The grass the ground wears beyond its blades, and under them: dry 0..1, grain: a read of
 // the detail tile (0..1).
@@ -809,9 +823,11 @@ void main() {
   // light, in the lighting.)
   // =====================================================================================
   float shellOut = vShell;      // (how much of the ground here is canopy, the broken edge counted)
+  vec2 roofWarp = vec2(0.0);    // (the detail tile's 13 m blobs, for the roof's crowns)
   if (canopyTall > 0.3 && vShell > 0.0) {
     vec3 c1 = texture(tDetail, vDetailUv * 5.0).rgb - 0.5, c2 = d0.rgb - 0.5;   // [ground cost] (c2: the tile at one repeat, which d0 has read already)
     float fwC = fwidth(vDetailUv.x) + fwidth(vDetailUv.y);
+    roofWarp = c1.rg;
     // Where the crowns are under a pixel (from 3 km up, and out to some tens of km), the wood
     // is clumps: domes some 43 m across (one and a half to a tile), a dome each, as the far
     // trees' spread crown tops are where they end (6 to 8 crown widths, a quarter of a
@@ -851,7 +867,7 @@ void main() {
       // trees' own tops are the crowns there. With the crowns, an even field of small round
       // blobs, "bubble wrap"; with the stands alone, their tilted domes met along straight
       // lines, large angular facets. The wood's larger tones come from the shared tone below.)
-      kc *= smoothstep(3000.0, 4500.0, dist); kg *= smoothstep(3000.0, 4500.0, dist);
+      kc *= uRoof.w > 1.5 ? 1.0 : smoothstep(3000.0, 4500.0, dist); kg *= smoothstep(3000.0, 4500.0, dist);
       if (kg > 0.0) {
         cg = crowns(vDetailUv + 0.37, 3.0);
         N = normalize(N + (uTanU * cg.x + uTanV * cg.y) * (farCrownTilt(true) * kg));
@@ -908,7 +924,27 @@ void main() {
     float gl = 0.0;
     if (uCrownTones > 0.5 && downW > 0.0 && dist > 120.0 && dist < 6000.0) gl = gladeAt(up * uPlanetRadius);
     float kGap = uCrownTones * closedW * (1.0 - gl) * downW * smoothstep(120.0, 150.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
-    if (kGap > 0.0) { float left = farGapShade(closedW, canopyTall, dot(up, uSunDir)); shadow *= mix(1.0, left, kGap); ao *= mix(1.0, 0.85, kGap * (1.0 - left)); }          // (and a little less of the sky: a gap is a hollow)
+    if (kGap > 0.0) {
+      float su = dot(up, uSunDir), left = farGapShade(closedW, canopyTall, su);
+      // THE ROOF: the crowns of the far trees that are not drawn here (gone: their share),
+      // each lit as the drawn ones are; the dark is what is left between them.
+      float gone = 1.0 - min(1.0, uRoof.x * uRoof.x / max(dist * dist, 1.0)) * farShare(dist, uRoof.y, uRoof.z);
+      if (uRoof.w > 0.5 && uRoof.w < 1.5 && shellOut > 0.0 && gone > 0.0) {
+        float fwR = fwidth(vDetailUv.x) + fwidth(vDetailUv.y), pixR = 1.0 - smoothstep(0.05, 0.16, fwR);
+        float deep = 0.3 * canopyTall, own = left;
+        if (pixR > 0.0) {
+          vec4 rc = roofCrowns(vDetailUv, roofWarp, gone, float(DETAIL_PERIOD));
+          if (rc.z > 0.0) {
+            float onC = smoothstep(0.0, 0.12, rc.z);
+            own = mix(left, roofSun(rc, uTanU, uTanV, up, uSunDir, deep, closedW), onC);
+            // (a crown's top lighter than its skirt, as the drawn crowns are painted)
+            albedo *= mix(1.0, (0.55 + 0.57 * min(1.0, rc.z / 0.8)) / 0.92, onC * pixR * kGap * shellOut);
+          }
+        }
+        left = mix(mix(left, roofSunMean(su), roofCover(gone)), own, pixR);
+      }
+      shadow *= mix(1.0, left, kGap); ao *= mix(1.0, 0.85, kGap * (1.0 - left));          // (and a little less of the sky: a gap is a hollow)
+    }
     // (the glade's colour: where the rule says glade; and, as before, where the land's cover
     // map leaves the canopy open beyond the near trees. Only where the canopy is open or a
     // glade: the canopy's own weight is worked out at the vertices, and a little under full
@@ -1317,7 +1353,7 @@ export function makeTerrainShared(world, textures) {
     uCover: { value: new THREE.Vector4() },
     // w: the cover pattern (d0.a + 0.3 d1.a) is about normal; logistic scale = its spread / 1.702
     uCoverPattern: { value: new THREE.Vector4(0, 0, 0, (textures.detail.userData.lowSpread ?? 0.1) * Math.hypot(1, 0.3) / 1.702) },
-    uWaterQ: { value: 1 }, uGroundThin: { value: 0 }, uGroundOld: { value: new THREE.Vector2(0, 0) }, uCrownTones: { value: 1 }, uPlain: { value: 0 }, uTide: { value: new THREE.Vector2(0, 0) }, uAirRelief: { value: 0 },
+    uWaterQ: { value: 1 }, uGroundThin: { value: 0 }, uGroundOld: { value: new THREE.Vector2(0, 0) }, uCrownTones: { value: 1 }, uRoof: { value: new THREE.Vector4(0, 0, 0, 1) }, uPlain: { value: 0 }, uTide: { value: new THREE.Vector2(0, 0) }, uAirRelief: { value: 0 },
     // the clouds' shade, the one atlas every lit thing reads (sky/cloudShade.js), and how wet
     // the ground is per place; the four below are the cloud rule's own numbers, which the atlas
     // reads to write itself with (nothing in the ground's shaders reads them any more)

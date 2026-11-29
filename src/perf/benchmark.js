@@ -371,6 +371,7 @@ export const PARTS_OUT = [
   { id: 'mist-depth', label: 'things in the mist going into it by their own depth', has: (app) => !!app.sky?.hasPart('fog'), set: (app, out) => { if (app.sky?.fog) app.sky.fog.noDepth = out; } },
   // (trees looked down on as their pictures and a plate, as before the solid makes: what the old way adds from the air)
   { id: 'tree-solid-off', label: 'trees looked down on as cut-out pictures instead of solid crowns (what it adds)', adds: true, has: (app) => !!app.trees?.def, set: (app, out) => { const v = out ? 0 : 1; app.trees.shared.uSolid.value = v; app.trees.solidOn = !out; app.farForest.shared.uSolid.value = v; app.farForest.solidOn = !out; } },
+  { id: 'roof-off', label: 'the canopy between the far trees one dark sheet instead of carrying the crowns of the trees not drawn (what the roof adds)', adds: true, has: (app) => !!app.farForest?.def, set: (app, out) => { app.terrain.shared.uRoof.value.w = out ? 0 : 1; } },
   { id: 'crown-tones-off', label: 'far trees from the air lit as soft round masses instead of in two tones, the canopy between them as lit as they are (what it adds)', adds: true, has: (app) => !!app.farForest?.def, set: (app, out) => { app.farForest.shared.uCrown.value.x = out ? 0 : 1; app.terrain.shared.uCrownTones.value = out ? 0 : 1; } },
   // (last: what is left with nothing drawn at all)
   // (and every pass the sky makes into targets of its own: with the scenes alone hidden those all ran)
