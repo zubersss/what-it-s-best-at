@@ -152,3 +152,33 @@ cut to 0.45), the land's colour map, the painted patches (2).
 08 (`shot=air3k`) is the raised canopy ("THE GROUND FROM AFAR, 1"), not a shadow and not the
 air: it stays with the land's shadow off, the haze off and the far trees out, and goes with
 `vShell = 0`. Its edges are straight, as a patch's are. For the wood helper.
+
+## 3. The water from the air (what changed)
+
+All of it in the ground's water, by `waterAir` (the same height rule), nothing on foot; no read
+added (the glitter uses the foam's lace and the ripples' third channel, which the water read
+already).
+
+1. **Its colour in bands of depth** (`waterBands`): pale green shallows to 1 m, a blue-green
+   shelf to 5 m, a darker one to 15 m, then the deep's slate; clean edges that follow the bed.
+   Before: turquoise gone by 5 m and one fill beyond.
+2. **The wind on it**: stretches the wind has ruffled, darker and bluer and mirroring less,
+   beside slick ones, some 150 by 400 m, drawn out down the wind, with soft cut edges; and long
+   streaks down the wind (9 by 110 m) while a streak is over a few pixels. Two noises by
+   arithmetic, fixed to the water (they do not travel). The streaks go with the governor's
+   `water` step.
+3. **The sky where one looks**: still water mirrors the sky as far over the horizon as the eye
+   looks down on it: the zenith's blue under the traveller, the horizon's pale sky far off, by
+   the grazing-angle rule. The horizon's colour is the air's own light over a long path, which
+   the ground's vertices have already (`vHazeL / (1 - vHazeT)`). So a lake pales toward its far
+   shore, the shore stands dark on it, and at a level look there is a horizon.
+4. **The Sun's path**: a lobe round the Sun's mirror place on level water (a roughness of
+   0.085 to 0.23 by the wind, less inland: the parked branch's "tighter glint"), broken into
+   points of light where a pixel can hold one (the lattice of the first version, points in
+   rows 13 m apart, is gone with the ripples' channel added to the lace's).
+
+Views: the lake of `shot=wood300` from 400 m; the same lake from 110 m over its middle looking
+toward the Sun and away (`shot=wood300&north=-4000&alt=600&heading=5&pitch=-15`, and
+`heading=185&pitch=-12`); the largest river near the opening place from 500 m
+(`shot=ledge&lat=-50.46406&lon=50.91133&alt=810&heading=45&pitch=-30&t=4`: 80 m3/s, by
+`scripts/haven-rivers.mjs`).
