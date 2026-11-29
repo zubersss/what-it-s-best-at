@@ -105,6 +105,10 @@ const MOVES = [
   // and standing still at the opening view while the clock runs half a second a frame: the
   // clouds drift, the shade map's windows are redrawn, and nothing else may change)
   { id: 'haven_heaps_3k', world: 'haven', shot: 'ledge', query: 'alt=3000&heading=30&pitch=-6&t=4', step: { fwd: 2 }, stride: 250, slow: true },
+  // (INTO a heap: its face stands 2.1 km ahead on this line (node scripts/heap-sketch.mjs finds such a line); with
+  // --stations 5 the stations are 2.1 km, 1.6 km and 1.0 km from it (the surface, sky/heapHull.js), 470 m (the march,
+  // which takes the surface's tone) and 80 m inside: nothing may pop where the one gives way to the other)
+  { id: 'haven_heap_into', world: 'haven', shot: 'ledge', query: 'alt=3600&heading=30&pitch=-14&t=4', step: { fwd: 2 }, stride: 550, slow: true },
   { id: 'haven_mist_sink', world: 'haven', shot: 'ledge', query: 'lat=-58.84&lon=26.85&alt=537&heading=268&pitch=-3&fov=60&t=0.75', step: { up: -0.06 }, stride: 130, slow: true },
   // (docs/briefs/mist-close.md: level flight 90 m over the shore of the mist view's lake at dawn,
   // along it, looking down 28 degrees: trees going into the mist by their depth, the billows of
@@ -113,9 +117,14 @@ const MOVES = [
   // (trees from above, docs/briefs/trees-above.md: over the wood on the mist lake's shore in
   // daylight, sinking from 200 m over it toward the treetops, and flying level 90 m over it:
   // nothing may pop where a tree's pictures give way to its solid make, by the angle it is
-  // looked down at, nor where the near mesh takes over at 60 m, nor at the far forest's line)
-  { id: 'haven_wood_sink', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=690&heading=250&pitch=-45&t=5', step: { up: -0.28 }, stride: 250, slow: true },
-  { id: 'haven_wood_over', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=580&heading=250&pitch=-40&t=5', step: { fwd: 0.25 }, stride: 200, slow: true },
+  // looked down at, nor where the near mesh takes over at 60 m, nor at the far forest's line.
+  // Heading 150: over the wood. At 250 both looked out over the lake, the trees a strip along
+  // the picture's foot, and the runs of 2026-11-29 said little.)
+  { id: 'haven_wood_sink', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=690&heading=150&pitch=-45&t=5', step: { up: -0.28 }, stride: 250, slow: true },
+  { id: 'haven_wood_over', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=580&heading=150&pitch=-40&t=5', step: { fwd: 0.25 }, stride: 200, slow: true },
+  // (the wood from 400 m, docs/briefs/wood-from-above-3.md: level flight over it 400 m up (the height of the view the critic judged, turned to look over the wood), 0.25 m a frame:
+  // the far crowns' two tones, their neighbours' shadow and the dark between them must lie still as the eye passes over)
+  { id: 'haven_wood_400', world: 'haven', shot: 'wood300', query: 'heading=150', step: { fwd: 0.25 }, stride: 200, slow: true },
   { id: 'haven_drift_still', world: 'haven', shot: 'ledge', query: '', step: { time: 0.5 }, stride: 600, slow: true },
   { id: 'haven_storm_pass', world: 'haven', shot: 'ledge', query: 'alt=2600&pitch=4&heading=45&t=6&debug=storm', step: { fwd: 1 }, stride: 300, slow: true },
   { id: 'earth_forest_flight', world: 'earth', shot: 'ledge', query: 'lat=36.3&lon=247.9&alt=3000&heading=0&pitch=-25&t=5', step: { fwd: 1.5 }, stride: 300, slow: true },

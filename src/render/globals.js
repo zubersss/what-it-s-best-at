@@ -45,6 +45,9 @@ export const G = {
   // Times the look's `aloft.clear`: x how much of the haze a line of sight straight down is
   // spared (a grazing one keeps it all).
   uAloft: { value: 0 },
+  // the air's own light over a long path, seen from up in the air: rgb what it is multiplied by where
+  // the air hides everything behind it, w how much of that (0 on foot; render/look.js, a look's aloft.pale)
+  uAirPale: { value: new THREE.Vector4(1, 1, 1, 0) },
   // ... and how much more of the sky's light falls on things there (1 + aloft x look.aloft.sky)
   uSkyBoost: { value: 1 },
   // How the world's ground scatters sunlight: 0 = matte dust under air, 1 = airless regolith.

@@ -111,7 +111,9 @@ export default {
     paint: 1, shade: 1.35, colour: 0.7, facets: 0.6, shafts: 1, reliefLight: 1,
     // From up in the air: the ground below nearly clear of the haze (the land toward the
     // horizon keeps all of it), and the shade lifted to a light cool one (render/look.js)
-    aloft: { clear: 0.9, sky: 2.6, lift: 0.9 },
+    // (pale: the air's own light over a long path, from the air: paler and warmer, so a sunlit
+    // plain grows lighter with distance instead of sinking into one slate teal)
+    aloft: { clear: 0.9, sky: 2.6, lift: 0.9, pale: [2.0, 1.6, 1.2] },
     grade: {
       day: { sat: 1.18, contrast: 1.06, tint: 1, shade: [0.84, 1.02, 1.04], light: [1.05, 1.0, 0.93] },
       low: { sat: 1.3, contrast: 1.08, tint: 1, shade: [0.95, 0.86, 1.02], light: [1.12, 0.98, 0.8] },
@@ -140,8 +142,10 @@ export default {
       { classes: [7, 10, 16, 12], mix: [[2, 2], [1, 2], [9, 2], [0, 1]] },
       { classes: [8, 9], upTo: 0.55, mix: [[0, 5], [2, 1], [5, 0.5], [64, 1.3], [65, 0.5]] },   // parkland and wood edges: ponderosa, cherry
       { classes: [8, 9], mix: [[61, 2], [4, 2], [27, 1], [5, 1], [64, 0.8], [65, 0.4]] },   // high parkland (the opening place): lodgepole, spruce, stone pine, aspen, and the flowering trees among them
-      { upTo: 0.35, mix: [[0, 3], [3, 2], [5, 0.4]] },                              // forest, low: ponderosa, Douglas fir
-      { upTo: 0.7, mix: [[3, 3], [61, 2], [4, 1], [5, 0.6]] },                      // middle: Douglas fir, lodgepole
+      // (in the forest too a few trees flower: by the drifts and groves of life/treeBlock.js they
+      // stand as groves of blossom inside a wood here and there, hardly any between)
+      { upTo: 0.35, mix: [[0, 3], [3, 2], [5, 0.4], [64, 0.12], [65, 0.04]] },      // forest, low: ponderosa, Douglas fir
+      { upTo: 0.7, mix: [[3, 3], [61, 2], [4, 1], [5, 0.6], [64, 0.1], [65, 0.03]] },   // middle: Douglas fir, lodgepole
       { mix: [[4, 3], [27, 2], [61, 1]] },                                          // high: spruce, stone pine
     ],
   },

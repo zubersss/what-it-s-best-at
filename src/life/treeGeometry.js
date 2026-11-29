@@ -228,7 +228,11 @@ class Shape {
 // nothing cut out); the domes are cards of the trees' picture (aLeaf 3). 30 to 90 triangles.
 // (how many lumps round the crown, how wide each against its bunches' reach, and whether the
 // crown has a lump at its middle as well: a broad crown is one mass, a pine's or an aspen's is not)
-const SOLID_LUMPS = [0, 6, 2, 2, 2, 2, 0, 5, 2], SOLID_WIDE = [1, 1.0, 0.95, 0.95, 0.95, 0.9, 1, 0.8, 0.95], SOLID_CORE = [0, 0, 1, 1, 1, 1, 0, 0, 1];
+// (the widths, and the depth of the notches between a fir's tips, are set so that seen from
+// above a solid covers what its near mesh covers, within a sixth: at the 60 m line a cherry's
+// solid was 1.4 times its near mesh's ground and a fir's, a bush's and a palm's three quarters
+// of theirs, a step as one sank onto a wood. scripts/tree-solid-test.mjs measures it.)
+const SOLID_LUMPS = [0, 6, 2, 2, 2, 2, 0, 5, 2], SOLID_WIDE = [1, 1.0, 0.95, 0.95, 0.76, 1.02, 1.19, 0.8, 0.85], SOLID_CORE = [0, 0, 1, 1, 1, 1, 0, 0, 1];
 // (which crown-top picture a shape's domes carry: needles, leaves, blossom; as its rosette's)
 const SOLID_TOP = [null, CROWNS.P, CROWNS.L, CROWNS.T, CROWNS.U, CROWNS.J, null, CROWNS.S, CROWNS.B];
 function solidOf(near, arch, R) {
@@ -268,7 +272,7 @@ function solidOf(near, arch, R) {
     const top = stem(merged.length ? merged[merged.length - 1].hi : 0.9);
     merged.forEach((t, k) => {
       const n = 10, turn = R() * TAU, ax = trunkAt((t.hi + t.lo) / 2, top), apex = [ax[0], t.hi + 0.02, ax[2]], c = [ax[0], t.lo - t.r * 0.5, ax[2]];
-      const ring = []; for (let j = 0; j < n; j++) { const a = turn + j / n * TAU, out = j % 2 ? 1 : 0.5 + 0.12 * R(), rr = t.r * 0.82 * out * (j % 2 ? 0.85 + 0.2 * R() : 1); ring.push([ax[0] + Math.cos(a) * rr, t.lo + (t.hi - t.lo) * (j % 2 ? 0.05 : 0.3), ax[2] + Math.sin(a) * rr]); }
+      const ring = []; for (let j = 0; j < n; j++) { const a = turn + j / n * TAU, out = j % 2 ? 1 : 0.66 + 0.12 * R(), rr = t.r * 0.82 * SOLID_WIDE[0] * out * (j % 2 ? 0.85 + 0.2 * R() : 1); ring.push([ax[0] + Math.cos(a) * rr, t.lo + (t.hi - t.lo) * (j % 2 ? 0.05 : 0.3), ax[2] + Math.sin(a) * rr]); }
       for (let j = 0; j < n; j++) face(apex, ring[(j + 1) % n], ring[j], c, apex, [0.15, (j + 1) % 2 ? 1 : 0.55, j % 2 ? 1 : 0.55]);
     });
     // (the spire)
@@ -277,7 +281,7 @@ function solidOf(near, arch, R) {
   }
   const P = fol.flatMap((t) => t.p);
   if (arch === 6) {
-    const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cz = P.reduce((a, p) => a + p[2], 0) / P.length, hi = pct(P.map((p) => p[1]), 0.97), lo = pct(P.map((p) => p[1]), 0.2), r = pct(P.map((p) => Math.hypot(p[0] - cx, p[2] - cz)), 0.93);
+    const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cz = P.reduce((a, p) => a + p[2], 0) / P.length, hi = pct(P.map((p) => p[1]), 0.97), lo = pct(P.map((p) => p[1]), 0.2), r = pct(P.map((p) => Math.hypot(p[0] - cx, p[2] - cz)), 0.93) * SOLID_WIDE[6];
     stem(hi - 0.03);
     const n = 9, turn = R() * TAU, apex = [cx, hi + 0.01, cz], c = [cx, lo - r * 0.4, cz], ring = [], inner = [];
     for (let j = 0; j < n; j++) { const a = turn + j / n * TAU, a2 = a + 0.5 / n * TAU, rr = r * (0.85 + 0.2 * R()); ring.push([cx + Math.cos(a) * rr, lo - (hi - lo) * (0.3 + 0.4 * R()), cz + Math.sin(a) * rr]); inner.push([cx + Math.cos(a2) * r * 0.36, hi - (hi - lo) * 0.3, cz + Math.sin(a2) * r * 0.36]); }
@@ -324,7 +328,13 @@ function solidOf(near, arch, R) {
       sh.push([l.c[0] + Math.cos(a2) * reach * 0.52, l.hi - h * 0.2, l.c[2] + Math.sin(a2) * reach * 0.52]); uS.push(uvAt(a2 - turn, 0.52));
       rim.push([l.c[0] + Math.cos(a) * reach * k, l.hi - h * (0.6 + 0.25 * R()), l.c[2] + Math.sin(a) * reach * k]); uR.push(uvAt(a - turn, k));
     }
-    const mid = [l.c[0], l.hi - h * 0.4, l.c[2]], uA = uvAt(0, 0), dome = (a, b, c3, ua, ub, uc) => { s.tri(a, b, c3, 3, c[0], c[1], c[2], ua, ub, uc, null, [0, 0, 0]); grows.push(mid); };
+    // (A dome is lit as a ball: each corner's normal looks out from a middle a reach below the
+    // dome's top, so that its rim looks sideways and the side turned from the Sun falls into
+    // the shade tone, with a little of the whole crown's roundness in it, so that the tree has
+    // a lit side too. Lit by the lean of flat caps, every dome was all light or all shade: paper
+    // scraps with no lit side and no shade side, the critic of 2026-11-29.)
+    const ball = [l.c[0], l.hi - reach * 0.9, l.c[2]], nOf = (p) => { const a = norm([p[0] - ball[0], p[1] - ball[1], p[2] - ball[2]]), b = norm([p[0] - crown[0], (p[1] - crown[1]) * 0.5, p[2] - crown[2]]); return norm([a[0] * 0.8 + b[0] * 0.35, a[1] * 0.8 + b[1] * 0.35 + 0.05, a[2] * 0.8 + b[2] * 0.35]); };
+    const mid = [l.c[0], l.hi - h * 0.4, l.c[2]], uA = uvAt(0, 0), dome = (a, b, c3, ua, ub, uc) => { s.tri(a, b, c3, 3, c[0], c[1], c[2], ua, ub, uc, [nOf(a), nOf(b), nOf(c3)], [0, 0, 0]); grows.push(mid); };
     for (let j = 0; j < n; j++) {
       const k = (j + 1) % n;
       // (a broad crown's dome has a shoulder; a pine's or an aspen's small ones are plain caps)

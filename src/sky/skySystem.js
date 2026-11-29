@@ -238,6 +238,7 @@ export class SkySystem {
   // (rasters[0]: its coarse elevation, for the base the clouds stand over).
   setWorld(world, data) {
     this.world = world;
+    this.fog.reset?.();
     this.clouds.setWorld(world); this.cloudVolume.setWorld(world); this.cloudVolume.setGround?.(data?.rasters?.[0]);
     this.treeShade.setWorld?.(world);          // (nothing of the last world's shade, probe or wet ground is kept)
     this.weather.setWorld(world);
@@ -479,6 +480,7 @@ export class SkySystem {
     const pv = none ? null : this.probe.value;
     if (pv) { G.uWeather.value.x = pv.sun; if (this._probeSky()) G.uWeather.value.y = pv.sky; }
     if (vol) this.cloudVolume.render(c.post, rig, c.time, this.clouds, this.shared.uWind, this.weather, this.frame);
+    this.upper.towersDrawn = vol;       // (the shells are cut round the towers only while the march draws them)
     this.upper.update(c); this.fog.update(c); this.lenses.update(c);
     this.vol = vol; this.cloudFar = cloudFar;
     return cloudFar;
@@ -587,7 +589,7 @@ export class SkySystem {
   }
 
   // The shaders of passes that are in no scene and are first drawn long after the start (App.precompile).
-  precompile(r) { this.field.precompile?.(r); }
+  precompile(r) { this.field.precompile?.(r); this.cloudVolume.precompile?.(r); }
 
   // ---- the benchmark's parts left out ---------------------------------------------------------
   hasPart(id) {
