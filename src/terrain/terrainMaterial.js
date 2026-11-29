@@ -13,7 +13,7 @@ import { SKY_UNIFORMS } from '../sky/skyGlsl.js';
 import { SHADE_READ_GLSL, SHADE_WET_GLSL, CLOUD_SHADE_UNIFORMS, CLOUD_WET_UNIFORMS } from '../sky/cloudShade.js';
 import { GRASS_GLSL, FLOWERS_GLSL, GRASS_GROUND, KINDS } from '../life/grassRules.js';
 import { PAINT_LEAF } from '../life/trees.js';
-import { FAR_GREEN_GLSL } from '../life/farTreeForm.js';
+import { FAR_GREEN_GLSL, CROWN_GLSL } from '../life/farTreeForm.js';
 import { FAR_GROUND } from './farGround.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 
@@ -443,6 +443,22 @@ float farCrownShade(vec4 cr, bool stand) {
   return stand ? (0.7 + 0.42 * smoothstep(0.0, 0.6, cr.z)) * (0.84 + 0.32 * cr.w) : (0.4 + 0.78 * smoothstep(0.0, 0.5, cr.z)) * (0.76 + 0.48 * cr.w);
 }
 float farCrownTilt(bool stand) { return stand ? 0.2 : 0.3; }
+// THE DARK BETWEEN CROWNS: where the far trees' crowns stand on the canopy (looked down on,
+// out to where the canopy has crowns of its own, 3 to 4.5 km), the canopy is what shows
+// BETWEEN them, and the gaps of a wood are in the shade of its trees. How much of the Sun a
+// gap keeps is the rule the crowns themselves ask for their neighbours' shadow
+// (life/farTreeForm.js, crownNeighbour: by the wood's cover and the Sun's height), at the
+// depth of a crown's skirt; this gives what is left of the canopy's colour, the shade a
+// little toward the sky's blue, never black. cover: how much of the ground is canopy; tall:
+// the trees' height (m); su: the sine of the Sun's height. (In the colour, not the light:
+// this block writes the canopy's colour. Arithmetic only.)
+uniform float uCrownTones;      // 1: this, 0: the canopy between the far trees as lit as their crowns, as before (?debug=crowntonesoff)
+${CROWN_GLSL}
+vec3 farGapShade(float cover, float tall, float su) {
+  float left = min(crownNeighbour(0.45 * tall, cover, su), 0.85);
+  float k = 0.6 + 3.5 * max(su, 0.0);          // (the Sun's light against the sky's on a leaf)
+  return ((left * k + 1.0) / (k + 1.0)) * mix(vec3(0.84, 1.0, 1.12), vec3(1.0), left);
+}
 // The grass the ground wears beyond its blades, and under them: dry 0..1, grain: a read of
 // the detail tile (0..1).
 // THE STEPPE FROM ABOVE: from 90 m up no blade is drawn, and the grass was one even ochre.
@@ -874,6 +890,11 @@ void main() {
     }
     albedo = mix(albedo, leaves, shellW * ownC);
     shellOut = shellW;
+    // (the dark between the far trees' crowns: farGapShade, above main)
+    {
+      float kGap = uCrownTones * shellW * smoothstep(0.1, 0.32, dot(V, up)) * smoothstep(250.0, 500.0, dist) * (1.0 - smoothstep(3000.0, 4500.0, dist));
+      if (kGap > 0.0) albedo *= mix(vec3(1.0), farGapShade(vShell, canopyTall, dot(up, uSunDir)), kGap);
+    }
     ao *= mix(1.0, 0.72 + 0.5 * clamp(c1.b + c2.b, -0.4, 0.5), vShell * ownC);
     // (the clumps: their light and shade on whatever colour the wood has there, its own or,
     // beyond 19 km, the map's; tilted a little toward their own light)
@@ -1217,7 +1238,7 @@ export function makeTerrainShared(world, textures) {
     uCover: { value: new THREE.Vector4() },
     // w: the cover pattern (d0.a + 0.3 d1.a) is about normal; logistic scale = its spread / 1.702
     uCoverPattern: { value: new THREE.Vector4(0, 0, 0, (textures.detail.userData.lowSpread ?? 0.1) * Math.hypot(1, 0.3) / 1.702) },
-    uWaterQ: { value: 1 }, uGroundThin: { value: 0 }, uGroundOld: { value: new THREE.Vector2(0, 0) }, uPlain: { value: 0 }, uTide: { value: new THREE.Vector2(0, 0) }, uAirRelief: { value: 0 },
+    uWaterQ: { value: 1 }, uGroundThin: { value: 0 }, uGroundOld: { value: new THREE.Vector2(0, 0) }, uCrownTones: { value: 1 }, uPlain: { value: 0 }, uTide: { value: new THREE.Vector2(0, 0) }, uAirRelief: { value: 0 },
     // the clouds' shade, the one atlas every lit thing reads (sky/cloudShade.js), and how wet
     // the ground is per place; the four below are the cloud rule's own numbers, which the atlas
     // reads to write itself with (nothing in the ground's shaders reads them any more)
