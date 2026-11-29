@@ -6,24 +6,21 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Sent 2026-11-29: the third link of the rich-and-smooth work, with the new sky
+### 2026-11-29: this branch stopped; the work goes on in `ccr-6f4f9272-64jkgl`
 
-The owner: "Give me a link with everything done merged". (asked 2026-11-25; the session restarted before
-it went, and it was sent on the 29th). This link is ccr-aa39490a-qiw63x at 9dab25a or later
-(PR #37), with C-DONE and A6-DONE merged and the fix of the field's textures (each snapshot its
-own; the heaps were blended from an empty texture and pulsed every 120 s: now drawn,
-`docs/shots/sky/main-noon_air-9dab25a.png`): **the sky by rule** (packages A to D: the day's weather, the clouds of many
-kinds, their shade on everything lit from one map fixed to the world, rain, lightning, thunder
-and wind where the traveller is), the fourth round (trees T4, from above A6, the air and the
-mountains L4 so far, flowers F4), the field's lists every two seconds (`listClock.js`), Haven's
-weather views (keys 6 to 9, the menu's Views), the fog and the lenses on the governor's ladder.
-**Known wrong in it** (being fixed by the helpers, see below): the heaps read as soft round
-blobs (before the fix: `docs/shots/sky/main-noon_air-de185f9.png`, an empty sky); a storm 64 km
-off is a pale ghost at the horizon; a pale hard-edged disc in the front's view; the weather
-views look into hillsides (A3 is moving them). Until de185f9 the field was the stub's 'fair'
-test pattern whenever the URL had no switch (lesson in CLAUDE.md). The sky's cold code review (`review-sky`) confirmed 33 findings, 12 high:
-`docs/briefs/sky-review.md`; the field's two (textures, backwards clock) are fixed here, the rest
-go to the packages' helpers.
+This session restarted on 2026-11-29 and found that the owner had handed the work back to the
+session of `ccr-6f4f9272-64jkgl` on 2026-11-27 ("its back to you resume work from where it
+stopped on the other session"). That session took this branch up to 828517e into `main` (its
+PR #37) and has delivered PRs #38 to #45 since. **`main` is the record; read its
+`docs/PROGRESS.md`, not this one.** The pull request opened here on the 29th (#46) was closed
+unmerged. What this branch has that `main` lacks:
+- `docs/briefs/sky-review.md`: the sky's cold code review (five parts, each finding checked by a
+  refuter; 38 findings, 34 checked, the rest cut off by a usage limit), run at dfbf8c1. `main`'s
+  notes say this review was lost; it is here. Several high findings concern code `main` still
+  has (Earth's strokes with no foot, the trees taking the cloud shade twice, the shade atlas not
+  tracing below 2 500 m, the storm's hold on the picture at any height, the field's fast clock).
+- 9dab25a, the snapshot textures: `main` fixed the same fault itself (61ec863); the test here
+  (`scripts/sky-slots-test.mjs`, which also covers a backwards clock) may still be worth taking.
 
 ### Sent 2026-11-25 07:10: the second link of the rich-and-smooth work (read this first)
 
