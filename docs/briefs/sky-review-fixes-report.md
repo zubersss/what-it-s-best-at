@@ -147,3 +147,20 @@ puts the fault back and the check fails (each seen to fail once).
   - `?t=` 8.25 at the storm bookmark: its hardest cell stands at lat -53.215, lon 26.712
     (base 3 411 m, top 10 314 m, ground 1 877 m): a view of the land under it is
     `lat=-50.465&lon=26.712&alt=3200&heading=180&pitch=-8&fov=60&t=8.25`.
+
+## 3. Pictures and browser runs (from frozen builds of this branch, no `sky:` switch)
+
+In `docs/shots/sky-fixes/` (880 x 412 at 1.25, the reference shape, unless said):
+
+| Picture | View | What it shows |
+|---|---|---|
+| `haven_storm.png` | `?world=haven&shot=storm` | the afternoon's storm, tower and anvil, the heaps' shadows on the ranges |
+| `haven_ledge_noon.png` | `?world=haven&shot=ledge&alt=2500&heading=200&pitch=2&fov=60&t=4` | noon, heaps over the ranges |
+| `earth_ledge.png` | `?world=earth&shot=ledge` | Earth's opening view: the pine, the grass, the canyon under cloud shadows (the first try ran out of its 600 s while this machine fetched Earth's tiles for the first time; the second settled in 200 frames) |
+| `under_storm_full.png`, `under_storm_floor.png` (528 x 247) | `lat=-50.465&lon=26.712&alt=3200&heading=180&pitch=-8&fov=60&t=8.25`, the second with `debug=floor` | the land under the storm's tower with everything on and with every saving of the governor taken: the tower's shadow lies on the snow in both (the `clouds` step thins, it does not take the shade away) |
+
+- `npm run smoke -- --no-bench` (frozen build of b4b717c): passed, every shader within a
+  phone's limits (16 textures), none failed to compile.
+- Every picture above ran the shader checks of `scripts/lib/glLimits.mjs` too (the Haven ones
+  compile the trees' new define, the atlas's writer and the thinned shade).
+- `./scripts/all-node-checks.sh`: 40 of 40 at f71a623 (and again at the final head, below).
