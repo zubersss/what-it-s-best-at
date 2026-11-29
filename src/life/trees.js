@@ -23,7 +23,7 @@ import { treeSeason } from './season.js';
 // A tree of the middle sort (turns orange to red, neither early nor late): what the season of a place is said by
 const MIDDLE_TREE = { leaf: [0.06, 0.11, 0.03], fall: 1 };
 import { blockDeg, TREE_FLOATS, blockLon } from './treeBlock.js';
-import { REBUILD_M, radii, fineStep, toMake, inFarList, nearCandidates, makeOf, castMake, CUT_IN } from './treeLod.js';
+import { REBUILD_M, radii, fineStep, toMake, inFarList, nearCandidates, makeOf, castMake, CUT_IN, treeD2 } from './treeLod.js';
 
 const CLOSE_CAP = 192, NEAR_CAP = 768, FAR_CAP = 4096;       // instances of one shape: close, near and far mesh
 // (which make a tree gets, and when the lists are made again: life/treeLod.js)
@@ -197,7 +197,9 @@ vec3 treePosition(out vec3 foot, out float leaf) {
   // last 14 % of the radius, from when nothing stood beyond it.)
   // A far card is cut where its tree stands inside the near radius of the eye at the last
   // choice of makes: the close and near lists have it there (life/treeLod.js).
-  treeCull = length(foot) > uTreeRadius || edge <= 0.0 || (iF > 0.5 && length(iA.xyz - uLodCut.xyz) < uLodCut.w);
+  // (the distance is to the nearest point of the tree's stem line, foot to top, as the lists
+  // measure it: life/treeLod.js treeD2. An eye over a wood is near the crowns under it.)
+  treeCull = length(foot) > uTreeRadius || edge <= 0.0 || (iF > 0.5 && length(iA.xyz - uLodCut.xyz + uTreeUp * clamp(dot(uLodCut.xyz - iA.xyz, uTreeUp), 0.0, iA.w)) < uLodCut.w);
 #ifdef TREE_DEPTH
 #else
   treeCull = treeCull || (solidMake ? solidG <= 0.0 : (aCrown.z > 2.5 && solidG >= 1.0));
@@ -791,7 +793,7 @@ ${TREE_VERT}
     // Every tree within reach, nearest first: the lists are filled in that order and the
     // meshes drawn close, near, far, so that what stands in front is drawn first and what
     // it hides is never shaded (a forest is layers of cut-out pixels).
-    const list = this._list || (this._list = []); let n = 0;
+    const list = this._list || (this._list = []); let n = 0, tallMax = 0;
     for (const b of this.blocks.values()) {
       if (b.state !== 1 || !b.count) continue;
       const ox = b.origin[0] - A.x, oy = b.origin[1] - A.y, oz = b.origin[2] - A.z, T = b.trees;
@@ -800,10 +802,12 @@ ${TREE_VERT}
         const x = ox + T[q], y = oy + T[q + 1], z = oz + T[q + 2], d2 = x * x + y * y + z * z;
         if (d2 > r2) continue;
         const e = list[n] || (list[n] = {}); n++;
-        e.d2 = d2; e.x = x; e.y = y; e.z = z; e.b = b; e.k = k; e.q = q;
+        e.d2 = d2; e.x = x; e.y = y; e.z = z; e.b = b; e.k = k; e.q = q; e.tall = T[q + 3];
+        if (e.tall > tallMax) tallMax = e.tall;
       }
     }
     list.length = n; list.sort((p, q) => p.d2 - q.d2);
+    this._tallMax = tallMax;          // (the tallest tree in reach: how far off a foot can stand whose crown is near an eye overhead)
     const blooming = [], shedding = [], tl = this._tl || (this._tl = {}), lat = this._lat = Math.asin(A.z / A.length()) * 180 / Math.PI;
     for (const e of list) {
       const T = e.b.trees, q = e.q, d2 = e.d2, sp = SPECIES[T[q + 6]];
@@ -832,11 +836,12 @@ ${TREE_VERT}
     const A = this.anchor, ex = p.x - A.x, ey = p.y - A.y, ez = p.z - A.z, { close, near } = radii(this.fraction, this.closeOn !== false);
     this.closeInLists = close > 0;          // (which meshes cast the shadows: castMake)
     for (const trio of this.sets.flat()) trio[0].count = trio[1].count = 0;
-    const reach2 = nearCandidates(near) ** 2, list = this._list || [], pick = this._pick || (this._pick = []);
+    const reach2 = nearCandidates(near, this._tallMax || 0) ** 2, list = this._list || [], pick = this._pick || (this._pick = []), U = this._u;
     let n = 0, cut = 0, cutTris = 0, nearest2 = reach2;
     for (const e of list) {
-      if (e.d2 >= reach2) break;              // (the list is nearest first from the anchor)
-      const dx = e.x - ex, dy = e.y - ey, dz = e.z - ez, d2 = dx * dx + dy * dy + dz * dz;
+      if (e.d2 >= reach2) break;              // (the list is nearest first from the anchor, by the trees' feet)
+      // (the tree's distance from the eye: to its stem's line, foot to top, with the up the shader has: treeLod.js treeD2)
+      const d2 = treeD2(e.x - ex, e.y - ey, e.z - ez, U[0], U[1], U[2], e.tall);
       if (d2 < nearest2) nearest2 = d2;
       if (d2 >= near * near) continue;
       if (e.far) { cut++; cutTris += e.trio[2].tris; }          // (its far card is cut in the vertex shader)
@@ -850,7 +855,7 @@ ${TREE_VERT}
       if (lod < 2) this._put(e.trio[lod], e);
     }
     this.shared.uLodCut.value.set(ex, ey, ez, Math.max(0, near - CUT_IN));
-    this.nearest = Math.sqrt(nearest2);          // (the nearest tree's foot from the eye: how soon the makes are chosen again)
+    this.nearest = Math.sqrt(nearest2);          // (the nearest tree from the eye: how soon the makes are chosen again)
     let count = 0, tris = 0;
     for (const s of this.sets.flat(2)) {
       if (s.lod < 2) this._send(s);

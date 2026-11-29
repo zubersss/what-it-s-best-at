@@ -17,6 +17,18 @@
 // is paid for in layers of cut-out pixels, and from 60 m a tree on the phone is no taller
 // than its picture is.
 export const CLOSE_M = 20, NEAR_M = 60;
+
+// A tree's distance from the eye, squared: to the nearest point of its stem's line, from its
+// foot to its top (dx, dy, dz: the foot from the eye; ux, uy, uz: up; tall: its height, m).
+// For an eye on the ground that is the distance along the ground, as it always was. For an eye
+// in the air it is the distance to the crown: measured to the foot, a crown 20 m under a
+// flier 50 m over the wood's floor was still its far make (two pictures and a plate, or a
+// solid), and nothing in a wood one flies low over was ever a tree with leaves (the owner:
+// "the trees from above still look bad"). The vertex shader makes the same cut (TREE_VERT).
+export const treeD2 = (dx, dy, dz, ux, uy, uz, tall) => {
+  const t = Math.min(tall, Math.max(0, -(dx * ux + dy * uy + dz * uz))), x = dx + ux * t, y = dy + uy * t, z = dz + uz * t;
+  return x * x + y * y + z * z;
+};
 export const REBUILD_M = 25;                 // the whole list is made again when the eye has moved this far
 
 // The radii in use: the governor's trees-far step shortens both (fraction), its
@@ -44,8 +56,10 @@ export const toMake = (dirty, dWhole2, dFine2, step) => (dirty || dWhole2 > REBU
 // choice made before the whole list is made again (the eye is then within REBUILD_M of where
 // the whole list was made). d2: its distance squared from there.
 export const inFarList = (d2, near) => d2 >= Math.max(0, near - REBUILD_M) ** 2;
-// The close and near lists are chosen from the trees within this of where the whole list was made.
-export const nearCandidates = (near) => near + REBUILD_M;
+// The close and near lists are chosen from the trees whose FEET stand within this of where the
+// whole list was made (tallMax: the tallest tree there is: a crown inside the near radius of an
+// eye overhead has its foot that much farther off).
+export const nearCandidates = (near, tallMax = 0) => near + REBUILD_M + tallMax;
 // A tree's make by its distance squared from the eye at the choice: 0 close, 1 near, 2 the far card.
 export const makeOf = (d2, close, near) => (d2 < close * close ? 0 : d2 < near * near ? 1 : 2);
 // Which of a tree's meshes casts its shadow (0 close, 1 near, 2 the far cards), by the make it
@@ -60,7 +74,7 @@ export const makeOf = (d2, close, near) => (d2 < close * close ? 0 : d2 < near *
 // triangles a wide tile draw: 113k with near meshes, 28k as cards), and the governor's floor
 // draws what it drew before (0.6k there; with near meshes 38k, and no saving left to give up).
 export const castMake = (lod, close) => (close ? Math.max(1, lod) : 2);
-// The far card's cut, as the vertex shader makes it (length(iA.xyz - uLodCut.xyz) < uLodCut.w):
+// The far card's cut, as the vertex shader makes it (treeD2 of iA from uLodCut.xyz < uLodCut.w squared):
 // a hair inside the near radius, so that a tree exactly on it is drawn twice for one choice
 // rather than by nobody (single precision on the GPU against double here).
 export const CUT_IN = 0.01;
