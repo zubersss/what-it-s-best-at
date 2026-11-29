@@ -724,21 +724,24 @@ export function createSkyModel(opts = {}) {
     if (!c.cells) c.cells = cellsAlive(steer, recordsOf(c, c.t, c.t), c.t, (lat, lon) => baseSimple(c, lat, lon), R);
     return c.cells;
   }
-  // the geometry of each live cell (cellShape.js), for the field's own painting and for at()
-  function geomsOf(c) {
-    if (!c.geoms) {
-      c.geoms = cellsOf(c).map((k) => {
-        const wLow = steer.wind('low', c.t, [k.x * (R + 3000), k.y * (R + 3000), k.z * (R + 3000)], [0, 0, 0]);
-        const wMid = steer.wind('mid', c.t, [k.x * (R + 6000), k.y * (R + 6000), k.z * (R + 6000)], [0, 0, 0]);
-        const shear = [(wMid[0] - wLow[0]) / 25, (wMid[1] - wLow[1]) / 25, (wMid[2] - wLow[2]) / 25];
-        const shaft = [-wLow[0] / 9, -wLow[1] / 9, -wLow[2] / 9];
-        return cellGeometry({
-          id: k.id, centre: [k.x, k.y, k.z], radius: k.radius, base: k.base, top: k.top, stage: k.stage,
-          strength: k.strength, tilt: shear, shaft, rain: k.rain, core: k.core, age: k.age, seed: (k.seed % 4294967296) / 4294967296,
-        }, R);
-      });
-    }
-    return c.geoms;
+  // The geometry of each cell of a list (cellShape.js), for at(): made by the very call the towers
+  // are drawn by (sky/skySystem.js, _cellUniforms: cellGeometry(cell, R)), from the very list, so
+  // the rain at the eye is the drawn shaft and the storm's dark the drawn tower. Kept with the list.
+  // (at() once made its own, from the cells of the last snapshot's time and with a lean and a
+  // drifting shaft the drawn ones never had: the rain at the traveller held still for 120 s and
+  // then jumped, 9 to 27 mm/h in a frame, and missed the drawn shaft by up to kilometres. To lean
+  // the towers, give cellsOf's cells a `tilt` and a `shaft`: both take them from there.)
+  const _geomsOf = new WeakMap();
+  function geomsOfList(list) {
+    let g = _geomsOf.get(list);
+    if (!g) { g = list.map((k) => cellGeometry(k, R)); _geomsOf.set(list, g); }
+    return g;
+  }
+  // the cells of exactly t, kept for the last t asked (a caller with no list of its own: Node)
+  let _liveT = NaN, _live = null;
+  function cellsAt(t) {
+    if (t !== _liveT) { _live = cellsOf(timeOf(t)); _liveT = t; }
+    return _live;
   }
   // the anvils: of every cell alive, and of those dead under 40 minutes, blown downwind
   function anvilsOf(c) {
@@ -892,8 +895,11 @@ export function createSkyModel(opts = {}) {
     return e.s;
   }
 
-  const _uv = [0, 0], _pd = [0, 0, 0], _pm = [0, 0, 0], _vw = [0, 0, 0];
-  function at(place, t, out = makeSkyAt()) {
+  const _uv = [0, 0], _pd = [0, 0, 0], _pm = [0, 0, 0], _vw = [0, 0, 0], _mNow = new Float64Array(9);
+  let _mNowT = NaN;
+  // cells: the live cells at t, where the caller has them already (sky/skyField.js: the list the
+  // towers are drawn from); without, they are worked out for t here.
+  function at(place, t, out = makeSkyAt(), cells = null) {
     let lat, lon, h, hasH;
     if (Array.isArray(place) || ArrayBuffer.isView(place)) {
       const r = Math.hypot(place[0], place[1], place[2]) || 1;
@@ -913,7 +919,8 @@ export function createSkyModel(opts = {}) {
     // the cells overhead: their rain, their darkness, their towers, the gust front
     let storm = 0, cellRainMm = 0, cell = -1, gustE = 0, gustN = 0;
     let top = F.base + Math.max(F.sheet > 0.05 ? F.thick : 0, F.heap > 0.05 ? cfg.heap.depth[0] + cfg.heap.depth[1] * F.heap : 0);
-    const geoms = geomsOf(c), live = cellsOf(c);
+    // (the cells of t itself, never of the snapshot's time: see geomsOfList)
+    const live = cfg.test.cellsAtSnap ? cellsOf(c) : (cells || cellsAt(t)), geoms = geomsOfList(live);
     for (let n = 0; n < geoms.length; n++) {
       const G = geoms[n], kc = live[n];
       const d = angleBetween(_pd, [kc.x, kc.y, kc.z]) * R;
@@ -942,8 +949,11 @@ export function createSkyModel(opts = {}) {
     const hS = land.at('hS', _uv[0], _uv[1]), hC = land.at('hC', _uv[0], _uv[1]);
     const prom = Math.max(0, hS - hC), valley = Math.max(0, hC - g);
     const expo = (1 + wd.crest[0] * Math.min(2, prom / wd.crest[1])) * (1 - wd.valley[0] * Math.min(1, valley / wd.valley[1]));
-    const co = coarseAt(c, _uv[0], _uv[1]);
-    const low = 1 + wd.low * co[C_STR];
+    // (the storminess of the air, between the two snapshots as the field itself is: it stepped
+    // every 120 s with the rest)
+    let str = coarseAt(c, _uv[0], _uv[1])[C_STR];
+    if (f > 0 && !cfg.test.cellsAtSnap) str += (coarseAt(timeOf(tk + SNAP_STEP), _uv[0], _uv[1])[C_STR] - str) * f;
+    const low = 1 + wd.low * str;
     let e = (w.east * ct - w.north * st) * wd.base * expo * low;
     let n2 = (w.east * st + w.north * ct) * wd.base * expo * low;
     // the slope wind: up the hills by day, down them at night
@@ -963,7 +973,10 @@ export function createSkyModel(opts = {}) {
     }
     e += gustE; n2 += gustN;
     // gusts: the place carried downwind, in time
-    lowFrame(c, _pd, _pm);
+    // (in the low layer's frame of t itself: taken at the snapshot's time, the whole gust pattern
+    // stood still for 120 s and then leapt downwind, the wind at a place with it)
+    if (cfg.test.cellsAtSnap) lowFrame(c, _pd, _pm);
+    else { if (_mNowT !== t) { steer.motion('low', t, _mNow); _mNowT = t; } lowFrame({ mLow: _mNow }, _pd, _pm); }
     const gustAmp = wd.gust[0] + (wd.gust[1] - wd.gust[0]) * knot(t, 6 * HOUR, 7, seed);
     const gust = 1 + gustAmp * (2 * (0.5 + 0.5 * noise3(_pm[0] * R / wd.gustScale, _pm[1] * R / wd.gustScale, _pm[2] * R / wd.gustScale + t / 37)) - 1);
     out.windE = e * gust; out.windN = n2 * gust; out.wind = Math.hypot(out.windE, out.windN); out.gust = gust;

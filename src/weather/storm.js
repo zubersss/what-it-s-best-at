@@ -43,6 +43,16 @@ export function stormLight(here) {
   return Math.max(0.12, (1 - 0.85 * deck) * (1 - 0.88 * storm));
 }
 
+// HOW MUCH OF THE CLOUD OVER A PLACE IS OVER THE TRAVELLER: all of it under its base, none of it
+// from above its top (at least 500 m of fade, for a layer with no depth). alt, base, top: m above
+// the sea. The storm's hold on the picture is the cloud overhead's: what at() says of a place is
+// its whole column's, and without this a traveller in full Sun above an anvil, or passing over a
+// storm in orbit, had the picture held 1.4 stops down, graded and under a grey sky.
+export function cloudOverhead(alt, base, top) {
+  if (!(base >= 0) || !(top >= 0)) return 1;
+  return 1 - ss(base, Math.max(top, base + 500), alt);
+}
+
 // How much of the storm grade (look.js) the picture takes: a storm overhead, or a rain deck.
 export function stormGrade(here) {
   if (!here) return 0;

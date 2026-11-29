@@ -460,7 +460,12 @@ vec4 skyShade(vec3 p, vec3 toSun) {
   vec3 up = p / r;
   vec4 L0 = skyLow(up);
   float h = r - uSkyLow.y, widest = mix(L0.z, L0.w, ${glf(V.WIDEST)});
-  float s = max(widest - h, 0.0) / max(dot(up, toSun), ${glf(V.MU_MIN)});
+  // (along the Sun's ray to the height the heaps are widest at, UP OR DOWN it: the atlas stands
+  // its texels 2 500 m up, and most low cloud is under that. Taken upward only, a texel above
+  // the cloud read the cloud in its own column: every shadow of a deck with its base at 800 m lay
+  // 3.6 km toward the Sun from its cloud with the Sun 25 degrees up, as if the deck stood at
+  // 2 500 m.)
+  float s = (widest - h) / max(dot(up, toSun), ${glf(V.MU_MIN)});
   vec3 uq = normalize(p + toSun * s);
   vec4 L = skyLow(uq);
   float n = skyMass(tCloudNoise, skyToLow(uCloudSteer, uq) * ((uSkyLow.y + widest) * uSkyLow.x), uSkyLow.y + widest, uCloudRise.x);
@@ -505,10 +510,11 @@ export function skyLowDensityJS(maps, noise, u, p) {
   const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share);
   return skyLowAtJS(noise, q, r, u.uCloudRise?.[0] ?? 0, L[0], L[1], share, y, true) * k[3];
 }
-export function skyShadeJS(maps, noise, u, p, toSun) {
+// (upOnly: a test's fault put back - the ray followed upward only, scripts/sky-review-test.mjs)
+export function skyShadeJS(maps, noise, u, p, toSun, upOnly = false) {
   const k = u.uSkyLow, r = Math.hypot(p[0], p[1], p[2]), up = [p[0] / r, p[1] / r, p[2] / r], L0 = skyLowJS(maps, up);
   const h = r - k[1], widest = L0[2] + (L0[3] - L0[2]) * V.WIDEST;
-  const s = Math.max(widest - h, 0) / Math.max(up[0] * toSun[0] + up[1] * toSun[1] + up[2] * toSun[2], V.MU_MIN);
+  const s = (upOnly ? Math.max(widest - h, 0) : widest - h) / Math.max(up[0] * toSun[0] + up[1] * toSun[1] + up[2] * toSun[2], V.MU_MIN);
   const qp = [p[0] + toSun[0] * s, p[1] + toSun[1] * s, p[2] + toSun[2] * s], ql = Math.hypot(qp[0], qp[1], qp[2]), uq = [qp[0] / ql, qp[1] / ql, qp[2] / ql];
   const L = skyLowJS(maps, uq), q = skyToLowJS(u.uCloudSteer, uq), sc = (k[1] + widest) * k[0];
   q[0] *= sc; q[1] *= sc; q[2] *= sc;

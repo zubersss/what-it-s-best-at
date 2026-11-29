@@ -37,7 +37,7 @@
 import * as THREE from 'three';
 import { localFrame } from '../core/ephemeris.js';
 import { makeSkyAt } from './sky/format.js';
-import { STORM, setStorm, stormLight, stormGrade, boltFlicker, boltReturns, FLASH_CEILING } from './storm.js';
+import { STORM, setStorm, stormLight, stormGrade, cloudOverhead, boltFlicker, boltReturns, FLASH_CEILING } from './storm.js';
 
 const RAD = Math.PI / 180;
 const SOUND = 343;                   // m/s
@@ -60,6 +60,7 @@ export class Weather {
     this.place = [0, 0, 0];                  // the traveller, planet axes (m): the strokes are placed against it
     this.own = false; this.takesStrikes = false; this.bolts = null;
     this.sky = null; this.mPerDeg = 111195; this._at = makeSkyAt(); this._bolts = [];
+    this.overAll = false;                    // (a test's fault put back: the storm's hold at any height, scripts/sky-review-test.mjs)
   }
 
   setWorld(world) {
@@ -140,6 +141,7 @@ export class Weather {
     this.sky = sky;
     const p = rig.pos, len = p.length(), alt = len - this.radius;
     this.place[0] = p.x; this.place[1] = p.y; this.place[2] = p.z;
+    this.groundH = rig.agl != null ? alt - rig.agl : 0;          // (the ground under the traveller, m above the sea)
     localFrame([p.x, p.y, p.z], this._e, this._n, this._u);
     if (this.def) {
       this._fromMaps(rig, dt, sunDir, day, sunE, alt, len);
@@ -183,12 +185,14 @@ export class Weather {
     this.topNear = near;
     // THE SHADE the figure and the things near it stand in, where the shade probe has nothing:
     // the same law as the ground's (terrainMaterial.js), from the cloud overhead.
-    const op = h.overcast, st = h.storm;
+    // (only the cloud that is over the traveller: none of it from above its top, storm.js)
+    const over = this.overAll ? 1 : cloudOverhead(alt, h.base, h.top), op = h.overcast * over, st = h.storm * over;
     this.sunShade = Math.max(0.04, (1 - 0.93 * st) * (1 - this.shadow * k(op, 0.2, 0.75)));
     this.skyShade = Math.max(0.12, (1 - 0.55 * k(op, 0.3, 0.9)) * (1 - 0.4 * st));
     // THE STORM for the picture (the meter's hold, the grade, the sky's grey): from the cloud
     // overhead, never from the Sun at the traveller's feet.
-    setStorm(stormLight(h), st, op, stormGrade(h));
+    const up = this._asAt(1, 0, 0); up.overcast = op; up.storm = st;
+    setStorm(stormLight(up), st, op, stormGrade(up));
     this._strokes(sky, dt, sunE, alt);
   }
 
@@ -332,7 +336,11 @@ export class Weather {
     this.sunShade += (shade - this.sunShade) * Math.min(1, dt * 1.5);
     this.skyShade += (sky2 - this.skyShade) * Math.min(1, dt * 1.5);
     // the storm for the picture: the cloud overhead, as the made worlds' field gives it
-    setStorm(stormLight(this._asAt(cover, rate, st)), st, Math.min(1, cover * Math.min(1, 0.55 + rate * 0.15) + 0.4 * st), stormGrade(this._asAt(cover, rate, st)));
+    // (the cloud over the traveller alone: the overcast fades out through the last kilometre under
+    // its top, as the storm and the rain end there - from orbit over a rain band the picture was
+    // held 1.2 stops down)
+    const over = this.overAll ? 1 : cloudOverhead(alt, Math.max(top, 2500) - 1000, Math.max(top, 2500)), up = this._asAt(cover * over, rate, st * over);
+    setStorm(stormLight(up), st * over, up.overcast, stormGrade(up));
     // --- storms by name
     this.storm = null;
     for (const s of this.storms) { if (!s.name) continue; const d = Math.hypot((lat - s.lat) * m, (((lon - s.lon + 540) % 360) - 180) * m * Math.cos(lat * RAD)); if (!this.storm || d < this.storm.dist) this.storm = { name: s.name, dist: d }; }
@@ -350,7 +358,7 @@ export class Weather {
   // same minute at the same place strike alike, and a benchmark meets the same storm).
   _mapStrokes(dt, sunE, alt, lat, lon, m, cl, squall) {
     const fl = this.flash;
-    if (fl) { fl.age += dt; if (fl.age > 0.5) { this.flash = null; this.flashes.length = 0; } }
+    if (fl) { if (!fl.held) fl.age += dt; if (fl.age > fl.life) { this.flash = null; this.flashes.length = 0; } }
     this.nextFlash -= dt;
     // (no storm is seen or heard from above the weather)
     if (alt > FLASH_CEILING) { this.flash = null; this.flashes.length = 0; this.flashLight.set(0, 0, 0); this.bolts = null; return; }
@@ -358,7 +366,7 @@ export class Weather {
       // (a picture of a stroke: held at its brightest, three kilometres ahead to the north-east)
       const e = this._e, n = this._n, u = this._u, c = this.place;
       const pos = [c[0] + e[0] * 2000 + n[0] * 2200 + u[0] * 700, c[1] + e[1] * 2000 + n[1] * 2200 + u[1] * 700, c[2] + e[2] * 2000 + n[2] * 2200 + u[2] * 700];
-      this.flash = { pos, dir: new THREE.Vector3(), dist: 0, power: 1, age: 0.02, life: 0.6, ground: true, seed: 0.3, held: true, h0: alt - 700, h1: alt + 700, x: 0, y: 0, z: 0 };
+      this.flash = { pos, dir: new THREE.Vector3(), dist: 0, power: 1, age: this._peakAge(0.3), life: boltReturns(0.3).life, ground: true, seed: 0.3, held: true, ...this._footOf(pos, alt + 700) };
       this.flashes.length = 0; this.flashes.push(this.flash);
     } else if (this.quiet) { this.flash = null; this.flashes.length = 0; }
     else if (this.nextFlash <= 0) {
@@ -379,7 +387,7 @@ export class Weather {
         const pos = [c[0] + e[0] * dE + n[0] * dN + u[0] * (h - alt), c[1] + e[1] * dE + n[1] * dN + u[1] * (h - alt), c[2] + e[2] * dE + n[2] * dN + u[2] * (h - alt)];
         const dist = Math.hypot(pos[0] - c[0], pos[1] - c[1], pos[2] - c[2]);
         const seed = rnd();
-        this.flash = { pos, dir: new THREE.Vector3(), dist, power: 0.6 + rnd() * 0.8, age: 0, life: 0.6, ground, seed, held: false, h0: 0, h1: h, x: 0, y: 0, z: 0 };
+        this.flash = { pos, dir: new THREE.Vector3(), dist, power: 0.6 + rnd() * 0.8, age: 0, life: boltReturns(seed).life, ground, seed, held: false, ...this._footOf(pos, h) };
         this.flashes.length = 0; this.flashes.push(this.flash);
         this.thunder.push({ at: this.time + dist / SOUND, power: this.flash.power, dist, t: this.time });
         this.nextFlash = 0.8 + rnd() * (9 - 7 * chance);
@@ -391,12 +399,24 @@ export class Weather {
       const c = this.place;
       f.dir.set(f.pos[0] - c[0], f.pos[1] - c[1], f.pos[2] - c[2]);
       f.dist = f.dir.length() || 1; f.dir.divideScalar(f.dist);
-      const flick = Math.max(0, Math.sin(f.age * 38 + f.seed * 6) * 0.5 + 0.5) * Math.exp(-f.age * 9) * (f.age < 0.04 ? 1.6 : 1);
+      // (the stroke's own flicker, storm.js: the ribbon drawn by bolt.js and its light on the
+      // land rise and fall together; they had a rule each)
+      const flick = boltFlicker(f.age, f.seed);
       const e = f.power * flick * 1.3 * sunE / (1 + (f.dist / 3000) * (f.dist / 3000));
       this.flashLight.set(0.82 * e, 0.88 * e, 1.0 * e);
     } else this.flashLight.set(0, 0, 0);
     STORM.flash = f ? this.flashLight.z : 0;
     this.bolts = null;
+  }
+  // The foot of one of the maps' strokes, as bolt.js draws a stroke from: the direction of the
+  // place it strikes (x, y, z: a unit vector from the world's centre), the ground there (h0: the
+  // ground under the traveller, which is all these maps know of it) and where its channel begins
+  // (h1, m above the sea: where its light is, and at least 200 m of channel). pos: the flash's
+  // place in planet axes. (The strokes had no foot - x, y, z nought - and bolt.js made its frame
+  // from that: every vertex not a number, and no stroke drawn on Earth since the ribbons.)
+  _footOf(pos, h1) {
+    const l = Math.hypot(pos[0], pos[1], pos[2]) || 1, h0 = this.groundH || 0;
+    return { x: pos[0] / l, y: pos[1] / l, z: pos[2] / l, h0, h1: Math.max(h1, h0 + 200) };
   }
   // A sequence of numbers of the place and the moment (0.7 s slots), not of chance.
   _hashRnd(lat, lon) {

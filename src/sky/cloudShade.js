@@ -461,7 +461,12 @@ vec4 shadeChannels(vec3 P, vec3 toSun) {
   if (uSkyLow.w > 0.5) {
     // the world's own weather: the shared rule, and the things whose shade is smooth
     vec4 s = skyShade(P, toSun);
-    vec4 c = wxRead(tWxC, up);
+    // (the fog where the Sun's ray crosses its top, not in the texel's own column 2 500 m up: the
+    // level from the texel's column - its fog's top, or the country's where it has none - and
+    // the fog read where the ray is at that level)
+    vec4 c0 = wxRead(tWxC, up);
+    float level = max(wxFogTop(c0), wxCountry(c0));
+    vec4 c = wxRead(tWxC, normalize(P + toSun * ((level - (r - uSkyLow.y)) / mu)));
     float fogTop = wxFogTop(c), deep = max(fogTop - wxCountry(c), 0.0);
     float soft = deep > 0.0 ? 1.0 - exp(-SHADE_FOG_K * deep / mu) : 0.0;
     if (uCellCount > 0) soft = 1.0 - (1.0 - soft) * (1.0 - shadeCells(P, toSun, mu));

@@ -300,7 +300,7 @@ export class SkySystem {
     // (the field's strokes: D's weather.js takes them; until then the stand-in below)
     if (!wx.takesStrikes) this._fieldStrikes(c);
     // (no clouds: no strokes out of them either, nor their light, nor the rain that falls from them)
-    if (this.noClouds) { wx.flash = null; wx.flashLight.set(0, 0, 0); wx.thunder.length = 0; this.thunder.length = 0; wx.rain = wx.snow = 0; wx.veil = 0; wx.wet = 0; wx.bolts = null; }
+    if (this.noClouds) { wx.flash = null; if (wx.flashes) wx.flashes.length = 0; wx.flashLight.set(0, 0, 0); wx.thunder.length = 0; this.thunder.length = 0; wx.rain = wx.snow = 0; wx.veil = 0; wx.wet = 0; wx.bolts = null; }
     const own = !!wx.own;
     const speed = own ? Math.max(1.5, wx.windSpeed) : (this.world.surface.sea?.wind ?? 6);
     if (own) sh.uWind.value.set(wx.wind.x, wx.wind.y, wx.wind.z, speed); else sh.uWind.value.set(e[0], e[1], e[2], speed);

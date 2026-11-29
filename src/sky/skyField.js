@@ -449,14 +449,20 @@ export class SkyField {
 
   // ---- what a place has ------------------------------------------------------------------------
 
-  at(place, t, out = makeSkyAt()) { return this.producer ? this.producer.at(place, t, out) : Object.assign(out, CLEAR, { field: { ...CLEAR.field } }); }
+  // (the producer is handed the cells of t that the towers are drawn from - this frame's list,
+  // made once: the rain, the wind and the storm's dark at a place are then of the drawn storm)
+  at(place, t, out = makeSkyAt()) { return this.producer ? this.producer.at(place, t, out, this._cellsOf(t)) : Object.assign(out, CLEAR, { field: { ...CLEAR.field } }); }
+  _cellsOf(t) {
+    if (this._cellsT !== t || this._cellsP !== this.producer) { this._lists(); this._cellsNow = this._cells.at(t); this._cellsT = t; this._cellsP = this.producer; }
+    return this._cellsNow;
+  }
   // (the cells and the anvils every frame from moments two seconds apart, by the producer of the
   // moment: listClock.js)
   _lists() {
     const p = this.producer;
     if (this._listsOf !== p) { this._listsOf = p; this._cells = new ListClock((t) => p.cells(t)); this._anvils = p.anvils ? new ListClock((t) => p.anvils(t)) : null; }
   }
-  cells(t) { if (!this.producer) return []; this._lists(); return this._cells.at(t); }
+  cells(t) { return this.producer ? this._cellsOf(t).map((c) => ({ ...c })) : []; }
   strikes(t0, t1) { return this.producer ? this.producer.strikes(t0, t1) : []; }
   anvils(t) { if (!this.producer?.anvils) return []; this._lists(); return this._anvils.at(t); }
   lenses(t) { return this.producer?.lenses ? this.producer.lenses(t) : []; }
