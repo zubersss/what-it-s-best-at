@@ -1274,7 +1274,9 @@ void main() {
     // straight down. Each ripple read the painted sky in its own direction, and a river
     // from 1 km was a rainbow of lilac, mint and pink.)
     Rv = normalize(mix(Rv, up, waterAir)); Fv = max(Fv, 0.1 * waterAir);
-    vec3 skyIn = Fv * skyLight(Rv, up, skyThereP) / (PI * mix(1.0, uSkyBoost, waterAir));
+    // (read only where it has weight: from the air the sky in the water is worked out below
+    // from what the vertices carry, so water costs no read more than it did, and from 80 m up one less)
+    vec3 skyIn = waterAir < 1.0 ? Fv * skyLight(Rv, up, skyThereP) / (PI * mix(1.0, uSkyBoost, waterAir)) : vec3(0.0);
     vec3 glint = sunHere * shadow * (a2 / (PI * dd * dd) * F * max(dot(N, uSunDir), 0.0) * 0.25 / max(dot(N, V), 0.2));
     // THE WATER FROM THE AIR, 2: the sky where one looks, and the Sun's path. The mirror of the
     // zenith alone was five levels of 255 on a lake: a painted floor, navy to the far shore.
@@ -1289,7 +1291,7 @@ void main() {
     if (waterAir > 0.0) {
       float sinE = max(dot(V, up), 0.0);
       float fair = 0.02 + 0.98 * pow(1.0 - min(sinE + 0.06, 1.0), 5.0);
-      vec3 zen = skyLight(up, up, skyThereP) / (PI * uSkyBoost);
+      vec3 zen = (skyWide ? skyLight(up, up, skyThereP) : vSkyUp) / (PI * uSkyBoost);
       float opq = 1.0 - vHazeT.g;
       vec3 hor = mix(zen * 1.6, vHazeL / max(opq, 0.02), smoothstep(0.02, 0.12, opq));
       vec3 skyAir = mix(hor, zen * 0.8, smoothstep(0.0, 0.55, sinE)) * max(fair, 0.06) * (1.0 - 0.45 * ruffle);
