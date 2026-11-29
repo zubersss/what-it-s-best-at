@@ -230,7 +230,7 @@ class Shape {
 // crown has a lump at its middle as well: a broad crown is one mass, a pine's or an aspen's is not)
 const SOLID_LUMPS = [0, 4, 2, 2, 2, 2, 0, 4, 2], SOLID_WIDE = [1, 0.85, 0.95, 0.95, 0.95, 0.9, 1, 0.6, 0.95], SOLID_CORE = [0, 0, 1, 1, 1, 1, 0, 0, 1];
 // (which crown-top picture a shape's domes carry: needles, leaves, blossom; as its rosette's)
-const SOLID_TOP = [null, CROWNS.N, CROWNS.L, CROWNS.L, CROWNS.L, CROWNS.N, null, CROWNS.L, CROWNS.B];
+const SOLID_TOP = [null, CROWNS.P, CROWNS.L, CROWNS.T, CROWNS.U, CROWNS.J, null, CROWNS.S, CROWNS.B];
 function solidOf(near, arch, R) {
   const s = new Shape(1); s.mid = near.mid;
   const fol = near.tris.filter((t) => t.leaf > 0.5), wood = near.tris.filter((t) => t.leaf < 0.1);

@@ -10,7 +10,7 @@
 // to be cut cleanly at any size.
 //
 // Plain JavaScript with no canvas: it runs in Node.
-import { ATLAS_W, ATLAS_H, SPRAY, SPRAY_COLS, SPRAYS, IMP_W, IMP_H, IMP_HALF, IMP_TALL, impostorCell, CROWN, CROWNS, crownCell } from './treeAtlasLayout.js';
+import { ATLAS_W, ATLAS_H, SPRAY, SPRAY_COLS, SPRAYS, IMP_W, IMP_H, IMP_HALF, IMP_TALL, impostorCell, CROWN, CROWNS, CROWN_OF, crownCell } from './treeAtlasLayout.js';
 
 const WOOD = 2, PETAL = 1;          // what a polygon is (0: a leaf); halved when averaged down
 
@@ -253,7 +253,9 @@ export function makeSprays() {
     const c = new Cell(SPRAY); DRAW[name](c, rng(1000 + i * 77));
     put(A, c.down(), (i % SPRAY_COLS) * SPRAY, Math.floor(i / SPRAY_COLS) * SPRAY);
   }
-  for (const [kind, k] of Object.entries(CROWNS)) { const [x, y] = crownCell(k); put(A, crownTop(kind, rng(5000 + k * 31)), x, y); }
+  // (the crown tops drawn by rule: stand-ins until the trees' own are drawn over them from
+  // their meshes, addCrownTops; a picture of sprays alone, make-tree-atlas --sprays, keeps them)
+  for (const [kind, k] of Object.entries(CROWNS)) { const [x, y] = crownCell(k); put(A, crownTop(kind === 'N' || kind === 'P' || kind === 'J' ? 'N' : kind === 'B' ? 'B' : 'L', rng(5000 + k * 31)), x, y); }
   return A;
 }
 function put(A, d, x0, y0, w = d.size, h = d.size) {
@@ -301,6 +303,75 @@ export function addImpostors(A, geos) {
     }
     put(A, d, ...impostorCell(arch, v), IMP_W, IMP_H);
   }));
+  addCrownTops(A, geos);
+  return A;
+}
+
+// Every crown top, drawn from its tree shape's own middle mesh seen from straight above
+// (variant 0; the sprays cut out as the game cuts them, the highest leaf winning). What a
+// tree's solid make carries on its domes and its far make as its rosette must be the tree
+// one sees near by, looked down on: its finely cut sprays, light on the bunches' tops and
+// dark between them. (Drawn by rule, as lobed discs in an even tone, the crowns from above
+// were lily pads beside the trees' own meshes: the pictures of 2026-11-29.)
+//   tone: the spray's own, darker the lower in the crown a leaf lies (the top bunches are
+//   what the sky lights), and the dark heart of a bunch dark;
+//   a broad crown's middle is closed (the dark inside: the eye never sees through a crown
+//   to the ground); a pine's, a slender tree's and a fir's rim stay open as they are.
+const CROWN_CLOSED = { L: 0.62, B: 0.62, T: 0.6, U: 0.55, J: 0.7, N: 0.45, P: 0, S: 0 };
+export function addCrownTops(A, geos) {
+  const W = CROWN * SS, H = CROWN * SS;
+  for (const [kind, k] of Object.entries(CROWNS)) {
+    const g = geos[CROWN_OF[kind]][0][1], P = g.attributes.position.array, U = g.attributes.aUv.array, L = g.attributes.aLeaf.array, n = P.length / 9;
+    // the crown: its foliage's middle, its reach (all but the farthest fiftieth of it) and its heights
+    const xs = [], zs = [], ys = [];
+    for (let i = 0; i < L.length; i++) if (L[i] > 0.5) { xs.push(P[i * 3]); ys.push(P[i * 3 + 1]); zs.push(P[i * 3 + 2]); }
+    const mean = (a) => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length), cx = mean(xs), cz = mean(zs);
+    const rs = xs.map((x, i) => Math.hypot(x - cx, zs[i] - cz)).sort((a, b) => a - b), reach = (rs[Math.floor(rs.length * 0.98)] || 0.3) * 1.04;
+    const yS = ys.slice().sort((a, b) => a - b), yLo = yS[Math.floor(yS.length * 0.08)] || 0, yHi = yS[yS.length - 1] || 1;
+    const cov = new Uint8Array(W * H), tone = new Float32Array(W * H), wood = new Uint8Array(W * H), zb = new Float32Array(W * H).fill(-1e9);
+    const px = (x) => ((x - cx) / (2 * reach) + 0.5) * W, py = (z) => ((z - cz) / (2 * reach) + 0.5) * H;
+    // The crown as it is, and under it (a closed crown only) the same foliage again,
+    // drawn in toward the middle and turned, five times over, each lower and darker: between a tree's bunches one
+    // looks down on more leaves, not on a hole (the middle mesh has a dozen bunches where a
+    // tree has a hundred twigs). [how far drawn in, the turn, how far below, the tone's share]
+    const closed = CROWN_CLOSED[kind] || 0;
+    const layers = closed > 0 ? [[1, 0, 0, 1], [0.84, 1.3, 10, 0.82], [0.68, 2.9, 20, 0.72], [0.52, 4.3, 30, 0.63], [0.36, 0.7, 40, 0.56], [0.2, 2.1, 50, 0.5]] : [[1, 0, 0, 1]];
+    for (const [sc, turn, under, share] of layers) {
+      const co = Math.cos(turn) * sc, si = Math.sin(turn) * sc;
+      const at = (o) => { const x = P[o] - cx, z = P[o + 2] - cz; return [px(cx + co * x - si * z), py(cz + si * x + co * z), P[o + 1] - under]; };
+      for (let t = 0; t < n; t++) {
+        const o = t * 9, leaf = L[t * 3];
+        if (leaf < 0.5 && closed > 0) continue;          // (a closed crown hides its boughs from above: drawn, their ends showed as dark chevrons among the leaves; an open one, a pine or an aspen, shows them)
+        const a = at(o), b = at(o + 3), c = at(o + 6);
+        const ua = [U[t * 6], U[t * 6 + 1]], ub = [U[t * 6 + 2], U[t * 6 + 3]], uc = [U[t * 6 + 4], U[t * 6 + 5]], card = ua[0] >= 0;
+        if (leaf < 0.5 && Math.max(a[2], b[2], c[2]) < yLo) continue;          // (the bole under the crown: not part of its top)
+        const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(den) < 1e-9) continue;
+        const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0]))), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const qx = x + 0.5, qy = y + 0.5, u = ((b[1] - c[1]) * (qx - c[0]) + (c[0] - b[0]) * (qy - c[1])) / den, w = ((c[1] - a[1]) * (qx - c[0]) + (a[0] - c[0]) * (qy - c[1])) / den, r = 1 - u - w;
+          if (u < 0 || w < 0 || r < 0) continue;
+          const z = u * a[2] + w * b[2] + r * c[2], i = y * W + x; if (z <= zb[i]) continue;
+          let tn = leaf < 0.5 ? 0.6 : leaf > 1.1 && leaf < 1.5 ? 0.3 : 0.85, wd = leaf < 0.5 ? WOOD : 0;
+          if (card) { const sm = sampleAtlas(A, u * ua[0] + w * ub[0] + r * uc[0], u * ua[1] + w * ub[1] + r * uc[1]); if (sm[0] < 0.42) continue; tn = sm[1] * (leaf > 3.1 && leaf < 3.5 ? 0.4 : 1); wd = sm[2] > 0.75 ? WOOD : sm[2] > 0.25 ? PETAL : 0; }
+          const hN = Math.min(1, Math.max(0, (z + under - yLo) / Math.max(1e-3, yHi - yLo)));
+          zb[i] = z; cov[i] = 1; tone[i] = Math.min(1, tn * (0.5 + 0.62 * hN ** 0.8) * share); wood[i] = wd;
+        }
+      }
+    }
+    // (the closed middle: under everything, to so much of the reach, its rim a little uneven)
+    if (closed > 0) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (cov[i]) continue;
+      const u = (x + 0.5) / W - 0.5, v = (y + 0.5) / H - 0.5, d = Math.hypot(u, v) * 2;
+      if (d < closed * (1 + 0.07 * Math.sin(Math.atan2(v, u) * 7 + k))) { cov[i] = 1; tone[i] = 0.2; wood[i] = kind === 'B' ? PETAL : 0; }          // (a tree in flower is dusky pink inside, not green)
+    }
+    const d = { size: CROWN, cov: new Float32Array(CROWN * CROWN), tone: new Float32Array(CROWN * CROWN), wood: new Float32Array(CROWN * CROWN) };
+    for (let y = 0; y < CROWN; y++) for (let x = 0; x < CROWN; x++) {
+      let c = 0, t = 0, w = 0;
+      for (let bb = 0; bb < SS; bb++) for (let aa = 0; aa < SS; aa++) { const i = (y * SS + bb) * W + x * SS + aa; if (cov[i]) { c++; t += tone[i]; w += wood[i]; } }
+      const o = y * CROWN + x; d.cov[o] = c / (SS * SS); d.tone[o] = c ? t / c : 0; d.wood[o] = c ? w / c / 2 : 0;
+    }
+    const [x0, y0] = crownCell(k); put(A, d, x0, y0);
+  }
   return A;
 }
 
