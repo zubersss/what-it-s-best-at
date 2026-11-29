@@ -1,6 +1,6 @@
 // A tree one flies past (60 to 240 m: its pictures, its crown's top, its solid make), by the
 // vertex shader's own lines and the game's own lists, without a browser (20 s):
-//   node scripts/trees-motion-test.mjs [--break pinch|blossom|bare|shadow|thin|handed|ring|farpinch|farbare|share]
+//   node scripts/trees-motion-test.mjs [--break pinch|blossom|bare|shadow|thin|handed|ring|farpinch|farbare|share|baretop]
 //
 // From the cold review of 2026-11-29 (docs/briefs/trees-motion-review.md), whose findings no
 // picture from a standing camera could show. The promises, each asked of TREE_VERT's text made
@@ -26,8 +26,14 @@
 //      draw, by the near map's own two numbers (from the air a ring of trees 150 to 240 m from
 //      the eye cast no shadow); the governor's share of the far trees comes in over 180 m
 //      beyond the line, and what a tile is handed holds whatever the shader keeps.
+//   8. A BARE TREE HAS A CROWN TOP. Its leafy crown-top picture with every leaf thrown away is
+//      nothing: a bare broadleaf's and a bare blossom tree's crown top is the bare picture of its
+//      kind (its boughs and twigs from above, all of it wood), near and far; a needle tree's
+//      stays its own.
 // Fails (exit 1) on a broken promise; --break puts a fault in to see its check fail.
 import { readFileSync } from 'node:fs';
+import { readPng } from './lib/png.mjs';
+import { ATLAS_W, ATLAS_H, CROWN, CROWNS, crownCell, crownRect, CROWN_BARE_GLSL } from '../src/life/treeAtlasLayout.js';
 import { NEAR_SHADOW_FADE } from '../src/shadows/nearShadow.js';
 import { makeTrees, shaderLines, shadowShapeLines, culled, instance, TREE_VERT, FORM, ss } from './lib/treesInNode.mjs';
 import { ROSETTE_THIN } from '../src/life/trees.js';
@@ -157,6 +163,24 @@ const { trees, rig, place } = W;
     check(worst < 1e-9 && mono && superset && atLine === 1 && Math.abs(past - 0.45) < 1e-12 && has('* farShare(d, uFar.z, uFar.w);') && has('* farShare(Math.sqrt(d2), nearFull, thin);'),
       `the governor's share of the far trees: all of them at the line (${atLine}), its share ${FORM.SHARE_EASE} m beyond (${past.toFixed(2)}), in the shader and in what a tile is handed (which holds whatever the shader keeps: ${superset})`);
   }
+}
+// 8. a bare tree has a crown top
+{
+  let glslText = CROWN_BARE_GLSL;
+  if (BREAK === 'baretop') glslText = swap(glslText, `vec2(${2 * CROWN}.0 / ${ATLAS_W}.0, ${CROWN}.0 / ${ATLAS_H}.0)`, `vec2(${CROWN}.0 / ${ATLAS_W}.0, 0.0 / ${ATLAS_H}.0)`);
+  const m = glslText.match(/vec2 crownBare\(vec2 uv\) \{\s*vec2 cell = floor\(\(uv \* vec2\(([\d.]+), ([\d.]+)\) - vec2\(([\d.]+), ([\d.]+)\)\) \/ ([\d.]+)\);\s*return ([^?]+)\? uv \+ vec2\(([\d.]+) \/ ([\d.]+), ([\d.]+) \/ ([\d.]+)\) : uv;/);
+  if (!m) throw new Error('CROWN_BARE_GLSL is written another way now: teach the test');
+  const [, W, H, X0, Y0, C, cond, sx, sw, sy, sh] = m;
+  const bareOf = (uv) => { const cell = { x: Math.floor((uv[0] * W - X0) / C), y: Math.floor((uv[1] * H - Y0) / C) }; return new Function('cell', `return ${cond};`)(cell) ? [uv[0] + sx / sw, uv[1] + sy / sh] : uv; };
+  const corners = (k) => { const r = crownRect(k); return [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]; }, same = (a, b) => a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-9 && Math.abs(p[1] - b[i][1]) < 1e-9);
+  const toLB = same(corners(CROWNS.L).map(bareOf), corners(CROWNS.LB)), toBB = same(corners(CROWNS.B).map(bareOf), corners(CROWNS.BB)), stay = ['N', 'P', 'T', 'U', 'J', 'S', 'LB', 'BB'].every((k) => same(corners(CROWNS[k]).map(bareOf), corners(CROWNS[k])));
+  // the pictures themselves: something drawn, and all of it wood
+  const img = readPng(new URL('../public/data/tree_atlas.png', import.meta.url).pathname), cells = {};
+  for (const k of ['LB', 'BB', 'L']) { const [x0, y0] = crownCell(CROWNS[k]); let cov = 0, leaf = 0; for (let y = 0; y < CROWN; y++) for (let x = 0; x < CROWN; x++) { const o = ((y0 + y) * ATLAS_W + x0 + x) * 3; if (img.data[o] > 107) { cov++; if (img.data[o + 2] < 190) leaf++; } } cells[k] = { cov: cov / (CROWN * CROWN), leaf }; }
+  const vs = trees.material.vertexShader, ff = readFileSync(new URL('../src/life/farForest.js', import.meta.url), 'utf8');
+  check(toLB && toBB && stay && cells.LB.cov > 0.03 && cells.BB.cov > 0.01 && cells.LB.leaf === 0 && cells.BB.leaf === 0 && cells.L.leaf > 1000
+    && vs.includes('if (rosette && smoothstep(0.35, 0.5, iB.w * (1.0 - max(iE.w, 0.0))) > 0.5) vUv = crownBare(aUv);') && ff.includes('if (!solid && position.x > 1.5 && thinQ / 255.0 > 0.5) vUv = crownBare(vUv);'),
+    `a bare tree's crown top: the broadleaf's picture goes to its bare one (${toLB}), the blossom tree's to its (${toBB}), the others stay (${stay}); the bare pictures are drawn (${(100 * cells.LB.cov).toFixed(1)} and ${(100 * cells.BB.cov).toFixed(1)} in a hundred of their cells) and all wood (${cells.LB.leaf + cells.BB.leaf} leaf texels); near trees and far forest both ask`);
 }
 console.log(failed ? `trees-motion-test: ${failed} FAILED` : 'trees-motion-test: all passed');
 process.exit(failed ? 1 : 0);

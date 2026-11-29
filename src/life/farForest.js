@@ -38,7 +38,7 @@ import { VARIANTS } from './treeGeometry.js';
 import { SPECIES, treeLook, COLOUR_TOP } from './cover.js';
 import { TREE_FLOATS } from './treeBlock.js';
 import { BASE_BLOCKS, BAND, LEVELS, band, levelReach, wantedTiles, GROW } from './farTiles.js';
-import { ATLAS_W, ATLAS_H } from './treeAtlasLayout.js';
+import { ATLAS_W, ATLAS_H, CROWN_BARE_GLSL } from './treeAtlasLayout.js';
 import { PAINT_LEAF, TREE_WOOD, TREE_THIN, ROSETTE_THIN } from './trees.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
@@ -201,6 +201,7 @@ ${LIGHTING_PARS}
       ${SHADOW_GLSL}
       ${SOLID_CROSS_GLSL}
       ${FAR_SHARE_GLSL}
+      ${CROWN_BARE_GLSL}
       ${VARY_OUT}
       ${SNOW_GLSL}
       vec3 unpack(float p) { float r = floor(p / 65536.0), g = floor((p - r * 65536.0) / 256.0); return vec3(r, g, p - r * 65536.0 - g * 256.0) * (${COLOUR_TOP.toFixed(3)} / 255.0); }
@@ -367,6 +368,8 @@ ${LIGHTING_PARS}
         // Not at the line where the trees one walks among take over: over the 200 m beyond.)
         if (position.x < 1.5) vDome = vec3(crownAir(down) * smoothstep(uFar.z, uFar.z + 200.0, d) * uCrown.x, crownNeighbour(max(0.0, g.w - l.y / max(iA.w * grow, 1e-3)) * iA.w, dens, dot(uSunDir, uTileUp)), 0.0);
         vUv = solid ? mix(rect.xy, rect.zw, solidUv) : vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.z));
+        // (a bare tree's crown top: the bare picture of its kind, as the near trees have it)
+        if (!solid && position.x > 1.5 && thinQ / 255.0 > 0.5) vUv = crownBare(vUv);
         gl_Position = projectionMatrix * viewMatrix * vec4(vRel, 1.0);
         // The Sun's light on the tree and the air between it and the eye, worked out here, at
         // the picture's corners: over a picture some metres wide, hundreds of metres off, they

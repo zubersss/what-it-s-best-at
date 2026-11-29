@@ -14,7 +14,7 @@ import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { localFrame } from '../core/ephemeris.js';
 import { makeTreeGeometries, VARIANTS, sharedCorners } from './treeGeometry.js';
-import { ATLAS_W, ATLAS_H, CROWN, CROWN_X0, CROWN_Y0 } from './treeAtlasLayout.js';
+import { ATLAS_W, ATLAS_H, CROWN, CROWN_X0, CROWN_Y0, CROWN_BARE_GLSL } from './treeAtlasLayout.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { EDGE0, EDGE1, TOP0, TOP1, SOLID0, SOLID1, SOLID_B0, SOLID_B1, solidLate, SOLID_CROSS_GLSL } from './farTreeForm.js';
 import { SPECIES, bloomOf, treeLook, canopyYear, canopyFar } from './cover.js';
@@ -317,6 +317,7 @@ ${TREE_VERT}
         uniform float uTreeOld;
         ${SNOW_GLSL}
         ${TREE_SHADE_VERT}
+        ${CROWN_BARE_GLSL}
         void main() {
           vec3 foot; float leaf;
           vec3 rel = treePosition(foot, leaf);
@@ -333,6 +334,9 @@ ${TREE_VERT}
           bool rosette = iF > 0.5 && iF < 1.5 && aCrown.z > 2.5;
           float picThin = aLeaf > 3.5 || rosette ? iB.w * (1.0 - max(iE.w, 0.0)) * (rosette ? ${ROSETTE_THIN.toFixed(1)} : 1.0) : iB.w;
           vTall = vec3(iA.w, picThin, aSway.y);
+          // (and a bare tree's crown top is the bare picture of its kind: its boughs and twigs
+          // from above. The leafy one with every leaf thrown away was nothing at all.)
+          if (rosette && smoothstep(0.35, 0.5, iB.w * (1.0 - max(iE.w, 0.0))) > 0.5) vUv = crownBare(aUv);
           vCloud = cloudShade(foot + uTreeUp * (iA.w * 0.7)) * iD.w;
           { float c = cos(iB.y), s = sin(iB.y); vec3 ax = aCrown.z > 1.5 && aCrown.z < 2.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0); vCardX = uTreeEast * (ax.x * c - ax.z * s) + uTreeNorth * (ax.x * s + ax.z * c); vCrown = iF > 1.5 ? vec3(0.0) : aCrown; }          // (the clouds' shadow, from the map of it: life/treeShade.js)
           gl_Position = projectionMatrix * viewMatrix * vec4(rel, 1.0);
