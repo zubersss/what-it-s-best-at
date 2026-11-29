@@ -452,15 +452,21 @@ ${TREE_VERT}
             // of its picture is the crown's top, toward its rim it hangs lower and is darker. Each
             // dome then stands off the one under it, and a crown is a rounded mass with dark
             // between it and the next, not a scrap in one tone.)
-            { vec2 cq = (vUv * vec2(${ATLAS_W}.0, ${ATLAS_H}.0) - vec2(${CROWN_X0}.0, ${CROWN_Y0}.0)) / ${CROWN}.0; if (cq.x > 0.0 && cq.y > 0.0) leafC *= mix(1.1, 0.48, smoothstep(0.3, 0.95, length(fract(cq) - 0.5) * 2.0)); }
+            float rim = 1.0;
+            { vec2 cq = (vUv * vec2(${ATLAS_W}.0, ${ATLAS_H}.0) - vec2(${CROWN_X0}.0, ${CROWN_Y0}.0)) / ${CROWN}.0; if (cq.x > 0.0 && cq.y > 0.0) rim = mix(1.1, 0.48, smoothstep(0.3, 0.95, length(fract(cq) - 0.5) * 2.0)); }
+            leafC *= rim;
             // (petals: their own colour, pale and bright whatever the leaf's green is)
             // From a deep tone of it inside the crown and on its under side to near white on the
             // flowers at the sprays' tips and where the crown looks up at the sky (the picture's
             // tone says which flower: the last of a twig is its lightest).
             // (pink kept at every distance and from above: its palest is a pale pink, not white; seen
             // from above every texel looks up, and at 0.72 of white a cherry was a white splat)
-            float pale = clamp(smoothstep(0.45, 1.0, cut.g) * 0.75 + smoothstep(-0.3, 0.7, dot(N, up)) * 0.3 - (vLeaf > 3.1 && vLeaf < 3.5 ? 0.5 : 0.0), 0.0, 1.0);
-            leafC = mix(leafC, mix(vBloom.rgb * vec3(0.62, 0.42, 0.52), mix(vBloom.rgb, vec3(0.8, 0.76, 0.76), 0.45), pale), petal);
+            // (and a crown in flower is a rounded mass too: by where the crown faces as much as by
+            // the picture's tone, so its top is pale and its sides, which hang lower and lean out,
+            // are the deep tone; and a dome's rim keeps its dark. All pale by the picture's tone,
+            // a cherry from above was a pink paper cut-out, one flat tone to its ragged edge.)
+            float pale = clamp(smoothstep(0.45, 1.0, cut.g) * 0.45 + smoothstep(-0.1, 0.85, dot(N, up)) * 0.6 - (vLeaf > 3.1 && vLeaf < 3.5 ? 0.5 : 0.0), 0.0, 1.0);
+            leafC = mix(leafC, mix(vBloom.rgb * vec3(0.62, 0.42, 0.52), mix(vBloom.rgb, vec3(0.8, 0.76, 0.76), 0.45), pale) * mix(1.0, rim, 0.8), petal);
           }
           // (the heart of a bunch: the dark inside of the crown, see Shape.heart in treeGeometry.js)
           bool heart = (vLeaf > 3.1 && vLeaf < 3.5) || (vLeaf > 1.1 && vLeaf < 1.4);
