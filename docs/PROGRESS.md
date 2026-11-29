@@ -35,6 +35,30 @@ brief `wood-from-above-3.md`: the far forest from 300 m to 2 km, gap 1);
 `session_01XG1DZ7Cnko1LKh2uZML4dx` (`ccr-aa39490a-land-water`, brief `land-water-from-air.md`:
 gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two tones.
 
+**Since the link, on this branch (16:10 UTC)**:
+- 401cb1d, bcbafbe: a solid crown's domes lit as balls and **darker toward each crown's rim**
+  (pictures `pair_day60_rims_bcbafbe.png`, `wood_110m_afternoon_bcbafbe.png`: crowns read as
+  rounded clumps with dark between).
+- 0262192: the wood's two motion cases look over the wood (heading 150). Run on the frozen
+  build of bcbafbe: no tree pops at any station; from 20 m over the crowns the numbers are high
+  (7 and 12 % "flicker") and are honest motion of finely cut foliage a few metres off.
+  **One fault found, from 160 m up: the 240 m line is visible as a change of make**
+  (`docs/shots/trees-above/handover_240m_*.png`): beyond it the far forest's solids are pale
+  smooth six-sided cones carrying the rosette picture and as wide as the rosette; within it
+  the near solids are darker textured domes with the crown tops; a cherry's crown is three
+  times the area beyond the line. Sent to the wood helper (it owns `farForest.js` now): from
+  240 to some 400 m the far solid is to be the near solid's twin.
+- 45b8042: **the sky helper's head 1cf5c51 merged** (the heaps beyond 900 m found as a surface
+  and cut clean in two tones, `src/sky/heapHull.js`; the review's part 2 mended; every ray was
+  marched twice and is marched once; `?debug=heapsmarch` puts the old march back). All 43 Node
+  checks pass on the join. Not yet pictured here. Its next job is written:
+  `docs/briefs/storm-look.md` (the critic's gap 2: the storm dark below with a bright tower,
+  a rain veil, the land darkened; the fair clouds from below fewer and bigger).
+- Running here: the trees' layers and triangles at two low views over the wood, this build
+  against beba48b (`scripts/overdraw.mjs`); two close-ups of the foliage at the phone's
+  density (`fov=21`: 24 pixels a degree, as 1 440 rows over 60 degrees); a cold review of the
+  trees in motion (lists against the shader's cut, the solids' hand-over).
+
 ### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 
 **Who is working now.** The owner said "Continue" in the session of branch
