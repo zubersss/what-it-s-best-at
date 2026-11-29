@@ -63,9 +63,11 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   (classes 1 to 5) changes; open country, and with it the opening place's nearest 290 trees,
   is the same to the last number (`scripts/wood-stands-test.mjs`). **Behaviour changes**: in
   woods 3 in a hundred of the trees are gone (glades), most trees of a wood are of another
-  kind and height than before (stands), groves of cherry stand inside woods. **Known gap**: a
-  glade's floor is still the wood's (litter, the canopy's dim sky light, no grass): the land's
-  map has pixels of 48 m and does not know a glade; the grass's table could ask the same rule.
+  kind and height than before (stands), groves of cherry stand inside woods. ef26cea: the
+  grass asks the trees' own rule (`gladeAt`), so a glade grows the grass and flowers of the
+  wood's edge country. **Known gap**: under that grass a glade's ground is still shaded as
+  the wood's floor near by (litter's colour, the canopy's dim sky light): the land's map has
+  pixels of 48 m and does not know a glade.
   Pictures of it (wood300, 160 m over the wood, air1k, air3k, the opening view) are queued.
 - Running here: the trees' layers and triangles at two low views over the wood, this build
   against beba48b (`scripts/overdraw.mjs`); two close-ups of the foliage at the phone's
