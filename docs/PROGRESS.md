@@ -105,9 +105,34 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   governor's `trees-far` and `tree-leaves` steps take the near meshes back: what all this
   costs there is for the big benchmark (its stop over the wood at dawn is the first of these
   two views; the rows `tree-solid-off`, `trees-far`).
-- Running here (17:00 UTC): pictures of the join on the frozen build of 9bbb9ac (wood300, 160 m
-  over the wood, air1k, air3k, the opening view); then two close-ups of the foliage at the
-  phone's density (`fov=21`: 24 pixels a degree, as 1 440 rows over 60 degrees).
+- bccadf1: **the glades by a rule a shader can work out** (`life/glade.js`: a sum of plain
+  waves, the same in JavaScript and `gladeGlsl()`), so the ground's raised canopy can open
+  where the trees stand back; the grass asks it too (a glade grows the wood's edge country's
+  grass and flowers). fee701a: **a crown in flower is a rounded mass** (pale top, deep sides, a
+  dome's rim dark under its petals; `docs/shots/join-2026-11-29/cherries_90m_fee701a.png`).
+  d9b231d: **a bare tree has a crown top** (two more crown-top pictures, the broadleaf's and
+  the blossom tree's boughs and twigs alone, `CROWN_BARE`; the trees' picture made again):
+  with the stands the opening spring has groves of bare aspen, which from above were a
+  clearing strewn with sticks.
+- a72cd9b: **the land helper's far land merged** (0b1c656: the air's own light paler and
+  warmer over a long path from the air, `look.aloft.pale`; far slopes in two tones with one
+  shade colour; the snow line cut; the rock bands gone from the air; `src/render/fromAir.js`,
+  `scripts/from-air-test.mjs`). Its pairs are good for the plain and the lake's far shore;
+  the mountain's shade is still blots on round normals (asked next: planes cut along the
+  land's ridges). Its water (bands of depth, the wind on it, the sky by the angle, the Sun's
+  path) is in the code; its pairs are to come.
+- **The join pictured** (`docs/shots/join-2026-11-29/`, bccadf1): the opening view keeps its
+  look; the clouds beyond 900 m are clean; **the cloud within 900 m is still a grey blurred
+  slab** (air1k: sent to the sky helper, with the spires on the heaps' tops seen in the land
+  helper's mountain pair); **from 160 m the ground between the near trees is a bright lawn
+  and beyond the line it is the dark between the crowns** (two woods; sent to the wood
+  helper as "one answer for the ground under a wood looked down on", before the roof); the
+  wood's lightest fifth against its darkest is 1.3 to 1 (asked: 2 to 1, warm against cool).
+  `smoke --no-bench` passes on the frozen build of fee701a.
+- **The link waits** for the ground under the wood (it makes the 240 m line plainer than on
+  the owner's present link) and is to carry the request for the big benchmark.
+- Running here (18:15 UTC): a close-up of the foliage at the phone's density; the shadows of
+  the near trees from the air, before and after; the bare grove from above.
 
 ### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 
