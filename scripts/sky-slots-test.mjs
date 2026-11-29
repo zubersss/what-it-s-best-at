@@ -5,8 +5,14 @@
 // minutes) and nothing headless or in Node saw it, since Node blends the bytes themselves.
 // Here the field runs with a renderer that only keeps count: which snapshot's bytes each
 // texture was last written with, and which textures each blend read.
-//   node scripts/sky-slots-test.mjs [--break reslot]
+// Then the field with a worker that takes half a second a snapshot, as a phone's does: the maps
+// must keep up with a clock at x60, x600 and x3600, forwards and backwards, and a jump of the
+// clock must be seen as one (the new field faded in over two seconds, and only the pair round
+// the new time asked for).
+//   node scripts/sky-slots-test.mjs [--break reslot|slow|nojump]
 // --break reslot numbers the slots again at every arrival, as it was: the check must fail.
+// --break slow: the old lead (half a second of the clock's rate), one strip a frame, nothing asked ahead.
+// --break nojump: the rate taken with the frame's own step in it before the jump test, as it was.
 let wall = 0;
 Object.defineProperty(globalThis, 'performance', { value: { now: () => wall }, configurable: true });
 const { SkyField, SLOTS } = await import('../src/sky/skyField.js');
@@ -68,5 +74,51 @@ blends = wrong = 0; first = null;
 for (const jump of [36000, -90000]) { t += jump; for (let k = 0; k < 400; k++) frame(t += 1); }
 check(blends > 0 && wrong === 0, `after two jumps of the clock: the same (${blends} blends, ${wrong} wrong${first ? ', first ' + first : ''})`);
 check(field.slots.length <= SLOTS && new Set(field.slots.map((q) => q.slot)).size === field.slots.length, `no two held snapshots share a texture (${field.slots.map((q) => q.slot).join(', ')})`);
+
+// ---- a worker that takes its time: fast clocks, and a jump ------------------------------------------
+const MAKE = 500, FRAME = 1000 / 30;
+const world2 = { ...haven };          // (the field at its own size: 40 strips a snapshot)
+function slowField() {
+  const lg = [], f = new SkyField(fakeRenderer(lg));
+  if (BREAK === 'slow') f.faults.slow = true;
+  if (BREAK === 'nojump') f.faults.rateFirst = true;
+  f.setWorld(world2, { preset: 'fair', origin: haven.scene.start });
+  const one = f.producer.snapshot(0), q = { pending: null, asked: [] };
+  f.worker = { postMessage(m) { if (m.kind === 'snap') { q.pending = { t: m.t, due: wall + MAKE }; q.asked.push(m.t); } }, terminate() {} };
+  const step = (t, rate) => {
+    wall += FRAME; lg.length = 0;
+    if (q.pending && wall >= q.pending.due) { const p = q.pending; q.pending = null; f._arrive(p.t, { ...one, t: p.t }); }
+    f.update(t, rate);
+    return lg.length > 0 && f.pair && f.pair[0] <= t && t <= f.pair[1];
+  };
+  return { f, q, step };
+}
+for (const rate of [60, 600, 3600, -600, -3600]) {
+  const { f, q, step } = slowField();
+  let t2 = 1890000, good = 0, n = 0, gap = 0, worst = 0;
+  for (let k = 0; k < 30 * 36; k++) {
+    const ok = step(t2 += rate * FRAME / 1000, rate);
+    if (k < 30 * 6) continue;                    // (six seconds to begin with)
+    n++; if (ok) { good++; gap = 0; } else { gap += FRAME / 1000; worst = Math.max(worst, gap); }
+  }
+  check(good / n > 0.9 && worst < 1.0, `the clock at x${rate} for half a minute: the maps are of the clock's own moment in ${(100 * good / n).toFixed(0)} % of frames (longest without: ${worst.toFixed(2)} s; ${q.asked.length} snapshots asked, a step of ${f._step()} s)`);
+}
+{
+  const { f, q, step } = slowField();
+  let t2 = 1890000;
+  for (let k = 0; k < 30 * 8; k++) step(t2 += FRAME / 1000, 1);
+  const before = q.asked.length;
+  t2 += 7200;                                    // a bookmark two hours on
+  let low = 1, firstBlend = null, full = null;
+  for (let k = 0; k < 30 * 8; k++) {
+    const ok = step(t2 += FRAME / 1000, 1);
+    low = Math.min(low, f.fade);
+    if (ok && firstBlend == null) firstBlend = wall;
+    if (firstBlend != null && full == null && f.fade >= 1) full = wall;
+  }
+  const after = q.asked.slice(before), far = after.filter((x) => Math.abs(x - t2) > 600).length, took = full != null ? (full - firstBlend) / 1000 : NaN;
+  check(low < 0.05 && took > 1.5 && took < 2.6, `a jump of two hours is seen as a jump: the new field fades in over ${Number.isFinite(took) ? took.toFixed(2) : '?'} s (from ${low.toFixed(2)})`);
+  check(after.length >= 2 && after.length <= 4 && far === 0, `after it only the pair round the new time is asked for (${after.length} snapshots, ${far} of them far from the clock)`);
+}
 console.log(failed ? `${failed} FAILED` : 'all passed');
 process.exit(failed ? 1 : 0);

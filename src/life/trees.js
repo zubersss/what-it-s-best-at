@@ -45,6 +45,11 @@ export const ASK_ABOVE = 1.6;
 // What a texel of the trees' picture is (its blue: 0 a leaf, a half a petal, 1 wood): ONE
 // rule, used by the near trees' picture and shadow passes and by the far forest
 // (life/farForest.js imports it). Written in two places, the two crossed over twice.
+// What the trees' material is compiled with. OWN_CLOUD_SHADOW: a tree takes the clouds' shade at
+// its own place (vCloud, the shade atlas), so directSun must not also dim it by uWeather.x, the
+// shade at the traveller's feet: every wood in view went dark as the traveller walked into a
+// cloud's shadow, and trees in that shadow were shaded twice (scripts/sky-review-test.mjs).
+export const treeDefines = () => ({ ...atmosphereDefines(), OWN_CLOUD_SHADOW: 1 });
 export const TREE_WOOD = /* glsl */`
 bool treeWood(vec3 cut) { return cut.b > 0.75; }`;
 
@@ -292,7 +297,7 @@ export class Trees {
         #define vCloud vBits.z
         #define vSnow vBits.w`;
     this.material = new THREE.ShaderMaterial({
-      name: 'Trees', glslVersion: THREE.GLSL3, defines: atmosphereDefines(), uniforms: this.shared, side: THREE.DoubleSide,
+      name: 'Trees', glslVersion: THREE.GLSL3, defines: treeDefines(), uniforms: this.shared, side: THREE.DoubleSide,
       vertexShader: /* glsl */`
 #define HAZE_UV 1
 ${LIGHTING_PARS}

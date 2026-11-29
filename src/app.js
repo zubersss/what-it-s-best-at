@@ -1546,7 +1546,7 @@ export class App {
     // (the sky's passes before the main picture is begun, each into a target of its own: the
     // clouds' shadow map for trees and the grass's far clumps, the cloud volume's small picture,
     // laid over the ground further down: nothing interrupts the main picture, sky/skySystem.js)
-    const cloudFar = this.sky.beforeScene({ renderer, post, rig, worldRadius: world.radius, time: this.terrain.shared.uWave.value.z, treesWanted: this.farForest.shown || this.trees.reach > 0 || this.grass.keepClumps > 0 });
+    const cloudFar = this.sky.beforeScene({ renderer, post, rig, worldRadius: world.radius, time: this.terrain.shared.uWave.value.z, treesWanted: this.farForest.shown || this.trees.reach > 0 || this.grass.keepClumps > 0, lander: this.lander?.position || null });   // (lander: its place, the shade probe's third texel)
     // (the light on the grass: a small table of it, worked out once here instead of in every pixel of every blade)
     this.grass.renderLight(renderer, rig.camera);
     prof.mark(9);
