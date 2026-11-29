@@ -444,21 +444,18 @@ float farCrownShade(vec4 cr, bool stand) {
 }
 float farCrownTilt(bool stand) { return stand ? 0.2 : 0.3; }
 // THE DARK BETWEEN CROWNS: where the far trees' crowns stand on the canopy (looked down on,
-// out to where the canopy has crowns of its own, 3 to 4.5 km), the canopy is what shows
-// BETWEEN them, and the gaps of a wood are in the shade of its trees. How much of the Sun a
-// gap keeps is the rule the crowns themselves ask for their neighbours' shadow
-// (life/farTreeForm.js, crownNeighbour: by the wood's cover and the Sun's height), at the
-// depth of a crown's skirt; this gives what is left of the canopy's colour, the shade a
-// little toward the sky's blue, never black. cover: how much of the ground is canopy; tall:
-// the trees' height (m); su: the sine of the Sun's height. (In the colour, not the light:
-// this block writes the canopy's colour. Arithmetic only.)
+// within 2 to 3.5 km), the canopy is what shows BETWEEN them, and the gaps of a wood are in
+// the shade of its trees. How much of the Sun a gap keeps is the rule the crowns themselves
+// ask for their neighbours' shadow (life/farTreeForm.js, crownNeighbour: by the wood's cover
+// and the Sun's height), at the depth of a crown's skirt. cover: how much of the ground is
+// canopy; tall: the trees' height (m); su: the sine of the Sun's height. It is taken from the
+// Sun's light on the canopy (the land's shadow there, which block 1 hands on), not from its
+// colour: taken from the colour, a wood already under a cloud's shade was darkened a second
+// time, and its crowns, cut-out pictures the canopy shows through, went dull with it.
+// Arithmetic only.
 uniform float uCrownTones;      // 1: this, 0: the canopy between the far trees as lit as their crowns, as before (?debug=crowntonesoff)
 ${CROWN_GLSL}
-vec3 farGapShade(float cover, float tall, float su) {
-  float left = min(crownNeighbour(0.45 * tall, cover, su), 0.85);
-  float k = 0.6 + 3.5 * max(su, 0.0);          // (the Sun's light against the sky's on a leaf)
-  return ((left * k + 1.0) / (k + 1.0)) * mix(vec3(0.86, 1.0, 1.1), vec3(1.0), left);
-}
+float farGapShade(float cover, float tall, float su) { return min(crownNeighbour(0.45 * tall, cover, su), 0.85); }
 // The grass the ground wears beyond its blades, and under them: dry 0..1, grain: a read of
 // the detail tile (0..1).
 // THE STEPPE FROM ABOVE: from 90 m up no blade is drawn, and the grass was one even ochre.
@@ -899,7 +896,7 @@ void main() {
       // far trees are too thin on the canopy to be its light: the wood from 1 km up, 3 km off
       // at 15 degrees, went to dark teal blotches with no crowns in them)
       float kGap = uCrownTones * shellW * smoothstep(0.12, 0.7, dot(V, up)) * smoothstep(250.0, 500.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
-      if (kGap > 0.0) albedo *= mix(vec3(1.0), farGapShade(vShell, canopyTall, dot(up, uSunDir)), kGap);
+      if (kGap > 0.0) { float left = farGapShade(vShell, canopyTall, dot(up, uSunDir)); shadow *= mix(1.0, left, kGap); ao *= mix(1.0, 0.85, kGap * (1.0 - left)); }          // (and a little less of the sky: a gap is a hollow)
     }
     ao *= mix(1.0, 0.72 + 0.5 * clamp(c1.b + c2.b, -0.4, 0.5), vShell * ownC);
     // (the clumps: their light and shade on whatever colour the wood has there, its own or,
