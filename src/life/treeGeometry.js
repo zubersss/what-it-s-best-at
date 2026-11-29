@@ -228,7 +228,7 @@ class Shape {
 // nothing cut out); the domes are cards of the trees' picture (aLeaf 3). 30 to 90 triangles.
 // (how many lumps round the crown, how wide each against its bunches' reach, and whether the
 // crown has a lump at its middle as well: a broad crown is one mass, a pine's or an aspen's is not)
-const SOLID_LUMPS = [0, 4, 2, 2, 2, 2, 0, 4, 2], SOLID_WIDE = [1, 0.85, 0.95, 0.95, 0.95, 0.9, 1, 0.6, 0.95], SOLID_CORE = [0, 0, 1, 1, 1, 1, 0, 0, 1];
+const SOLID_LUMPS = [0, 6, 2, 2, 2, 2, 0, 5, 2], SOLID_WIDE = [1, 1.0, 0.95, 0.95, 0.95, 0.9, 1, 0.8, 0.95], SOLID_CORE = [0, 0, 1, 1, 1, 1, 0, 0, 1];
 // (which crown-top picture a shape's domes carry: needles, leaves, blossom; as its rosette's)
 const SOLID_TOP = [null, CROWNS.P, CROWNS.L, CROWNS.T, CROWNS.U, CROWNS.J, null, CROWNS.S, CROWNS.B];
 function solidOf(near, arch, R) {
@@ -310,7 +310,11 @@ function solidOf(near, arch, R) {
     // bunches' own heights, one over another, are a crown with depth and a leafy outline; as
     // bare faceted lumps the broad crowns were folded paper beside the trees' own pictures.
     // (Being the picture, they turn, thin and flower with the tree as its other cards do.)
-    const n = 8, round = !!SOLID_CORE[arch], turn = R() * TAU, h = Math.max(l.hi - l.lo, l.r * 0.5), c = [l.c[0] * 0.7 + crown[0] * 0.3, l.lo - h * 0.2, l.c[2] * 0.7 + crown[2] * 0.3];
+    // (how far a dome hangs: no more than so much of its reach. A pine's or an aspen's bunches
+    // span metres of height, and caps as deep as that were steep tents: from above green maple
+    // leaves, the picture drawn out along their sides. A pine's cap is a shallow cluster of
+    // needle bursts at the bunch's top; a broad crown's dome keeps a side, to four fifths of its reach.)
+    const n = 8, round = !!SOLID_CORE[arch], turn = R() * TAU, h = Math.min(Math.max(l.hi - l.lo, l.r * 0.5), l.r * (round ? 0.8 : 0.4)), c = [l.c[0] * 0.7 + crown[0] * 0.3, l.hi - h * 1.4 - l.r * 0.3, l.c[2] * 0.7 + crown[2] * 0.3];
     const [u0, v0, u1, v1] = crownRect(SOLID_TOP[arch]), um = (u0 + u1) / 2, vm = (v0 + v1) / 2, pt = turn + R() * TAU;
     const uvAt = (a, f) => [um + Math.cos(a + pt) * f * (u1 - u0) / 2, vm + Math.sin(a + pt) * f * (v1 - v0) / 2];
     const apex = [l.c[0], l.hi, l.c[2]], sh = [], rim = [], uS = [], uR = [], reach = l.r * 1.12;

@@ -802,7 +802,21 @@ as Earth is; what differs is where the maps come from.
   the close radius, never more often than a fifth of a second of travel), and a tree's far
   card inside the near radius is cut in the vertex shader, so no tree near the eye is ever
   given a coarser make than its distance asks (`node scripts/trees-near-test.mjs`;
-  `node scripts/tree-build-cost.mjs` times a making). Beyond the radius a tree is thrown
+  `node scripts/tree-build-cost.mjs` times a making). **A tree's distance is to the nearest
+  point of its stem's line, foot to top** (`treeLod.js` `treeD2`, the lists and the shader's
+  cut alike): on the ground that is the distance along the ground; for an eye in the air it
+  is the distance to the crown, so a flier low over a wood has full trees under it (measured
+  to the foot, a crown 20 m under an eye 50 m over the wood's floor was its far make).
+  **Looked down on, a tree of the far list is its solid make** (`treeGeometry.js`, `solidOf`,
+  made from the tree's own middle mesh; `farTreeForm.js` has the angles; a fir is tiers of
+  jagged cones, a broad crown shallow domes, a pine six shallow caps), growing out of each
+  mass's middle as its upright pictures draw in, by the angle from the eye's place to the
+  tree. The domes and the far makes' rosettes carry **the crown tops**: each tree shape's
+  own middle mesh drawn from straight above into the trees' picture (`treeAtlasGen.js`,
+  `addCrownTops`: eight of them, the sprays cut out, lighter the higher in the crown; a
+  closed crown's middle filled with its own foliage drawn in and turned, lower and darker).
+  They were three discs drawn by rule, and read from the air as lily pads. Sheets:
+  `node scripts/tree-preview.mjs --solid [--down 35]`. Beyond the radius a tree is thrown
   out of the picture, the far forest's to draw. Bark is a rule on each tube's own
   coordinates, filtered to its mean where a furrow is smaller than a pixel; the shadow
   pass draws a tree's cards whole whatever the eye's angle (a shadow is the tree seen

@@ -872,6 +872,16 @@ finished benchmark leaves its text in `window.__benchResult`.
   says "is" a thing, the fine ground decides where it ends; and what is let through must be
   joined to the thing (the ground under the level all the way to a lake cell: without that
   test water stood 8 m deep beyond the lip a lake spills over). Seen only from the air.
+- "How far is the tree" has two answers once the eye leaves the ground. Every tree's make was
+  chosen by the distance to its FOOT: a flier 50 m over a wood's floor had crowns 20 m under
+  the eye, all of them far makes, and three rounds of work on "the trees from above" polished
+  the far make without anyone asking why a crown that near was one. Measure to the nearest
+  part of the thing (`treeLod.js` `treeD2`), and when a thing looks poor from a new place,
+  ask first which of its makes is being drawn there (the picture's own count: "2454 trees,
+  15k triangles" is six a tree).
+- A picture laid on a form is only as good as the picture: the solid makes' domes carried
+  discs drawn by rule and were lily pads. Draw such pictures from the thing itself (its own
+  mesh from that side), as the whole-tree pictures are.
 - The same thing drawn three ways must take its season from one answer (near meshes, whole
   tree pictures, the far forest): bare aspens were full green crowns from 60 m on for as
   long as only the nearest mesh asked. And a rule's colours must be looked at after

@@ -48,6 +48,19 @@ review's parts 1, 3, 4, 5 against today's code, mended with checks; sky C's 519e
 stay here. Since the join: d9bb64e, **the crown tops drawn from the trees' own meshes** (the
 solid makes' domes carried drawn discs: lily pads; sheets in `docs/shots/trees-above/`).
 
+**The trees from above, here, 2026-11-29** (pictures in the scratchpad until the set is whole;
+sheets in `docs/shots/trees-above/`):
+- d9bb64e: the crown tops drawn from the trees' own meshes (eight, `addCrownTops`);
+- 8c81555: **a tree is as near as its nearest part** (`treeLod.js` `treeD2`): from 90 m over
+  the mist lake's shore every tree was a far make ("2454 trees, 15k triangles"), from 55 m
+  too, because the distance was to the foot. Now at 55 m: 80k triangles, the pines and
+  cherries under the flier are trees (`low45`: `lat=-58.68&lon=26.99&alt=545&heading=250&pitch=-35&t=5`).
+  At 90 m the crowns are 62 m and more away: still the solid makes, as they should be;
+- f1adfe2: a pine's caps shallow and six, an aspen's five (they were steep tents: green maple
+  leaves from 60 degrees down).
+To do: the owner's dawn view, 300 m and 1 km over the wood, the floor; the two motion cases
+(`haven_wood_sink`, `haven_wood_over`); the layers counted (`scripts/overdraw.mjs`).
+
 **Next, in this order** (the owner's order): (1) the trees from above finished: the owner's view
 before and after from this head, full and at the floor, the layers counted, the two motion
 cases, then whatever the pictures show; (2) what else is dark or poor from the air (the plains,
