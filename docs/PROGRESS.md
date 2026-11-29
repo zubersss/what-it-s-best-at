@@ -28,6 +28,13 @@ storm pale and flat, the fair clouds wallpaper, staircase outlines; (3) far plai
 than near, mountains as stains; (4) water and mist as empty slabs; (5) near foliage fuzzy from
 low height, no Sun in frame.
 
+**Helpers since the link (13:50 UTC; with this session, the owner's four)**: the sky helper
+goes on (`session_01XG1DZ5LptxT8KJ3M4B21ho`, `ccr-aa39490a-sky-air`: the heaps; then the
+storm's look, the critic's gap 2); `session_01XG1DZ42mux7Fz6wnfXdPwP` (`ccr-aa39490a-wood-above`,
+brief `wood-from-above-3.md`: the far forest from 300 m to 2 km, gap 1);
+`session_01XG1DZ7Cnko1LKh2uZML4dx` (`ccr-aa39490a-land-water`, brief `land-water-from-air.md`:
+gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two tones.
+
 ### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 
 **Who is working now.** The owner said "Continue" in the session of branch
