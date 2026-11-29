@@ -86,9 +86,12 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   (936 000 vertices a frame for none that could show); a solid and its near mesh covered
   different ground at the 60 m line. The behaviour changes are listed at the end of that
   file. Held by `scripts/trees-motion-test.mjs` (the shader's own lines) and
-  `tree-solid-test`. **The far forest's halves are the wood helper's**: no shadow from trees
-  150 to 240 m from the eye seen from the air (the most visible of all), its own pinch and
-  bare trees, the governor's thinning beginning at the line.
+  `tree-solid-test`. **The far forest's halves were fixed here too, later the same day** (to
+  keep the wood helper on the wood's look): the shadow of a near tree 150 to 240 m from the
+  eye, seen from the air, is the far forest's shadow quad where the near map has faded (the
+  most visible of all: a shadowless ring that travelled with the flier); its own pinch and
+  bare trees; the governor's thinning eased in over the 180 m beyond the line. Not pictured
+  yet: a view from 150 m over parkland at a low Sun is the one to take.
 - **The count** (`scripts/overdraw.mjs`, 880 x 412; today's build of bcbafbe against beba48b,
   the build before the trees from above): 90 m over the wood at dawn the near trees hand over
   183 542 triangles (was 14 724) in 1.23 layers a pixel (was 1.28), the far forest 932 606
