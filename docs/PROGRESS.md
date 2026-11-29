@@ -131,8 +131,16 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   `smoke --no-bench` passes on the frozen build of fee701a.
 - **The link waits** for the ground under the wood (it makes the 240 m line plainer than on
   the owner's present link) and is to carry the request for the big benchmark.
-- Running here (18:15 UTC): a close-up of the foliage at the phone's density; the shadows of
-  the near trees from the air, before and after; the bare grove from above.
+- **The foliage at the phone's density** (`foliage_at_phone_density_55m_fee701a.png`: 55 m over
+  the wood, `fov=21`, which is the phone's 24 pixels a degree): the critic's "fuzzy and
+  smeared, not finely cut" is true there. The crowns' outlines are cut clean; what is soft is
+  their inside: trees 60 to 150 m off are a picture 512 pixels tall drawn up to twice its size
+  on the phone (a 25 m tree 60 m off is 1 100 pixels tall there), and the patches of tone laid
+  over it (`leafCells`) are soft blobs. Not taken up yet (the critic's fifth gap; a picture of
+  it takes this machine half an hour): the cures to weigh are patches with a cut edge at a
+  leaf's own scale, or the near meshes further out on Sharp.
+- Running here (18:30 UTC): the shadows of the near trees from the air, before and after; the
+  bare grove from above.
 
 ### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 
