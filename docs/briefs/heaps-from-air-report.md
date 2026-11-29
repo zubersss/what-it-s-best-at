@@ -223,19 +223,39 @@ any tone was changed); the "before" of the others is the same page with
 
 ### By count (`scripts/heap-count.mjs`: the march compiled to count, in the real game at `shot=air3k`)
 
-COUNT_PLACEHOLDER
+| at `shot=air3k`, a line of sight on average | steps | texture reads | passes over the main picture |
+|---|---|---|---|
+| the march as it was (every ray twice) | about 76 | about 189 | 6 |
+| the march, its double steps mended | 38.2 | 94.3 | 6 |
+| **the heaps as a surface** | 33.7 | 106.2 | 8 here (3 to 8 by the weather, below) |
+
+The surface reads an eighth more than the mended march and 44 % less than the march as it was.
 
 - The surface's own tile: 19 steps and 60 reads a line of sight on average (29 % of the lines
   end on cloud), where the three slices of the march it replaces made 7 steps each and 47 reads
   between them once mended (and twice that before).
-- Sheets laid over the main picture: SHEETS_PLACEHOLDER
+- **Passes over the main picture: NOT yet "no more" in wet weather, and I say so plainly.** The
+  march lays 6 sheets whatever the weather. The surface lays its own, the two slices of the
+  first 900 m, and for each of the three slices behind it that a deck, a storm cell or rain can
+  stand in, that slice's sheet and the part of the surface in its distances after it: **3 on a
+  fair day, 4 to 7 with one or two such slices, 8 with all three.** The noon view has all three
+  (light rain falls from a deck within 5 km of the eye): 8 against 6. The two more are passes
+  that read the small picture and throw the pixel away, no shading; whether they cost anything
+  is the phone's to say (the benchmark's row `heaps-march`). If they do, the cure is known and
+  not done: lay the three sheets first and the surface once, each of its pixels reading the
+  sheets that stand in front of it and laying `F*ha + (1 - Fa)*h` over what is there (F the
+  sheets in front, h the heap): exact, 6 passes, three more reads a pixel of heap.
 - **A slice of the sheets that no sheet can stand in is neither marched nor laid** (the texels of
   the field's maps within reach, each by the nearest and farthest its slab can be from the eye:
   `hullBoundsJS`'s rings; all three count while a storm cell or rain is within reach), and the
   part of the surface that lay in its distances is laid with the next slice's. Before this the
   count failed its own rule at the noon view: one faint sheet somewhere within reach had all
-  three slices and three parts of the surface laid, 8 passes over the picture where the march
-  had 6.
+  three slices and three parts of the surface laid. Three things were counting for all three
+  slices and now count only for those they can reach: a faint sheet anywhere within reach, a
+  raining storm cell anywhere within 200 km, a deck's rain anywhere within reach. And standing
+  still the place was asked once, before the field's snapshots had arrived, and never again:
+  the march's bounds were the 25 looks' and not the texels' in every picture taken from a
+  bookmark (asked again now until the snapshots are at hand).
 - What it does NOT show: the phone. The benchmark's cost test has the row `heaps-march` for
   that; the first form of this work would have read more than the mended march and this count
   is what said so, three times, until it did not.
