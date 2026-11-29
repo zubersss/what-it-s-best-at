@@ -163,7 +163,7 @@ In `docs/shots/sky-fixes/` (880 x 412 at 1.25, the reference shape, unless said)
   phone's limits (16 textures), none failed to compile.
 - Every picture above ran the shader checks of `scripts/lib/glLimits.mjs` too (the Haven ones
   compile the trees' new define, the atlas's writer and the thinned shade).
-- `./scripts/all-node-checks.sh`: 40 of 40 at f71a623 (and again at the final head, below).
+- `./scripts/all-node-checks.sh`: 40 of 40 at f71a623, and again on the final merged head (with the owning branch's f1adfe2 in).
 - `npm run worlds -- --only earth,moon` (frozen build of 6c7da0d): **the Moon passes all four
   checks** (opens and settles in 518 s, ground drawn, no errors, 55 shaders within a phone's
   limits). **Earth passes three of four**: ground drawn (139 patches), no errors in the page,
