@@ -821,8 +821,15 @@ as Earth is; what differs is where the maps come from.
   **Looked down on, a tree of the far list is its solid make** (`treeGeometry.js`, `solidOf`,
   made from the tree's own middle mesh; `farTreeForm.js` has the angles; a fir is tiers of
   jagged cones, a broad crown shallow domes, a pine six shallow caps), growing out of each
-  mass's middle as its upright pictures draw in, by the angle from the eye's place to the
-  tree. The domes and the far makes' rosettes carry **the crown tops**: each tree shape's
+  mass's middle, whole by the middle of the band of angles, and only then do its upright
+  pictures and its crown's top draw in (`farTreeForm.js` `solidGrow`, `cardKeep`: one rule
+  with the far forest; crossed by one share both were half size in the middle), by the angle
+  from the eye's place to the tree. A tree in flower is not bare (its solid stands); a bare
+  tree has no solid and keeps its upright pictures at every angle. Each shape's solids are
+  handed over only up to the last tree of its list that can show one (`_lookDown`). Seen from
+  above a solid covers what its near mesh covers, within a sixth (`tree-solid-test`). In the
+  shadow pass nothing that shapes a tree reads where the eye is. (`node scripts/trees-motion-test.mjs`
+  holds these by the vertex shader's own lines; `docs/briefs/trees-motion-review.md`.) The domes and the far makes' rosettes carry **the crown tops**: each tree shape's
   own middle mesh drawn from straight above into the trees' picture (`treeAtlasGen.js`,
   `addCrownTops`: eight of them, the sprays cut out, lighter the higher in the crown; a
   closed crown's middle filled with its own foliage drawn in and turned, lower and darker).

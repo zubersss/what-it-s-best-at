@@ -894,6 +894,20 @@ finished benchmark leaves its text in `window.__benchResult`.
   long as only the nearest mesh asked. And a rule's colours must be looked at after
   everything the look does to them (`paintLeaf`, `farGreen` pulled gold toward olive).
 
+- Two makes of one thing that cross over by a share (one times g, the other times 1 - g) are
+  both half size in the middle: every tree pinched to half and grew back as one flew past it.
+  Let the one be whole before the other begins to go (`solidGrow`, `cardKeep`). And a gate
+  asked two ways on the two sides of a line (bare by the leaves gone; bare by the leaves gone
+  and not in flower) is a step at the line: a cherry in flower was a plate inside 240 m and a
+  dome beyond. Have your own work read cold as well as a helper's: ten such faults of the
+  trees in motion were found in half an hour by one reviewer with replays in Node
+  (`docs/briefs/trees-motion-review.md`), after a day of pictures and two motion runs that
+  had shown none of them; and make the checks ask the shader's own text
+  (`scripts/lib/treesInNode.mjs`), not a copy of it by hand.
+- A wood is where its trees stand before it is how they are lit: three rounds on "the wood
+  from above" worked on the crowns' light while every site of a wood was filled and the kinds
+  were mixed tree by tree (an even rug by rule). Draw the thing from straight above by kind
+  first (`scripts/wood-sketch.mjs`, two seconds).
 - A threshold worked out from a number that already holds the thing it tests can never fire
   (the sky field's jump test took the clock's rate with the jump in it): test against the
   value from before. And a rule that asks its neighbours needs THEIR neighbours whole: a list
