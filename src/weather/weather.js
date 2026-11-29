@@ -37,7 +37,7 @@
 import * as THREE from 'three';
 import { localFrame } from '../core/ephemeris.js';
 import { makeSkyAt } from './sky/format.js';
-import { STORM, setStorm, stormLight, stormGrade, cloudOverhead, boltFlicker, boltReturns, FLASH_CEILING } from './storm.js';
+import { STORM, setStorm, stormLight, stormGrade, cloudOverhead, channelNearest, boltFlicker, boltReturns, FLASH_CEILING } from './storm.js';
 
 const RAD = Math.PI / 180;
 const SOUND = 343;                   // m/s
@@ -60,6 +60,7 @@ export class Weather {
     this.place = [0, 0, 0];                  // the traveller, planet axes (m): the strokes are placed against it
     this.own = false; this.takesStrikes = false; this.bolts = null;
     this.sky = null; this.mPerDeg = 111195; this._at = makeSkyAt(); this._bolts = [];
+    this.land = null;                        // () => the game's height source (the sky system hands it over): the ground a stroke ends on
     this.overAll = false;                    // (a test's fault put back: the storm's hold at any height, scripts/sky-review-test.mjs)
   }
 
@@ -231,16 +232,35 @@ export class Weather {
     }
     this._flashLight(sunE);
   }
-  // a strike's place in planet axes: the foot of a stroke to the ground, else the flash itself
+  // A strike's place in planet axes: where its light inside the cloud is (the base over a stroke to
+  // the ground, else the flash itself).
   _posOf(s) { const r = this.radius + (s.ground ? s.h1 : 0.5 * (s.h0 + s.h1)); return [s.x * r, s.y * r, s.z * r]; }
-  _distOf(s) { const q = this._posOf(s), c = this.place; return Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]); }
+  // How far a strike is from the traveller: to the nearest point of its channel for a stroke to
+  // the ground (storm.js, channelNearest), to the flash itself in the cloud. (baseOnly: a test's
+  // fault put back - everything measured to the cloud's base.)
+  _nearOf(s, h0 = s.h0, out = [0, 0, 0]) {
+    if (!s.ground || this.baseOnly) { const q = this._posOf(s); out[0] = q[0]; out[1] = q[1]; out[2] = q[2]; return out; }
+    return channelNearest(this.place, s.x, s.y, s.z, this.radius, h0, s.h1, out);
+  }
+  _distOf(s) { const q = this._nearOf(s), c = this.place; return Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]); }
+  // The ground where a stroke strikes, m above the sea: the drawn ground's own height there
+  // (`land`: the game's height source, handed over by the sky system), never under the sea. The
+  // field knows the land at 1.5 km a texel: by its height one stroke in twelve ended more than
+  // 100 m in the air over a valley, or inside a hillside. Asked once a stroke.
+  _groundOf(s) {
+    const hs = s.ground && this.land ? this.land() : null;
+    if (!hs || this.fieldGround) return s.h0;
+    const g = hs.height(s.x, s.y, s.z, 30);
+    return Number.isFinite(g) ? Math.min(Math.max(g, 0), s.h1 - 200) : s.h0;
+  }
   _flashOf(s) {
     const pos = this._posOf(s), seed = (s.seed >>> 0) / 4294967296, life = boltReturns(seed).life;
-    const c = this.place, dist = Math.hypot(pos[0] - c[0], pos[1] - c[1], pos[2] - c[2]);
-    // the light comes from where the channel is: a stroke to the ground lights it from low down
+    const h0 = this._groundOf(s), near = this._nearOf(s, h0), c = this.place, dist = Math.hypot(near[0] - c[0], near[1] - c[1], near[2] - c[2]);
+    // (pos: the light inside the cloud; near and dist: the channel's nearest point - the thunder
+    // and the light on the land - kept up as the traveller moves, _flashLight)
     return {
-      strike: s, pos, dir: new THREE.Vector3(), dist, power: s.power, age: 0, life, ground: !!s.ground, seed, held: false,
-      h0: s.h0, h1: s.h1, x: s.x, y: s.y, z: s.z,
+      strike: s, pos, near, dir: new THREE.Vector3(), dist, power: s.power, age: 0, life, ground: !!s.ground, seed, held: false,
+      h0, h1: s.h1, x: s.x, y: s.y, z: s.z,
     };
   }
   // the age at which a flash is at its brightest (a held picture of one)
@@ -253,7 +273,9 @@ export class Weather {
     let sum = 0, best = null, bv = -1;
     this._bolts.length = 0;
     for (const f of fs) {
-      f.dir.set(f.pos[0] - c[0], f.pos[1] - c[1], f.pos[2] - c[2]);
+      if (f.strike) this._nearOf(f.strike, f.h0, f.near);
+      const q = f.near || f.pos;
+      f.dir.set(q[0] - c[0], q[1] - c[1], q[2] - c[2]);
       f.dist = f.dir.length() || 1; f.dir.divideScalar(f.dist);
       const flick = boltFlicker(f.age, f.seed);
       // (for an instant a stroke three kilometres off lights the land about as full sunlight does)

@@ -203,6 +203,7 @@ export class SkySystem {
     this.fog = parts.fog ?? new FogSheet(renderer);                  // (sky B)
     // (the mist asks the page's own height function what stands under it: fogSheet.js _land)
     if (this.fog && 'land' in this.fog) this.fog.land = () => this.terrain?.hs || null;
+    if (this.weather && 'land' in this.weather) this.weather.land = () => this.terrain?.hs || null;      // (the ground a stroke of lightning ends on)
     this.lenses = parts.lenses ?? new Lenticulars(renderer);         // (sky B)
     // (sky C: the shade map's own probe, in the sky's frame order: drawn after the atlas, in beforeScene)
     this.probe = parts.probe ?? this.treeShade.probe ?? stubPart('probe');

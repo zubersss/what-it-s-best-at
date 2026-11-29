@@ -5,6 +5,8 @@
 //   node scripts/sky-review-test.mjs --break <fault>  one fault put back:
 //        twice     the trees' material compiled without OWN_CLOUD_SHADOW (the clouds' shade taken
 //                  at the tree and again at the traveller's feet)
+//        base      thunder and the flash's light measured to the cloud's base, not the channel
+//        landfoot  a stroke's foot on the weather's coarse land, not the drawn ground
 //        switch    nothing of the shade reset on a world switch
 //        ratehold  the saving cloud-shade-rate holding the middle window back a frame after its lattice stepped
 //        earthsky  the probe's sky channel taken on a world with no field (Earth's sky light forced to 1)
@@ -389,6 +391,37 @@ const fieldLive = (on) => { SKY_UNIFORMS.uSkyLow.value[1] = R; SKY_UNIFORMS.uSky
   const h1 = skyShadeJS(heap, noise, u, P, sunUp)[0], h0 = skyShadeJS(heap, noise, u, P, sunUp, { heaps: false })[0];
   check(d1 === 1 && d0 === 1 && h0 === 0, `a deck's shade stays whole (${d1} -> ${d0}); a heap's own goes (${h1.toFixed(2)} -> ${h0})`);
   fieldLive(false);
+}
+
+// ---- 12. thunder comes from the stroke's channel, and the stroke ends on the drawn ground -------
+{
+  const GROUND = 300, BASE = 1800, DRAWN = 140;          // (the field's land there, the cloud's base, the drawn ground)
+  const c0 = [Math.cos(la0) * Math.cos(lo0), Math.cos(la0) * Math.sin(lo0), Math.sin(la0)], east = [-Math.sin(lo0), Math.cos(lo0), 0];
+  const strikeAt = (m) => { const d = [c0[0] + east[0] * m / R, c0[1] + east[1] * m / R, c0[2] + east[2] * m / R], l = Math.hypot(...d); return { x: d[0] / l, y: d[1] / l, z: d[2] / l, h0: GROUND, h1: BASE, ground: true, power: 1, seed: 123456789, t: 1000 }; };
+  const run = (m) => {
+    const wx = new Weather(); wx.setWorld(haven);
+    if (BREAK === 'base') wx.baseOnly = true;
+    wx.land = () => ({ height: () => DRAWN });
+    if (BREAK === 'landfoot') wx.fieldGround = true;
+    const rig = { pos: new THREE.Vector3(c0[0], c0[1], c0[2]).multiplyScalar(R + DRAWN + 2), agl: 2 };
+    const here = makeSkyAt();
+    wx.update(rig, 1 / 30, SUN5, 180, 1, { t: 1000.01, tPrev: 999.98, field: { on: true, strikes: () => [] }, here, cells: [], strikes: [strikeAt(m)], world: haven, R, noClouds: false });
+    const th = wx.thunder[0], f = wx.flashes[0];
+    return { delay: th ? th.at - wx.time : NaN, dist: f ? f.dist : NaN, foot: f ? f.h0 : NaN };
+  };
+  const a = run(500), b = run(3000);
+  // (worked out here on its own: the channel is upright, so from the ground beside it the nearest point is its foot)
+  const due = (m) => m / 343;
+  check(Math.abs(a.delay - due(500)) < 0.15 && Math.abs(b.delay - due(3000)) < 0.15, `a stroke 500 m off is heard after ${a.delay.toFixed(2)} s (${due(500).toFixed(2)} s by its distance; it was 3.8 s to the cloud's base), one 3 km off after ${b.delay.toFixed(2)} s (${due(3000).toFixed(2)})`);
+  check(Math.abs(a.dist - 500) < 20, `and its light on the land falls off from the channel (${a.dist.toFixed(0)} m), not from the base`);
+  check(a.foot === DRAWN, `the stroke ends on the drawn ground (${a.foot} m above the sea; the field's land there says ${GROUND})`);
+  // the ribbon is anchored there
+  const wx = new Weather(); wx.setWorld(haven); wx.land = () => ({ height: () => DRAWN }); if (BREAK === 'landfoot') wx.fieldGround = true;
+  const rig = { pos: new THREE.Vector3(c0[0], c0[1], c0[2]).multiplyScalar(R + DRAWN + 2), agl: 2 };
+  wx.update(rig, 1 / 30, SUN5, 180, 1, { t: 1000.01, tPrev: 999.98, field: { on: true, strikes: () => [] }, here: makeSkyAt(), cells: [], strikes: [strikeAt(800)], world: haven, R, noClouds: false });
+  const bolt = new Bolt(G); bolt.update(wx, 2, 1);
+  const an = bolt.slots.find((q) => q.flash)?.anchor;
+  check(!!an && Math.abs(Math.hypot(...an) - (R + DRAWN)) < 1, `and its ribbon stands on it (${an ? (Math.hypot(...an) - R).toFixed(0) : '?'} m)`);
 }
 
 console.log(failed ? 'FAILED' : 'all passed');

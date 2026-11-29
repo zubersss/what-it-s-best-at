@@ -60,6 +60,16 @@ export function stormGrade(here) {
   return Math.min(1, 0.85 * storm + 0.5 * ss(0.55, 0.95, here.overcast > 0 ? here.overcast : 0));
 }
 
+// The point of a stroke's channel nearest a place (planet axes, m): the channel runs along the
+// unit direction (x, y, z) from the ground (R + h0) up to the cloud's base (R + h1). Thunder
+// arrives first from there, and the land is lit from there: measured to the base alone, a
+// stroke 500 m off on the ground was heard after 3.8 s instead of 1.5.
+export function channelNearest(place, x, y, z, R, h0, h1, out = [0, 0, 0]) {
+  const along = place[0] * x + place[1] * y + place[2] * z, r = Math.min(R + Math.max(h0, h1), Math.max(R + Math.min(h0, h1), along));
+  out[0] = x * r; out[1] = y * r; out[2] = z * r;
+  return out;
+}
+
 // ---- lightning's own clock ------------------------------------------------------------------
 
 // A stroke flickers: the first stroke, then 2 to 4 return strokes down the same channel over
