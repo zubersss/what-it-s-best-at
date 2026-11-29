@@ -245,8 +245,9 @@ export const marchStepsJS = (want) => Math.max(2, Math.floor(want + 0.5));
 // (m), wet: [] } — wet[j] is set where a texel's sheet can stand between z[j] and z[j + 1] from
 // the eye: its slab's nearest and farthest points, with a texel's diagonal to spare across (read
 // between four texels, a place has a sheet only if one of the four has) and `go` across and up
-// and down. A slice no sheet can stand in is neither marched nor laid.
-export const RING_SHEET = 3;
+// and down. A slice no sheet can stand in is neither marched nor laid. rings.rain ([]; optional):
+// the same for the rain falling from a base to the ground, where the snapshot's B map says it rains.
+export const RING_SHEET = 3, RING_RAIN = 4;
 export function hullBoundsJS(snaps, lat, lon, span, R, rings = null) {
   let lo = 255, hi = 0, heap = 0, thick = 0, any = false, sheet = 0;
   const sl = Math.sin(lat), cl = Math.cos(lat);
@@ -274,14 +275,24 @@ export function hullBoundsJS(snaps, lat, lon, span, R, rings = null) {
       if (h > heap) heap = h;
       if (sh >= 2 && sn.A[o + 3] > thick) thick = sn.A[o + 3];
       if (sh > sheet) sheet = sh;
-      if (rings && sh >= RING_SHEET) {
+      // (RING_RAIN: the byte of 0.05 mm/h, under which the volume draws no deck's rain at all: cloudVolume.js, rainNear)
+      const wetB = rings && rings.rain && sn.B ? sn.B[o + 2] >= RING_RAIN : false;
+      if (rings && (sh >= RING_SHEET || wetB)) {
         const la = (0.5 - (j + 0.5) / H) * Math.PI, lo2 = (i + 0.5) / W * TWO_PI;
         const d = R * Math.acos(clamp(sl * Math.sin(la) + cl * Math.cos(la) * Math.cos(lo2 - lon), -1, 1));
         const bs = b * ENC.BASE_STEP, tp = bs + sn.A[o + 3] * ENC.THICK_STEP * (C.SHEET_TOP + C.SHEET_LUMP), al = rings.alt;
         const ringD = Math.hypot(Math.PI * R / H, TWO_PI * R * cl / W) + rings.go, ringH = rings.go + 50;
-        const hmin = Math.max(0, (al < bs ? bs - al : al > tp ? al - tp : 0) - ringH), hmax = Math.max(Math.abs(al - bs), Math.abs(al - tp)) + ringH;
-        const smin = Math.hypot(Math.max(0, d - ringD), hmin), smax = Math.hypot(d + ringD, hmax);
-        for (let k = 0; k + 1 < rings.z.length; k++) if (smax > rings.z[k] && smin < rings.z[k + 1]) rings.wet[k] = true;
+        if (sh >= RING_SHEET) {
+          const hmin = Math.max(0, (al < bs ? bs - al : al > tp ? al - tp : 0) - ringH), hmax = Math.max(Math.abs(al - bs), Math.abs(al - tp)) + ringH;
+          const smin = Math.hypot(Math.max(0, d - ringD), hmin), smax = Math.hypot(d + ringD, hmax);
+          for (let k = 0; k + 1 < rings.z.length; k++) if (smax > rings.z[k] && smin < rings.z[k + 1]) rings.wet[k] = true;
+        }
+        // (the rain of a deck: from its base down to the ground)
+        if (wetB) {
+          const hmin = Math.max(0, al - bs - ringH), hmax = Math.max(al, Math.abs(al - bs)) + ringH;
+          const smin = Math.hypot(Math.max(0, d - ringD), hmin), smax = Math.hypot(d + ringD, hmax);
+          for (let k = 0; k + 1 < rings.z.length; k++) if (smax > rings.z[k] && smin < rings.z[k + 1]) rings.rain[k] = true;
+        }
       }
     }
   }

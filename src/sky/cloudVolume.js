@@ -1229,9 +1229,9 @@ export class CloudVolume {
     const held = snaps && pair ? [snaps.get(pair[0]), snaps.get(pair[1])].filter((x) => x && x.A) : [];
     if (held.length) {
       // (and which of the sheets' three slices a sheet can stand in: the others are neither marched nor laid)
-      const rings = { alt: r - R, z: [...CELL_Z, reach], go: PLACE_GO, wet: CELL_Z.map(() => false) };
+      const rings = { alt: r - R, z: [...CELL_Z, reach], go: PLACE_GO, wet: CELL_Z.map(() => false), rain: CELL_Z.map(() => false) };
       const bb = hullBoundsJS(held, Math.asin(cam.z / r), Math.atan2(cam.y, cam.x), reach * 1.1 + PLACE_GO, R, rings);
-      this.sheetIn = bb ? rings.wet : null;
+      this.sheetIn = bb ? rings.wet : null; this.rainIn = bb && held.every((x) => x.B) ? rings.rain : null;
       if (bb) { lo = bb.base; loHi = bb.baseHi; hi = bb.top; sheetMost = Math.max(sheetMost, bb.sheet); }
     }
     const b = this.bounds;
@@ -1246,7 +1246,7 @@ export class CloudVolume {
     // frame. Asked once at the start and never again while the traveller stood still, the bounds
     // stayed the looks' and every slice was marched and laid for good: scripts/heap-count.mjs
     // counted 8 passes over the noon view where 5 were due.)
-    if (!held.length) { this.sheetIn = null; this._placeAt = null; }
+    if (!held.length) { this.sheetIn = null; this.rainIn = null; this._placeAt = null; }
   }
 
   // The world's coarse elevation (its first bundled raster: whole-world, Int16 metres), for
@@ -1434,14 +1434,14 @@ export class CloudVolume {
   // was laid) and depth written where a tower in it is nearly solid, and after each the part of
   // the surface that lies in that slice's own distances: so a heap is behind the rain and the
   // decks that are nearer than its slice, and a heap behind a tower is hidden.
-  // Which of the three slices behind the surface's tile hold anything: all of them while a deck
-  // is raining within reach; else those a storm cell or its rain reaches into (its centre
+  // Which of the three slices behind the surface's tile hold anything: those a deck's rain can
+  // fall in, those a storm cell or its rain reaches into (its centre
   // within its own reach of the slice's distances) and those a sheet can stand in (place()). As a
   // number for the march (1, 2 and 4 for the three), and slice by slice for the lay.
   // (A raining cell anywhere within 200 km once counted for all three: the noon view, a cell far
   // off behind the traveller, laid 8 passes over the picture where the march had 6.)
   _wetIn(j) {
-    if (this.shafts === 2) return true;
+    if (this.shafts === 2 && (!this.rainIn || this.rainIn[j])) return true;
     const cz = this.uniforms.uCellZ.value, a = cz[j], b = cz[j + 1];
     if (this.cellSpans && this.cellSpans.some((c) => c[0] - c[1] < b && c[0] + c[1] > a)) return true;
     return this.sheetNear && (!this.sheetIn || this.sheetIn[j]);

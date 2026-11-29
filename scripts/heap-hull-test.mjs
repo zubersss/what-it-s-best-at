@@ -22,7 +22,7 @@ import { cloudNoiseData } from '../src/sky/cloudNoiseData.js';
 import { SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, steerQuat, skyRiseOf, skyLowJS, skyToLowJS, skyLowOfJS, skyLowSheetDepthJS } from '../src/sky/skyGlsl.js';
 import { Steer } from '../src/weather/sky/steer.js';
 import { HULL, HULL_GLSL, hullLowJS, hullSightJS, hullBoundsJS, hullTurnJS, marchStepsJS, hullStretchJS, sheetStandJS, SHEET_STAND_GLSL, BENT_LOOKS, BENT_K } from '../src/sky/heapHull.js';
-import { FIELD_GLSL } from '../src/weather/sky/format.js';
+import { FIELD_GLSL, ENC } from '../src/weather/sky/format.js';
 import { skyLowDensityJS } from '../src/sky/skyGlsl.js';
 import { shaftStreakQJS } from '../src/sky/cloudLook.js';
 import haven from '../src/worlds/haven.js';
@@ -288,10 +288,11 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
   // WHICH SLICES A SHEET CAN STAND IN (hullBoundsJS's rings): a slice the rings call empty is neither
   // marched nor laid, so no sheet's cloud may be found in one (--break rings: asked for an eye 6 km off)
   {
-    let dry = 0, wrong = 0, eyes = 0, wetN = 0, wetHit = 0;
+    let dry = 0, wrong = 0, eyes = 0, wetN = 0, wetHit = 0, rainHit = 0, rainWrong = 0;
+    const mapsB = sampler2D(snap.B, snap.width, snap.height, 4);
     for (let e = 0; e < 120; e++) {
       const la = LAT + (rnd() - 0.5) * 6 * D, lo = LON + (rnd() - 0.5) * 8 * D, alt = 500 + 5000 * rnd(), Fe = frame(la, lo), eye = add([0, 0, 0], Fe.up, R + alt);
-      const z = [900, 3000, 7500, REACH], rings = { alt, z, go: 300, wet: [false, false, false] };
+      const z = [900, 3000, 7500, REACH], rings = { alt, z, go: 300, wet: [false, false, false], rain: [false, false, false] };
       hullBoundsJS([snap], la + (BREAK === 'rings' ? 6000 / R : 0), lo, REACH * 1.1 + 300, R, rings);
       eyes++;
       // (the eye may have gone 300 m since the rings were asked)
@@ -305,10 +306,18 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
             hit = m.sheet > 0.03 && !m.gap && m.y > 0 && m.y < m.share * 0.8;
           }
           if (rings.wet[k]) { wetN++; if (hit) wetHit++; } else { dry++; if (hit) wrong++; }
+          // (and the rain: under a base, where the field's B map says it rains)
+          let wetHere = false;
+          for (let tt = z[k] + 50; tt < z[k + 1] && !wetHere; tt += 150) {
+            const pp = add(eye2, dir, tt), rr = Math.hypot(pp[0], pp[1], pp[2]), up = pp.map((x) => x / rr);
+            const uv = [Math.atan2(up[1], up[0]) / (2 * Math.PI), Math.acos(up[2]) / Math.PI];
+            wetHere = Math.pow(2, mapsB.sample(uv)[2] * 255 / ENC.RAIN_K) - 1 > 0.05 && rr - R < maps.A.sample(uv)[2] * 255 * ENC.BASE_STEP && rr > R;
+          }
+          if (rings.rain[k]) { if (wetHere) rainHit++; } else if (wetHere) rainWrong++;
         }
       }
     }
-    check(dry >= 200 && wetHit >= 50 && wrong === 0, `a slice the rings call empty holds no sheet: ${dry} stretches of empty slices from ${eyes} eyes on a fair morning (${wetHit} of the ${wetN} stretches of slices that may hold one do meet a sheet), ${wrong} with a sheet's cloud on them`);
+    check(dry >= 200 && wetHit >= 50 && wrong === 0 && rainWrong === 0, `a slice the rings call empty holds no sheet: ${dry} stretches of empty slices from ${eyes} eyes on a fair morning (${wetHit} of the ${wetN} stretches of slices that may hold one do meet a sheet), ${wrong} with a sheet's cloud on them; rain met on ${rainHit} stretches of slices that may hold it and on ${rainWrong} of those called dry`);
   }
   check(far >= 30 && early <= 0.1 * far && late <= 0.1 * far && out === 0, `a slice whose cloud begins well inside it is laid there, not where the slice begins: of ${far} such stretches under the front, ${early} are laid over two looks too near and ${late} over a look too far (a tenth allowed each); none outside its slice`);
 }
