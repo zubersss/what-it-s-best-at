@@ -22,6 +22,27 @@ changes behaviour.
   The sky helper and the land helper are as in the section below.
 - The machine here restarted at 21:23 UTC in the middle of a picture (the dawn view on the
   link's build): the queue was picked up from its log.
+- af9a532: the fresh wood helper's first roof merged (62bc5f5: a crown pattern on the canopy
+  by the share of far trees not drawn; `debug=roofoff`, `scripts/roof-test.mjs`): it changes
+  next to nothing yet, and the helper says why (where the wood looks worst, 440 to 600 m, no
+  tree is left out: the trees themselves cover a fifth of the ground from above). It was told
+  yes to a roof by the cover the canopy claims less what the drawn trees give; to ask first
+  whether the far firs stand at full height at 35 degrees down; that far bare stands are dark
+  violet specks (near they are pale lace) and glades are lime patches
+  (`docs/shots/join-2026-11-29/wood300_df9b4f3.png`).
+- Checked on the frozen build of df9b4f3: `smoke --no-bench`, the opening view (kept), the
+  wood from 400 m.
+- 2f7d55d: **the sky helper's closing work merged** (`HEAPS-AIR-DONE`, 7a77aa6: a deck's top
+  lit from where the line of sight entered it, a heap's underside with a light rim, the
+  sheets' slices laid where their cloud stands (the front's view changes on purpose), its
+  motion numbers; all 48 Node checks pass). Left by it: the march within 900 m (the grey slab
+  from 1 km), the spires, Earth's two rules. **A fresh sky session has the storm**:
+  `session_01XG1DZ46jnWXNf5Cwq5ujPK` on `ccr-aa39490a-sky-storm`, from
+  `docs/briefs/storm-look.md` (its "Where the sky stands" lists the three left-overs first).
+  The join's smoke and five views are being taken here on the frozen build of 2f7d55d.
+- **The account's seven-day usage shows a warning** (`get_session`: `rate_limit_info`
+  `allowed_warning`, no overage in use): helpers and this session may stop when the limit is
+  reached. No paid overage is to be used without the owner's word; the owner is to be told.
 - **Next link** (task): the roof, the near cloud and the storm, the mountain's faces, the
   water's pairs; then the big benchmark is asked for.
 
