@@ -794,8 +794,10 @@ as Earth is; what differs is where the maps come from.
   in water or above the tree line; beside rivers and lakes the trees that follow water.
   **A closed wood is not an even rug** (forest proper, classes 1 to 5; open country is mixed
   tree by tree and every site by its chance, as it was): by noises of the place it has
-  glades (`GLADE`: openings 40 to 120 m where the trees stand back, few in most of a wood,
-  many in its glade country), stands (`STAND`: each kind of the mix that does not flower
+  glades (`life/glade.js`, `gladeAt`: a sum of plain waves through the world, so the page and
+  a shader work out the same answer from a place alone, `gladeGlsl()`; openings 40 to 120 m
+  where the trees stand back, few in most of a wood, many in its glade country; the grass asks
+  it too, and a glade grows the wood's edge country's grass and flowers), stands (`STAND`: each kind of the mix that does not flower
   leans its own way round a circle between two noises 230 m to a cell, so one kind leads
   for a couple of hundred metres and its opposite is all but absent; a stand is taller or
   lower by its age) and, as everywhere, the trees that flower in drifts and groves

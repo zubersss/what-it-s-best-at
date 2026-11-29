@@ -19,6 +19,7 @@
 import { loadWorld } from './lib/loadWorld.mjs';
 import { setMadeCover } from './lib/madeCover.mjs';
 import { treeBlock, blockDeg, blockLon, TREE_FLOATS, GLADE, STAND, gladeAt } from '../src/life/treeBlock.js';
+import { gladeGlsl } from '../src/life/glade.js';
 import { SPECIES } from '../src/life/cover.js';
 
 const BREAK = (() => { const i = process.argv.indexOf('--break'); return i > 0 ? process.argv[i + 1] : null; })();
@@ -90,6 +91,17 @@ const now = wood();
   check(BREAK === 'noglade' || (inGlade === 0 && lost === 0), `the glades others are told of are the trees' own: ${inGlade} trees stand where gladeAt says a glade, ${lost} stood back where it says wood`);
   check(share > 0.02 && share < 0.09 && together / Math.max(1, goneList.length) > 0.9,
     `glades: ${(100 * share).toFixed(1)} in a hundred of the forest's ${forest.length} trees stand back (2 to 9), ${(100 * together / Math.max(1, goneList.length)).toFixed(0)} in a hundred of them together (three more within 12 m)`);
+}
+// (and the rule as a shader works it out, made into JavaScript from its own text: the ground's
+// raised canopy opens where the trees stand back)
+{
+  const text = gladeGlsl(), m = text.match(/float gladeAt\(vec3 p\) \{([\s\S]*?)\n\}/);
+  if (!m) throw new Error('gladeGlsl() has no gladeAt this test can read: teach the test');
+  const body = m[1].replace(/dot\(p, vec3\(([^)]+)\)\)/g, (x, v) => { const [a, b, c] = v.split(',').map((t) => t.trim()); return `(p[0] * ${a} + p[1] * ${b} + p[2] * ${c})`; }).replace(/\bfloat /g, 'const ').replace(/\bsin\(/g, 'Math.sin(');
+  const glsl = new Function('p', `const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; ${body}`);
+  let worst = 0, n = 0, open = 0; const f32 = Math.fround;
+  for (const [, a] of plain) { if (!a.forest || (n++ % 7)) continue; const p = a.d.map((v) => f32(v * R)), want = gladeAt(a.d[0], a.d[1], a.d[2], R), got = glsl(p); worst = Math.max(worst, Math.abs(got - want)); if (want > 0.5) open++; }
+  check(BREAK === 'noglade' || (open > 20 && worst < 0.02), `the rule as a shader works it out (its own text, the place rounded to a float) is the trees' rule: ${open} places in a glade among those asked, the largest difference ${worst.toFixed(4)} (under 0.02)`);
 }
 // 3. stands
 const leading = (trees) => {

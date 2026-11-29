@@ -9,13 +9,12 @@
 // water grow whatever the class says.
 import { hash3, noise3 } from '../terrain/height/noise.js';
 import { speciesFor, floraFor, pick, treeLine, SPECIES } from './cover.js';
+import { GLADE, gladeAt } from './glade.js';
+export { GLADE, gladeAt };
 
-// A closed wood's glades and stands (see treeBlock). size, country, ageSize: metres to a cell of
-// the noises; few, many: the noise's level over which a glade opens, in most of a wood (2 in a
-// hundred places) and in its glade country (12); edge: how wide the thinning at a glade's rim;
-// lean: how strongly a kind leads in its own stand (e to this, at the noise's full); age: a
-// stand's height, give or take this share.
-export const GLADE = { size: 110, country: 480, few: 0.78, many: 0.67, edge: 0.05 };
+// A closed wood's stands (see treeBlock; its glades: life/glade.js). size, ageSize: metres to a
+// cell of the noises; lean: how strongly a kind leads in its own stand (e to this, at the
+// noise's full); age: a stand's height, give or take this share.
 export const STAND = { size: 230, lean: 5.0, ageSize: 310, age: 0.3 };
 
 export const BLOCK_DEG = 0.001;
@@ -78,7 +77,7 @@ export function treeBlock(hs, bi, bj, spacing = 7, nominal = BLOCK_DEG, salt = 4
     const px = d[0] * R, py = d[1] * R, pz = d[2] * R;
     dens *= 0.55 + 0.9 * (0.5 + 0.5 * noise3(px / 140 + 3.7, py / 140, pz / 140 - 1.1));
     // (and a closed wood has glades: openings some 40 to 120 m across where no tree stands, few
-    // in most of a wood, many in some stretches of it (half a kilometre across). Only in forest
+    // in most of a wood, many in some stretches of it (a kilometre or two across). Only in forest
     // proper: open country is open already, and its trees are each seen alone. Seen from the
     // air an unbroken wood was "an even rug"; its banks keep their trees, see `near` below.)
     const forest = cls >= 1 && cls <= 5 || GLADE.everywhere === true;          // (everywhere: a fault put in by scripts/wood-stands-test.mjs)
@@ -175,18 +174,6 @@ export function treeTile(hs, ti, tj, blocks = 8, spacing = 7, lo = 0, hi = 1, no
 
 // pick (life/cover.js) with the weight of the species that flower times `drift`.
 function smoothstep01(x) { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); }
-// How much of a glade a place in forest proper is: 0 in the wood, 1 where no tree stands (the
-// rim between thins). dx, dy, dz: the place's direction from the world's centre (a unit
-// vector); R: the world's radius (the place is taken on the datum's sphere, whatever its
-// height: a height of 600 m would shift it by 600 m on a world 250 km in radius). The trees
-// ask here, and the grass (life/grass.js: a glade is a small meadow, not a wood's floor), so
-// the two agree.
-export function gladeAt(dx, dy, dz, R) {
-  const px = dx * R, py = dy * R, pz = dz * R;
-  const gl = 0.5 + 0.5 * noise3(px / GLADE.size - 2.3, py / GLADE.size + 6.1, pz / GLADE.size + 0.7), part = 0.5 + 0.5 * noise3(px / GLADE.country + 9.1, py / GLADE.country - 3.3, pz / GLADE.country + 4.4);
-  return smoothstep01((gl - (GLADE.few - (GLADE.few - GLADE.many) * smoothstep01((part - 0.45) / 0.2))) / GLADE.edge);
-}
-
 // One of a weighted list by a number in 0..1, the weights leaning with the place: a kind that
 // flowers by `drift` (its drifts and groves), any other by the stand it stands in (sa, sb: two
 // noises of the place in -1..1, both 0 in open country: the plain weights).
