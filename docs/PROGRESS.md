@@ -54,6 +54,19 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   checks pass on the join. Not yet pictured here. Its next job is written:
   `docs/briefs/storm-look.md` (the critic's gap 2: the storm dark below with a bright tower,
   a rain veil, the land darkened; the fair clouds from below fewer and bigger).
+- 769590f: **a closed wood has glades, stands and groves of blossom** (`life/treeBlock.js`
+  `GLADE`, `STAND`; Haven's forest mixes take a little cherry and blackthorn). Why: the critic's
+  "even rug, no clearings, one colour, blossom in one string along the shore" was in the
+  placing itself, seen in two seconds once the trees were drawn from above by kind
+  (`scripts/wood-sketch.mjs`; the pair is `docs/shots/trees-above/wood_sketch_stands_glades_pair.png`):
+  every site of a wood was filled and the kinds were mixed tree by tree. Only forest proper
+  (classes 1 to 5) changes; open country, and with it the opening place's nearest 290 trees,
+  is the same to the last number (`scripts/wood-stands-test.mjs`). **Behaviour changes**: in
+  woods 3 in a hundred of the trees are gone (glades), most trees of a wood are of another
+  kind and height than before (stands), groves of cherry stand inside woods. **Known gap**: a
+  glade's floor is still the wood's (litter, the canopy's dim sky light, no grass): the land's
+  map has pixels of 48 m and does not know a glade; the grass's table could ask the same rule.
+  Pictures of it (wood300, 160 m over the wood, air1k, air3k, the opening view) are queued.
 - Running here: the trees' layers and triangles at two low views over the wood, this build
   against beba48b (`scripts/overdraw.mjs`); two close-ups of the foliage at the phone's
   density (`fov=21`: 24 pixels a degree, as 1 440 rows over 60 degrees); a cold review of the

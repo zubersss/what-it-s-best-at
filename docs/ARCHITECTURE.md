@@ -792,6 +792,17 @@ as Earth is; what differs is where the maps come from.
 - **`treeBlock.js`** (in the terrain workers, job `trees`): the trees of a block of 0.001
   degrees: a jittered site every 7 m, taken by the class's chance, less on slopes, never
   in water or above the tree line; beside rivers and lakes the trees that follow water.
+  **A closed wood is not an even rug** (forest proper, classes 1 to 5; open country is mixed
+  tree by tree and every site by its chance, as it was): by noises of the place it has
+  glades (`GLADE`: openings 40 to 120 m where the trees stand back, few in most of a wood,
+  many in its glade country), stands (`STAND`: each kind of the mix that does not flower
+  leans its own way round a circle between two noises 230 m to a cell, so one kind leads
+  for a couple of hundred metres and its opposite is all but absent; a stand is taller or
+  lower by its age) and, as everywhere, the trees that flower in drifts and groves
+  (`pickDrift`). The far forest's tiles are these trees, so the wood seen from the air has
+  them too; the ground's raised canopy beyond the far forest does not.
+  `node scripts/wood-sketch.mjs` draws a place's trees from above by kind in two seconds;
+  `node scripts/wood-stands-test.mjs` holds the promises.
 - **`trees.js`**: keeps the blocks within `radius` (240 m) of the traveller, asks for the
   nearest missing one when a worker is idle, and builds instance lists: one mesh per
   shape and make (`treeGeometry.js`: the close make, a skeleton of tapering limbs and
