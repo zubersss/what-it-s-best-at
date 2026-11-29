@@ -103,6 +103,9 @@ function packLook(sp, tl) {
 const PACK_LEAF = SPECIES.map((sp) => pack(sp.leaf)), PACK_TRUNK = SPECIES.map((sp) => pack(sp.trunk));
 
 
+// What the far forest's materials are compiled with. OWN_CLOUD_SHADOW: a far tree takes the
+// clouds' shade where it stands (vShade), never also the traveller's (life/trees.js, treeDefines).
+export const farForestDefines = (cells) => ({ ...atmosphereDefines(), OWN_CLOUD_SHADOW: 1, CELLS: cells });
 export class FarForest {
   // trees: the Trees (its tree shapes' far meshes say where each picture is in the atlas,
   // and its season and leaf colours are used here); terrain: the Terrain.
@@ -466,7 +469,7 @@ ${LIGHTING_PARS}
         if (uShadow.y > 0.5) col = vec3(dot(col, vec3(0.6))) * mix(vec3(0.1, 0.3, 3.0), vec3(3.0, 0.4, 0.1), vShade);
         fragColor = vec4(col * uExposure, 1.0);
       }`;
-    this.defines = { ...atmosphereDefines(), CELLS: this.cells };
+    this.defines = farForestDefines(this.cells);
     this.mesh = new THREE.Group();          // every tile's mesh hangs here
     this.pool = [];
     for (let i = 0; i < POOL; i++) this.pool.push(this._slot());
