@@ -82,10 +82,7 @@ export function treeBlock(hs, bi, bj, spacing = 7, nominal = BLOCK_DEG, salt = 4
     // proper: open country is open already, and its trees are each seen alone. Seen from the
     // air an unbroken wood was "an even rug"; its banks keep their trees, see `near` below.)
     const forest = cls >= 1 && cls <= 5 || GLADE.everywhere === true;          // (everywhere: a fault put in by scripts/wood-stands-test.mjs)
-    if (forest) {
-      const gl = 0.5 + 0.5 * noise3(px / GLADE.size - 2.3, py / GLADE.size + 6.1, pz / GLADE.size + 0.7), part = 0.5 + 0.5 * noise3(px / GLADE.country + 9.1, py / GLADE.country - 3.3, pz / GLADE.country + 4.4);
-      dens *= 1 - smoothstep01((gl - (GLADE.few - (GLADE.few - GLADE.many) * smoothstep01((part - 0.45) / 0.2))) / GLADE.edge);
-    }
+    if (forest) dens *= 1 - gladeAt(d[0], d[1], d[2], R);
     if (dens <= 0.004 && cls !== 7 && cls !== 10 && cls !== 16 && cls !== 12) continue;        // (dry open classes still have trees along their rivers: asked below)
     const h = hs.height(d[0], d[1], d[2], 4);
     if (hs.waterDepth > 0) continue;
@@ -178,6 +175,18 @@ export function treeTile(hs, ti, tj, blocks = 8, spacing = 7, lo = 0, hi = 1, no
 
 // pick (life/cover.js) with the weight of the species that flower times `drift`.
 function smoothstep01(x) { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); }
+// How much of a glade a place in forest proper is: 0 in the wood, 1 where no tree stands (the
+// rim between thins). dx, dy, dz: the place's direction from the world's centre (a unit
+// vector); R: the world's radius (the place is taken on the datum's sphere, whatever its
+// height: a height of 600 m would shift it by 600 m on a world 250 km in radius). The trees
+// ask here, and the grass (life/grass.js: a glade is a small meadow, not a wood's floor), so
+// the two agree.
+export function gladeAt(dx, dy, dz, R) {
+  const px = dx * R, py = dy * R, pz = dz * R;
+  const gl = 0.5 + 0.5 * noise3(px / GLADE.size - 2.3, py / GLADE.size + 6.1, pz / GLADE.size + 0.7), part = 0.5 + 0.5 * noise3(px / GLADE.country + 9.1, py / GLADE.country - 3.3, pz / GLADE.country + 4.4);
+  return smoothstep01((gl - (GLADE.few - (GLADE.few - GLADE.many) * smoothstep01((part - 0.45) / 0.2))) / GLADE.edge);
+}
+
 // One of a weighted list by a number in 0..1, the weights leaning with the place: a kind that
 // flowers by `drift` (its drifts and groves), any other by the stand it stands in (sa, sb: two
 // noises of the place in -1..1, both 0 in open country: the plain weights).

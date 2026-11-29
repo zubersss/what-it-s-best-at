@@ -18,7 +18,7 @@
 // Fails (exit 1) on any broken promise; --break puts a fault in to see its check fail.
 import { loadWorld } from './lib/loadWorld.mjs';
 import { setMadeCover } from './lib/madeCover.mjs';
-import { treeBlock, blockDeg, blockLon, TREE_FLOATS, GLADE, STAND } from '../src/life/treeBlock.js';
+import { treeBlock, blockDeg, blockLon, TREE_FLOATS, GLADE, STAND, gladeAt } from '../src/life/treeBlock.js';
 import { SPECIES } from '../src/life/cover.js';
 
 const BREAK = (() => { const i = process.argv.indexOf('--break'); return i > 0 ? process.argv[i + 1] : null; })();
@@ -45,7 +45,7 @@ function wood() {
       for (let k = 0, q = 0; k < r.count; k++, q += TREE_FLOATS) {
         const X = r.origin[0] + r.trees[q], Y = r.origin[1] + r.trees[q + 1], Z = r.origin[2] + r.trees[q + 2], l = Math.hypot(X, Y, Z);
         const cls = hs.coverAt(X / l, Y / l, Z / l) & 255, tl = Math.asin(Z / l) / rad, to = ((Math.atan2(Y, X) / rad) + 360) % 360;
-        out.set(`${bi}:${bj}:${r.trees[q + 8].toFixed(7)}:${r.trees[q + 7].toFixed(7)}`, { x: (to - lon) * mLon + pi * 1e5, y: (tl - lat) * mLat, sp: r.trees[q + 6], tall: r.trees[q + 3], wide: r.trees[q + 4], forest: cls >= 1 && cls <= 5 });
+        out.set(`${bi}:${bj}:${r.trees[q + 8].toFixed(7)}:${r.trees[q + 7].toFixed(7)}`, { x: (to - lon) * mLon + pi * 1e5, y: (tl - lat) * mLat, sp: r.trees[q + 6], tall: r.trees[q + 3], wide: r.trees[q + 4], forest: cls >= 1 && cls <= 5, d: [X / l, Y / l, Z / l] });
       }
     }
   }
@@ -82,6 +82,12 @@ const now = wood();
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const b of grid.get(`${cx + i}:${cy + j}`) || []) if (b !== a && Math.hypot(b.x - a.x, b.y - a.y) < 12) n++;
     if (n >= 3) together++;
   }
+  // (and the rule others ask, gladeAt by a place's direction and the world's radius, is the
+  // trees' own: the grass makes a glade a meadow by it. No tree stands where it says 1; where
+  // it says 0 no tree stood back.)
+  let inGlade = 0, lost = 0;
+  for (const [k, a] of forest) { const g = gladeAt(a.d[0], a.d[1], a.d[2], R); if (now.has(k) && g >= 1) inGlade++; if (!now.has(k) && g <= 0) lost++; }
+  check(BREAK === 'noglade' || (inGlade === 0 && lost === 0), `the glades others are told of are the trees' own: ${inGlade} trees stand where gladeAt says a glade, ${lost} stood back where it says wood`);
   check(share > 0.02 && share < 0.09 && together / Math.max(1, goneList.length) > 0.9,
     `glades: ${(100 * share).toFixed(1)} in a hundred of the forest's ${forest.length} trees stand back (2 to 9), ${(100 * together / Math.max(1, goneList.length)).toFixed(0)} in a hundred of them together (three more within 12 m)`);
 }
