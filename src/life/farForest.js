@@ -516,7 +516,11 @@ ${LIGHTING_PARS}
         // pictures it is drawn right through the crown's top, and a pale trunk in the Sun was a
         // bright line across every birch and aspen of a wood seen from above. (Not at the line
         // where the trees one walks among take over: it comes in over the 200 m beyond.)
-        if (wood) { float under = smoothstep(0.25, 0.6, dot(V, up)) * smoothstep(uFar.z, uFar.z + 200.0, dFar); sun *= 1.0 - 0.92 * under; open *= 1.0 - 0.5 * under; }
+        // (a BARE tree has no crown over its wood: its boughs and twigs are in the Sun, the pale lace
+        // the near trees show. Darkened as trunks under a crown, a bare stand looked down on from
+        // beyond the near trees was a field of black-violet specks, "burnt stumps", beside the
+        // same trees pale inside the line.)
+        if (wood) { float under = smoothstep(0.25, 0.6, dot(V, up)) * smoothstep(uFar.z, uFar.z + 200.0, dFar) * (1.0 - smoothstep(0.35, 0.5, thin)); sun *= 1.0 - 0.92 * under; open *= 1.0 - 0.5 * under; }
         // (in the shade of the wood a crown is never black: light has come down through the
         // leaves above it, green from the passage)
         vec3 glow = wood ? vec3(0.0) : leafC * sun * (0.07 * smoothstep(0.0, 0.25, dot(up, uSunDir))) * vec3(0.9, 1.2, 0.5);

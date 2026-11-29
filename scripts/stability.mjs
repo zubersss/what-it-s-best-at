@@ -125,6 +125,9 @@ const MOVES = [
   // (the wood from 400 m, docs/briefs/wood-from-above-3.md: level flight over it 400 m up (the height of the view the critic judged, turned to look over the wood), 0.25 m a frame:
   // the far crowns' two tones, their neighbours' shadow and the dark between them must lie still as the eye passes over)
   { id: 'haven_wood_400', world: 'haven', shot: 'wood300', query: 'heading=150', step: { fwd: 0.25 }, stride: 200, slow: true },
+  // (the wood from 160 m, docs/briefs/wood-from-above-4.md: the canopy stands aside for the far trees that are drawn, by the angle it is
+  // looked down at and the distance: level flight 160 m over the wood, nothing may pop where the canopy sinks or where the roof's crowns come in)
+  { id: 'haven_wood_160', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=690&heading=150&pitch=-30&t=5', step: { fwd: 0.5 }, stride: 200, slow: true },
   { id: 'haven_drift_still', world: 'haven', shot: 'ledge', query: '', step: { time: 0.5 }, stride: 600, slow: true },
   { id: 'haven_storm_pass', world: 'haven', shot: 'ledge', query: 'alt=2600&pitch=4&heading=45&t=6&debug=storm', step: { fwd: 1 }, stride: 300, slow: true },
   { id: 'earth_forest_flight', world: 'earth', shot: 'ledge', query: 'lat=36.3&lon=247.9&alt=3000&heading=0&pitch=-25&t=5', step: { fwd: 1.5 }, stride: 300, slow: true },
