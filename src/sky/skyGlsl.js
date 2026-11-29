@@ -114,6 +114,8 @@ export const SKY_UNIFORMS = makeSkyUniforms();
 // (its GLSL and its JS twins are made from these; change them here. The first group is the rule
 // as the game has drawn it; the second the forms the field's cover is cut into, which the volume,
 // the far shell and the shade atlas all take from here.)
+// a heap's depth: m at no cover, and how much more at full cover (SKY_V0.HEAP_DEPTH, HEAP_DEPTH_FULL below are these)
+const SKY_V0_HEAP = [600, 2400];
 export const CLOUD_RULE = Object.freeze({
   FIELD_OFFSET: 0.31, CLUSTER_K: 0.2, CLUSTER_OFFSET: 0.83,     // where the fair-weather field and its clusters are read
   FAIR_MAX: 0.5, FAIR_M0: 0.55, FAIR_M1: 0.45, FAIR_M_EDGE: 0.5, // never a whole cover; more where the day's map has some
@@ -215,11 +217,19 @@ vec3 skyFormQ(vec3 q, vec3 up, float sheetShare) {
 // the part of the layer's depth the sheet fills, y the height in the layer (0 base .. 1 top).
 // The volume marches it, the far shell reads it where the masses are widest, and the shade atlas
 // follows it toward the Sun: one rule.
-float skyLowAtL(highp sampler3D noise, vec3 q, float r, float a, float cover, float sheet, float share, float y, bool fine, float low) {
+// (yh: the height in the HEAP's own depth, skyHeapYK: a heap is as deep as its cover makes it,
+// however deep a sheet makes the layer. Read by the layer's height, a faint sheet 4.6 km thick
+// drew the heaps under it out to 4.6 km: needles on every top, a castle's pinnacles.)
+float skyLowAtLH(highp sampler3D noise, vec3 q, float r, float a, float cover, float sheet, float share, float y, float yh, bool fine, float low) {
   vec2 n = skyMassOf(skyLowNoise2(noise, q, r, a), low);
-  float d = max(skyHeapAtT(n.x, mix(n.x, low, ${glf(C.TOP_LOW)}), skyCarve(cover), cover, y), skySheetAt(n.x, sheet, y, share));
+  float d = max(skyHeapAtT(n.x, mix(n.x, low, ${glf(C.TOP_LOW)}), skyCarve(cover), cover, yh), skySheetAt(n.x, sheet, y, share));
   return fine ? skyEdgeEat(d, n.y) : d;
 }
+float skyLowAtL(highp sampler3D noise, vec3 q, float r, float a, float cover, float sheet, float share, float y, bool fine, float low) {
+  return skyLowAtLH(noise, q, r, a, cover, sheet, share, y, y, fine, low);
+}
+// by how much a height in the layer (0 base .. 1 top) is to be multiplied to be the height in the heap: depth the layer's (m), cover the heaps'
+float skyHeapYK(float depth, float cover) { return depth / min(depth, ${glf(SKY_V0_HEAP[0])} + ${glf(SKY_V0_HEAP[1])} * cover); }
 float skyLowAt(highp sampler3D noise, vec3 q, float r, float a, float cover, float sheet, float share, float y, bool fine) {
   return skyLowAtL(noise, q, r, a, cover, sheet, share, y, fine, skyMassLow(noise, q));
 }
@@ -403,8 +413,8 @@ export function cloudHeapJS(noise, up, m, lo, fair, vol, steer, fine) {
 
 // Its numbers (the GLSL below is made from them; change them here).
 export const SKY_V0 = Object.freeze({
-  HEAP_DEPTH: 600,        // m: a heap's depth at no cover ...
-  HEAP_DEPTH_FULL: 2400,  // ... and how much more at full cover
+  HEAP_DEPTH: SKY_V0_HEAP[0],        // m: a heap's depth at no cover ...
+  HEAP_DEPTH_FULL: SKY_V0_HEAP[1],  // ... and how much more at full cover
   WIDEST: 0.35,           // the share of the low cloud's depth where the heaps are widest (the far shell stands there)
   SHADOW: 0.85,           // a full heap's shade before the world's strength (today's 0.85 smoothstep(0.06, 0.42, heap))
   CRISP0: 0.06, CRISP1: 0.42,
@@ -535,3 +545,5 @@ export function skyShadeLightJS(u, s, h) {
   const top = s[3] * V.TOP_M, below = 1 - sstep(top - V.TOP_SOFT, top + V.TOP_SOFT, h);
   return [(1 - u.uSkyLow[2] * skyShadeCrispJS(s[0]) * below) * s[1], s[2]];
 }
+// (the JS twin of skyHeapYK)
+export const skyHeapYKJS = (depth, cover) => depth / Math.min(depth, SKY_V0_HEAP[0] + SKY_V0_HEAP[1] * cover);
