@@ -240,8 +240,16 @@ export const marchStepsJS = (want) => Math.max(2, Math.floor(want + 0.5));
 //   snaps: [{ A (bytes, four a texel: heap, sheet, base, thickness), width, height }, ...]
 // Returns { base, baseHi, top } (m over the sea) and sheet (the most sheet cover any texel holds),
 // or null where no texel holds low cloud.
-export function hullBoundsJS(snaps, lat, lon, span, R) {
+// rings (optional): { alt: the eye's height over the sea (m), z: the distances from the eye at
+// which the sheets' slices begin and end, wet: [] } — wet[j] is set where a texel's sheet can
+// stand between z[j] and z[j + 1] from the eye (its slab's nearest and farthest points, with
+// RING_D m to spare across for the texel's own width, its neighbour's share of it and the way the
+// traveller goes before this is asked again, and RING_H up and down): a slice no sheet can
+// stand in is neither marched nor laid.
+export const RING_D = 3500, RING_H = 900, RING_SHEET = 3;
+export function hullBoundsJS(snaps, lat, lon, span, R, rings = null) {
   let lo = 255, hi = 0, heap = 0, thick = 0, any = false, sheet = 0;
+  const sl = Math.sin(lat), cl = Math.cos(lat);
   for (const sn of snaps) {
     if (!sn?.A) continue;
     const W = sn.width, H = sn.height, v = (0.5 - lat / Math.PI) * H, dv = span / R / Math.PI * H + 1.5;
@@ -266,6 +274,14 @@ export function hullBoundsJS(snaps, lat, lon, span, R) {
       if (h > heap) heap = h;
       if (sh >= 2 && sn.A[o + 3] > thick) thick = sn.A[o + 3];
       if (sh > sheet) sheet = sh;
+      if (rings && sh >= RING_SHEET) {
+        const la = (0.5 - (j + 0.5) / H) * Math.PI, lo2 = (i + 0.5) / W * TWO_PI;
+        const d = R * Math.acos(clamp(sl * Math.sin(la) + cl * Math.cos(la) * Math.cos(lo2 - lon), -1, 1));
+        const bs = b * ENC.BASE_STEP, tp = bs + sn.A[o + 3] * ENC.THICK_STEP * (C.SHEET_TOP + C.SHEET_LUMP), al = rings.alt;
+        const hmin = Math.max(0, (al < bs ? bs - al : al > tp ? al - tp : 0) - RING_H), hmax = Math.max(Math.abs(al - bs), Math.abs(al - tp)) + RING_H;
+        const smin = Math.hypot(Math.max(0, d - RING_D), hmin), smax = Math.hypot(d + RING_D, hmax);
+        for (let k = 0; k + 1 < rings.z.length; k++) if (smax > rings.z[k] && smin < rings.z[k + 1]) rings.wet[k] = true;
+      }
     }
   }
   if (!any) return null;
@@ -447,37 +463,42 @@ vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a,
 // WHERE A SLICE OF THE SHEETS STANDS on a line of sight (cloudVolume.js lays each of the three
 // slices behind the surface's tile as a sheet bent to this distance, corner by corner of a grid
 // over the view: SHEET_BENT_VERT there says why). BENT_LOOKS looks through the slice, a to b
-// metres from the eye. Each look that stands in a deck's slab adds the deck's body there over the
-// look's length (BENT_K a metre: a veil adds little, a solid deck much); the look at which the sum
-// passes BENT_TAU gives the distance (half a look nearer, never nearer than the slice): a faint
-// veil 3 km off does not bring a solid deck 6 km off forward over the ridge between them. A sum
-// that never gets there: the middle of what was met, by its weight. With no deck, the middle of
-// the looks that stand in rain under a base; with neither, the slice's beginning, as the sheet
-// was always laid.
-export const BENT_LOOKS = 8, BENT_MARGIN = 25, BENT_RAIN = 0.02, BENT_K = 0.02, BENT_TAU = 0.3;
-export function sheetStandJS(maps, R, o, dir, a, b, rainOn) {
+// metres from the eye. Each look that stands in a deck's slab takes the deck's body there over
+// the look's length (BENT_K a metre), and the rain under a base takes a little (BENT_KR): what a
+// look hides of what is behind it. The distance is the MEAN PLACE OF WHAT IS SEEN: each look's
+// place by the share of the line of sight it takes, after the looks in front of it (a solid deck
+// is seen where it begins, the near edge of its first look; a veil at its middle). So a faint
+// veil 3 km off does not bring a solid deck 6 km off forward over the ridge between them, and
+// nothing in the rule switches: the distance moves smoothly as the eye and the weather do (its
+// first form took the first look whose sum passed a mark, and jumped three looks' lengths in
+// five metres of flight where a near veil thinned: a sheet that did that would pop over a
+// ridge). With nothing met, the slice's beginning, as the sheet was always laid.
+export const BENT_LOOKS = 8, BENT_MARGIN = 25, BENT_RAIN = 0.2, BENT_K = 0.02, BENT_KR = 1 / 6000;
+// (seen: if given, seen.a is set to how much of the line of sight the slice's sheets and rain take)
+export function sheetStandJS(maps, R, o, dir, a, b, rainOn, seen = null) {
   const len = b - a, half = 0.5 * len / BENT_LOOKS;
-  let tDeck = Infinity, rainSum = 0, rainN = 0, tau = 0, wSum = 0, wT = 0;
+  let through = 1, sum = 0, sumT = 0;
   for (let i = 0; i < BENT_LOOKS; i++) {
     const tt = a + len * (i + 0.5) / BENT_LOOKS, p = [o[0] + dir[0] * tt, o[1] + dir[1] * tt, o[2] + dir[2] * tt];
     const rr = Math.hypot(p[0], p[1], p[2]), up = [p[0] / rr, p[1] / rr, p[2] / rr], hh = rr - R;
     const A = readMap(maps.A, up), sheet = A[1], bs = A[2] * 255 * ENC.BASE_STEP;
     const margin = half * Math.abs(dir[0] * up[0] + dir[1] * up[1] + dir[2] * up[2]) + BENT_MARGIN;
     const deep = A[3] * 255 * ENC.THICK_STEP * sstep(0, 0.1, sheet) * (C.SHEET_TOP + C.SHEET_LUMP);
-    if (sheet > 0.01 && hh > bs - margin && hh < bs + deep + margin) {
-      const w = sstep(C.SHEET_BODY0, C.SHEET_BODY1, sheet) * 2 * half * BENT_K;
-      tau += w; wSum += w; wT += w * tt;
-      if (tau >= BENT_TAU && tDeck === Infinity) tDeck = tt - half;
-    }
-    if (rainOn && hh < bs && Math.pow(2, readMap(maps.B, up)[2] * 255 / ENC.RAIN_K) - 1 > BENT_RAIN) { rainSum += tt; rainN++; }
+    // (in the slab, its edges eased over the margin)
+    const inSlab = clamp((hh - (bs - margin)) / margin, 0, 1) * clamp((bs + deep + margin - hh) / margin, 0, 1);
+    const w = sstep(C.SHEET_BODY0, C.SHEET_BODY1, sheet) * inSlab * 2 * half * BENT_K;
+    const wr = rainOn ? clamp((Math.pow(2, readMap(maps.B, up)[2] * 255 / ENC.RAIN_K) - 1) / BENT_RAIN, 0, 1) * clamp((bs - hh) / 100, 0, 1) * 2 * half * BENT_KR : 0;
+    const solid = 1 - Math.exp(-w), c = through * (1 - Math.exp(-w - wr));
+    sum += c; sumT += c * (tt - half * solid);
+    through *= Math.exp(-w - wr);
   }
-  const t = tDeck < Infinity ? tDeck : wSum > 0.02 ? wT / wSum : rainN > 0 ? rainSum / rainN : a;
-  return clamp(t, a, b);
+  if (seen) seen.a = sum;
+  return clamp(a + (sumT / Math.max(sum, 1e-6) - a) * sstep(0, 0.01, sum), a, b);
 }
 // (needs the field's decoders, weather/sky/format.js FIELD_GLSL, and its maps tWxA and tWxB)
 export const SHEET_STAND_GLSL = /* glsl */`
 float sheetStand(vec3 o, vec3 dir, float a, float b, float R, bool rainOn) {
-  float len = b - a, hf = 0.5 * len / ${glf(BENT_LOOKS)}, tDeck = 1e30, rainSum = 0.0, rainN = 0.0, tau = 0.0, wSum = 0.0, wT = 0.0;
+  float len = b - a, hf = 0.5 * len / ${glf(BENT_LOOKS)}, through = 1.0, sum = 0.0, sumT = 0.0;
   for (int i = 0; i < ${BENT_LOOKS}; i++) {
     float tt = a + len * (float(i) + 0.5) / ${glf(BENT_LOOKS)};
     vec3 pp = o + dir * tt;
@@ -486,13 +507,12 @@ float sheetStand(vec3 o, vec3 dir, float a, float b, float R, bool rainOn) {
     vec4 A = wxRead(tWxA, up);
     float bs = wxBase(A), margin = hf * abs(dot(dir, up)) + ${glf(BENT_MARGIN)};
     float deep = wxThick(A) * smoothstep(0.0, 0.1, wxSheet(A)) * ${glf(C.SHEET_TOP + C.SHEET_LUMP)};
-    if (wxSheet(A) > 0.01 && hh > bs - margin && hh < bs + deep + margin) {
-      float w = smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, wxSheet(A)) * 2.0 * hf * ${glf(BENT_K)};
-      tau += w; wSum += w; wT += w * tt;
-      if (tau >= ${glf(BENT_TAU)} && tDeck > 1e29) tDeck = tt - hf;
-    }
-    if (rainOn && hh < bs && wxRain(wxRead(tWxB, up)) > ${glf(BENT_RAIN)}) { rainSum += tt; rainN += 1.0; }
+    float inSlab = clamp((hh - (bs - margin)) / margin, 0.0, 1.0) * clamp((bs + deep + margin - hh) / margin, 0.0, 1.0);
+    float w = smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, wxSheet(A)) * inSlab * 2.0 * hf * ${glf(BENT_K)};
+    float wr = rainOn ? clamp(wxRain(wxRead(tWxB, up)) / ${glf(BENT_RAIN)}, 0.0, 1.0) * clamp((bs - hh) / 100.0, 0.0, 1.0) * 2.0 * hf * ${glf(BENT_KR)} : 0.0;
+    float solid = 1.0 - exp(-w), c = through * (1.0 - exp(-w - wr));
+    sum += c; sumT += c * (tt - hf * solid);
+    through *= exp(-w - wr);
   }
-  float t = tDeck < 1e29 ? tDeck : (wSum > 0.02 ? wT / wSum : (rainN > 0.0 ? rainSum / rainN : a));
-  return clamp(t, a, b);
+  return clamp(a + (sumT / max(sum, 1e-6) - a) * smoothstep(0.0, 0.01, sum), a, b);
 }`;

@@ -477,7 +477,8 @@ void main() {
   if (hull) tB = uSliceZ[NEAR_SLICES];
   if (cellTile) { tA = uCellZ[slice - HULL_SLICE - 1]; tB = uCellZ[slice - HULL_SLICE]; }
   gSheetsOnly = cellTile;                // (of the layer, these three slices march the sheets alone: the heaps are the surface's)
-  bool cellsOnly = far || (cellTile && uHull.w < 0.5);      // (no layer in this picture: the cells and their rain alone; with no sheet within reach, those three too)
+  // (uHull.w: 1, 2 and 4 for the three slices a sheet can stand in)
+  bool cellsOnly = far || (cellTile && mod(floor(uHull.w / exp2(float(slice - HULL_SLICE - 1))), 2.0) < 0.5);      // (no layer in this picture: the cells and their rain alone; with no sheet within reach, those three too)
   // the stretch of the ray inside the layer (between two spheres round the world: the lowest
   // base and the highest top within reach, which can only shorten the march)
   float rc = length(uCamPlanetPos), rb = uLayer.x, rt = uLayer.x + uLayer.y;
@@ -1222,7 +1223,10 @@ export class CloudVolume {
     const snaps = field.snaps, pair = field.pair;
     const held = snaps && pair ? [snaps.get(pair[0]), snaps.get(pair[1])].filter((x) => x && x.A) : [];
     if (held.length) {
-      const bb = hullBoundsJS(held, Math.asin(cam.z / r), Math.atan2(cam.y, cam.x), reach * 1.1 + 800, R);
+      // (and which of the sheets' three slices a sheet can stand in: the others are neither marched nor laid)
+      const rings = { alt: r - R, z: [...CELL_Z, reach], wet: CELL_Z.map(() => false) };
+      const bb = hullBoundsJS(held, Math.asin(cam.z / r), Math.atan2(cam.y, cam.x), reach * 1.1 + 800, R, rings);
+      this.sheetIn = bb ? rings.wet : null;
       if (bb) { lo = bb.base; loHi = bb.baseHi; hi = bb.top; sheetMost = Math.max(sheetMost, bb.sheet); }
     }
     const b = this.bounds;
@@ -1233,6 +1237,7 @@ export class CloudVolume {
     this.rainNear = rain > 0.05;
     // (is any sheet within reach? Only then do the three slices behind the surface's march the layer)
     this.sheetNear = sheetMost > 0.012;
+    if (!held.length) this.sheetIn = null;      // (no snapshots at hand: every slice may hold a sheet)
   }
 
   // The world's coarse elevation (its first bundled raster: whole-world, Int16 metres), for
@@ -1331,7 +1336,7 @@ export class CloudVolume {
     }
     const tileW = Math.max(8, Math.round(post.viewW / SMALL)), tileH = Math.max(4, Math.round(post.viewH / SMALL));
     // (the governor's step 'cloud-steps' thins the surface's search as it thins the march)
-    u.uHull.value.set(this.hullNow ? 1 : 0, 2 * Math.tan(rig.fov * Math.PI / 360) / tileH, this.steps <= 22 ? HULL.STEPS_THIN : HULL.STEPS, this.sheetNear ? 1 : 0);
+    u.uHull.value.set(this.hullNow ? 1 : 0, 2 * Math.tan(rig.fov * Math.PI / 360) / tileH, this.steps <= 22 ? HULL.STEPS_THIN : HULL.STEPS, this._wetMask());
     // The whole of the view that the slices are laid out in (every tile at its own place), and
     // the part of it that is drawn: the slices go down a column first, so the six near ones are
     // the first three columns and with no storm beyond the reach the fourth is neither drawn nor
@@ -1418,8 +1423,14 @@ export class CloudVolume {
   // was laid) and depth written where a tower in it is nearly solid, and after each the part of
   // the surface that lies in that slice's own distances: so a heap is behind the rain and the
   // decks that are nearer than its slice, and a heap behind a tower is hidden.
+  // Which of the three slices behind the surface's tile hold anything: all of them while a storm
+  // cell or rain is within reach; else those a sheet can stand in (place()). As a number for the
+  // march (1, 2 and 4 for the three), and slice by slice for the lay.
+  _wetIn(j) { return this.hasCellsNear || this.shafts > 0 || (this.sheetNear && (!this.sheetIn || this.sheetIn[j])); }
+  _wetMask() { let m = 0; for (let j = 0; j < CELL_Z.length; j++) if (this._wetIn(j)) m += 1 << j; return m; }
+
   _layHull(near, far, rig) {
-    const r = this.renderer, cz = this.uniforms.uCellZ.value, wet = this.hasCellsNear || this.shafts > 0 || this.sheetNear;
+    const r = this.renderer, cz = this.uniforms.uCellZ.value, wet = this._wetMask() > 0;
     this.uniforms.uProj.value.z = near; this.uniforms.uProj.value.w = far;
     const h = this.hullMat.uniforms, m = this.layMat, u = m.uniforms;
     h.tCloudPass.value = this.smooth.texture;           // (through the pass that smooths the marched slices: see SMOOTH)
@@ -1429,20 +1440,25 @@ export class CloudVolume {
     const f = this.farMat.uniforms;
     f.tCloudPass.value = this.smooth.texture; f.tCloudAll.value = this.all.texture;
     f.uPixel.value.set(1 / this.tw, 1 / this.th); f.uUsed.value.set(this.tw / this.fw, this.th / this.fh); f.uCrisp.value = 0;
+    // From the farthest slice to the nearest: a slice's sheet, then the part of the surface that
+    // lies from where that slice begins to where the last sheet laid began. A slice that holds
+    // nothing lays no sheet, and its part of the surface goes with the next one's.
+    let hi = 1e9;
     for (let j = cz.length - 2; j >= 0; j--) {
-      if (cz[j] < far) {
-        u.uY.value.set(-1, 1); u.uSlice.value = HULL_SLICE + 1 + j; u.uDist.value = cz[j];
-        m.uniformsNeedUpdate = true;
-        if (this.bent) { this.bentMat.uniforms.uBent.value.set(cz[j], cz[j + 1]); this.bentMat.uniformsNeedUpdate = true; r.render(this.bentScene, this.camera); }
-        else r.render(this.sheetScene, this.camera);
-        if (this.hasCellsNear) {
-          f.uSlice.value = HULL_SLICE + 1 + j; f.uDepthOnly.value = 1; this.farMat.depthWrite = true; this.farMat.uniformsNeedUpdate = true;
-          r.render(this.farScene, this.camera);
-          this.farMat.depthWrite = false; f.uDepthOnly.value = 0;
-        }
+      if (!(cz[j] < far && this._wetIn(j))) continue;
+      u.uY.value.set(-1, 1); u.uSlice.value = HULL_SLICE + 1 + j; u.uDist.value = cz[j];
+      m.uniformsNeedUpdate = true;
+      if (this.bent) { this.bentMat.uniforms.uBent.value.set(cz[j], cz[j + 1]); this.bentMat.uniformsNeedUpdate = true; r.render(this.bentScene, this.camera); }
+      else r.render(this.sheetScene, this.camera);
+      if (this.hasCellsNear) {
+        f.uSlice.value = HULL_SLICE + 1 + j; f.uDepthOnly.value = 1; this.farMat.depthWrite = true; this.farMat.uniformsNeedUpdate = true;
+        r.render(this.farScene, this.camera);
+        this.farMat.depthWrite = false; f.uDepthOnly.value = 0;
       }
-      surface(j === 0 ? 0 : cz[j], j === cz.length - 2 ? 1e9 : cz[j + 1]);
+      const lo = j === 0 ? 0 : cz[j];
+      surface(lo, hi); hi = lo;
     }
+    if (hi > 0) surface(0, hi);
   }
 
   // Step 2: over the main picture, once the ground is drawn. near, far: the planes it was drawn

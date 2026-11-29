@@ -13,7 +13,7 @@
 //     beyond its end): --break steps puts the fractional count back.
 //  1b. Under a front's sheets the same, and the surface is the heaps' alone.
 //  6. A rain shaft's streaks hang down the place's own vertical (--break streak).
-//   node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak|twice|veil|bent]
+//   node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak|twice|veil|bent|rings|jump]
 import fs from 'node:fs';
 import { havenProducer, tWeather } from './sky-scan.mjs';
 import { sampler2D, sampler3D } from './lib/glslSamplers.mjs';
@@ -21,7 +21,7 @@ import { runGlsl } from './lib/glslRun.mjs';
 import { cloudNoiseData } from '../src/sky/cloudNoiseData.js';
 import { SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, steerQuat, skyRiseOf, skyLowJS, skyToLowJS, skyLowOfJS, skyLowSheetDepthJS } from '../src/sky/skyGlsl.js';
 import { Steer } from '../src/weather/sky/steer.js';
-import { HULL, HULL_GLSL, hullLowJS, hullSightJS, hullBoundsJS, hullTurnJS, marchStepsJS, hullStretchJS, sheetStandJS, SHEET_STAND_GLSL, BENT_LOOKS, BENT_K, BENT_TAU } from '../src/sky/heapHull.js';
+import { HULL, HULL_GLSL, hullLowJS, hullSightJS, hullBoundsJS, hullTurnJS, marchStepsJS, hullStretchJS, sheetStandJS, SHEET_STAND_GLSL, BENT_LOOKS, BENT_K } from '../src/sky/heapHull.js';
 import { FIELD_GLSL } from '../src/weather/sky/format.js';
 import { skyLowDensityJS } from '../src/sky/skyGlsl.js';
 import { shaftStreakQJS } from '../src/sky/cloudLook.js';
@@ -258,7 +258,7 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
       for (let tt = a; tt < b; tt += 25) {
         const pp = add(cam2, dir, tt), d = skyLowDensityJS(maps2, noise, u2, pp);
         if (d > 0.01 && !(hullLowJS(maps2, noise, u2, pp, true, REACH, tt).g > 0)) sum += d * 25 * BENT_K;
-        if (sum >= BENT_TAU) { first = tt; break; }
+        if (sum >= 0.3) { first = tt; break; }
       }
       const look = (b - a) / BENT_LOOKS, s = stand(dir, a, b, false);
       if (!(s >= a && s <= b)) out++;
@@ -266,6 +266,50 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
     }
   }
   check(worst < 2, `the bent sheet's rule in GLSL is its twin on ${n} stretches (within ${worst.toFixed(2)} m)`);
+  // ... and it moves smoothly as the eye does: a sheet whose distance jumped would pop over a ridge.
+  // (--break jump: the distance snapped to whole looks, as its first form had it)
+  {
+    let most = 0, steps = 0;
+    for (let i = 0; i < 60; i++) {
+      const dir = aim(F2, rnd() * 2 * Math.PI, (1 + 24 * rnd()) * D), go = aim(F2, rnd() * 2 * Math.PI, 0);
+      const [a, b] = [[900, 3000], [3000, 7500], [7500, REACH]][i % 3], look = (b - a) / BENT_LOOKS;
+      let last = null, lastA = 0;
+      const seen = { a: 0 };
+      for (let k = 0; k < 40; k++) {
+        let s = sheetStandJS(maps2, R, add(cam2, go, 5 * k), dir, a, b, true, seen);
+        if (BREAK === 'jump') s = a + Math.round((s - a) / look) * look;
+        // (where the slice shows anything: a sheet that takes under a twentieth of the line of sight may stand where it likes)
+        if (last !== null && seen.a > 0.05 && lastA > 0.05) { most = Math.max(most, Math.abs(s - last) / look); steps++; }
+        last = s; lastA = seen.a;
+      }
+    }
+    check(most < 0.2, `a bent sheet's distance moves smoothly with the eye: over ${steps} steps of 5 m, at most ${most.toFixed(3)} of a look's length a step`);
+  }
+  // WHICH SLICES A SHEET CAN STAND IN (hullBoundsJS's rings): a slice the rings call empty is neither
+  // marched nor laid, so no sheet's cloud may be found in one (--break rings: asked for an eye 14 km off)
+  {
+    let dry = 0, wrong = 0, eyes = 0, wetN = 0, wetHit = 0;
+    for (let e = 0; e < 120; e++) {
+      const la = LAT + (rnd() - 0.5) * 6 * D, lo = LON + (rnd() - 0.5) * 8 * D, alt = 500 + 5000 * rnd(), Fe = frame(la, lo), eye = add([0, 0, 0], Fe.up, R + alt);
+      const z = [900, 3000, 7500, REACH], rings = { alt, z, wet: [false, false, false] };
+      hullBoundsJS([snap], la + (BREAK === 'rings' ? 14000 / R : 0), lo, REACH * 1.1 + 800, R, rings);
+      eyes++;
+      // (the eye may have gone 800 m since the rings were asked)
+      const eye2 = add(eye, aim(Fe, rnd() * 2 * Math.PI, 0), 800 * rnd());
+      for (let i = 0; i < 40; i++) {
+        const dir = aim(Fe, rnd() * 2 * Math.PI, (-30 + 60 * rnd()) * D);
+        for (let k = 0; k < 3; k++) {
+          let hit = false;
+          for (let tt = z[k] + 50; tt < z[k + 1] && !hit; tt += 150) {
+            const m = hullLowJS(maps, noise, u, add(eye2, dir, tt), false, REACH, tt);
+            hit = m.sheet > 0.03 && !m.gap && m.y > 0 && m.y < m.share * 0.8;
+          }
+          if (rings.wet[k]) { wetN++; if (hit) wetHit++; } else { dry++; if (hit) wrong++; }
+        }
+      }
+    }
+    check(dry >= 200 && wetHit >= 50 && wrong === 0, `a slice the rings call empty holds no sheet: ${dry} stretches of empty slices from ${eyes} eyes on a fair morning (${wetHit} of the ${wetN} stretches of slices that may hold one do meet a sheet), ${wrong} with a sheet's cloud on them`);
+  }
   check(far >= 30 && early <= 0.1 * far && late <= 0.1 * far && out === 0, `a slice whose cloud begins well inside it is laid there, not where the slice begins: of ${far} such stretches under the front, ${early} are laid over two looks too near and ${late} over a look too far (a tenth allowed each); none outside its slice`);
 }
 
