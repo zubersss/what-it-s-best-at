@@ -4,12 +4,10 @@ Written as the work goes. Pictures in `docs/shots/wood-above/`. Nothing here is 
 
 ## State
 
-- **First hand-back (2026-11-29)**: the three answers below, read from the code and from a sheet
-  of a far crown alone; a first try at two tones in the far forest's solid crowns
-  (`farForest.js`, `farTreeForm.js`), which builds and **has not yet been seen in the game**
-  (the first browser pictures are the next step); the sheet `crown_alone_before_after.png`.
-- Not done yet: the dark between crowns in the ground's canopy, the hand-over beyond 1.5 km,
-  sizes and variety, every picture from the game, counts, the motion strip.
+- **Second hand-back (2026-11-29)**: the wood from 400 m and from 1 km in two tones with dark
+  between the crowns, in the game, with pairs; see "What was built" and "Pictures" below.
+- Still to come when this was written: the floor pictures, the motion strip, `WOOD-ABOVE-DONE`
+  (the last section says what is in and what is not).
 
 ## What the picture is made of (`shot=wood300`: 400 m over the wood, looking 35 degrees down)
 
@@ -85,3 +83,82 @@ in two tones, then the same at 65. The crown's shape and the two-tone rule are t
 strengths of Sun and sky and the leaf colour are a sketch. **In the "two tones" rows the ground
 between the crowns of the closed wood is also darkened (to 0.45 of the Sun): that is the plan
 for the ground's canopy, not yet in the game.**
+
+
+## What the first game pictures said (and a fourth answer)
+
+The first try changed the solid crowns only, and `wood300` hardly moved. Enlarged, the picture
+said why: **at this view most trees are not solids at all.** The eye looks 35 degrees down, so
+the trees ahead are looked down on at 15 to 40 degrees: a fir is its two upright pictures until
+38 degrees (a solid from 38 to 59), a broad crown its pictures and rosette until 25 to 40. Most
+of the wood in `wood300` is cut-out pictures seen from above at a slant, each lit as a soft
+round mass with light through it: the same pale tone on both sides, on a canopy as bright as
+they are. Solids are only the trees almost underfoot.
+
+## What was built
+
+All of it is light and colour worked out from what is already there: **no new draw, no new
+layer of cut-out pixels, no texture read, no new varying** (the pictures' share of the two
+tones and their neighbours' shadow ride in a slot the pictures left empty, `vDome`).
+
+1. **Two tones on every make of a far tree** (`farTreeForm.js`: `crownSide`, `crownNeighbour`,
+   `crownAir`; `farForest.js`):
+   - solids: as the first try;
+   - **the upright pictures**: the two tones by the angle the tree is looked down at (from 9
+     degrees to 27, blended; none level or looking up, so from the ground nothing changes; none
+     at the line where the near trees take over, in over the 200 m beyond it), and their
+     neighbours' shadow from the top down, at the vertices: a dark foot;
+   - **the rosette as a dome** (the crown's top from 1 to 1.5 km out, where there are no
+     solids): the two tones as far as it is a dome.
+2. **The dark between crowns** (`terrainMaterial.js`, block 1: `farGapShade`): where the far
+   trees stand on the ground's canopy (looked down on from 17 degrees, in by 37; from 250 to
+   500 m off; out to 2 to 3.5 km) the canopy
+   is what shows between them, and it keeps of the Sun what the crowns' own rule gives a
+   crown's skirt (`crownNeighbour` by the canopy's cover and the trees' height, never under
+   0.3), the shade a little toward the sky's blue. In the canopy's colour (the block writes
+   colour, not light): arithmetic in a branch, nothing read. A low Sun: dark wood, lit tips. A
+   Sun over 60 degrees: the gaps are lit, as they are.
+3. **Sizes**: where the thinning spreads the kept crowns over their neighbours' ground, each
+   solid by a share of its own (0.7 to 1.36 of the spread, the mean kept).
+4. **Firs darker as solids** (0.66): the rule that darkened a fir's rosette asked the dome's
+   weight, which a solid does not carry, so a solid fir was as light as a beech.
+5. `?debug=crowntonesoff` puts all of it back as it was (forest and ground); the cost test has
+   the row `crown-tones-off` ("what it adds": the old light); `node scripts/far-tree-form-test.mjs`
+   has four checks of the rule (`--break tones` fails three); `scripts/stability.mjs` has the
+   case `haven_wood_400`.
+
+One line outside the files named in the brief: the uniform `uCrownTones` in the ground's
+uniform list (`terrainMaterial.js`, beside `uGroundOld`) and its declaration above
+`farGapShade`; `app.js` and `benchmark.js` for the switch and the row.
+
+## Counts (the picture runs' own read-out, the same frozen view before and after)
+
+| view | draw calls | triangles | far trees standing (handed over) |
+|---|---|---|---|
+| `wood300` | 79 / 79 | 1 304 607 / 1 304 607 | 29 062 (44 222) both |
+| `wood300&alt=1500` | 82 / 82 | 1 027 371 / 1 027 371 | 17 202 (28 529) both |
+| `woodDawn` | 145 / 145 | 1 703 114 / 1 703 114 | 30 125 (46 674) both |
+
+The same meshes and the same cut-outs are drawn (nothing in the change adds or widens a
+cut-out; the solids are opaque), so the layers of cut-out pixels are what they were. Not
+measured apart with `overdraw.mjs`.
+
+## Pictures (`docs/shots/wood-above/`, 880x412 at 1.25)
+
+- `wood300_before.png`, `wood300_after.png`, and the wood enlarged, `wood300_crop_before_after.png`
+  (before on top): lit crowns over a dark floor, firs as dark spires among lighter round crowns,
+  crowns of several sizes; the canopy pales toward the far distance as before.
+- `wood1500_before.png`, `wood1500_after.png` (`shot=wood300&alt=1500`, 1 km over the wood: the
+  view holds, the wood fills the left half): before an even pale olive texture, after a darker
+  canopy with lit crowns in clumps.
+- `woodDawn_before.png`, `woodDawn_after.png`: **next to nothing changes, and should not**: at
+  that hour the Sun has not reached the hillside (it lies in the land's shadow), so there is no
+  light side to give. What the critic called a smear there is rows of firs seen from the side
+  in the mist's blue, all in one shade tone.
+- `air1k_before.png`, `air1k_after.png`. **A try that was wrong, kept here so it is not tried
+  again**: with the dark between crowns from 6 degrees down and out to 4.5 km, the wood of this
+  view (3 km off, seen at 15 degrees from 1 km up) lost its crowns and went to dark teal
+  blotches: at a shallow angle one sees the crowns' sides one before another, not the gaps,
+  and that far off the trees are too thin on the canopy to carry its light. The dark is now
+  only for a wood looked down on from 17 degrees and more, within 2 to 3.5 km; the "after"
+  here is of that.

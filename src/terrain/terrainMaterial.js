@@ -455,9 +455,11 @@ float farCrownTilt(bool stand) { return stand ? 0.2 : 0.3; }
 uniform float uCrownTones;      // 1: this, 0: the canopy between the far trees as lit as their crowns, as before (?debug=crowntonesoff)
 ${CROWN_GLSL}
 vec3 farGapShade(float cover, float tall, float su) {
-  float left = min(crownNeighbour(0.45 * tall, cover, su), 0.85);
+  // (never under 0.3 of the Sun: at 0.12, the foot of a crown's own shade, a wood a few km off
+  // from 1 km up was a near-black patch beside its meadow)
+  float left = clamp(crownNeighbour(0.45 * tall, cover, su), 0.3, 0.85);
   float k = 0.6 + 3.5 * max(su, 0.0);          // (the Sun's light against the sky's on a leaf)
-  return ((left * k + 1.0) / (k + 1.0)) * mix(vec3(0.84, 1.0, 1.12), vec3(1.0), left);
+  return ((left * k + 1.0) / (k + 1.0)) * mix(vec3(0.9, 1.0, 1.06), vec3(1.0), left);
 }
 // The grass the ground wears beyond its blades, and under them: dry 0..1, grain: a read of
 // the detail tile (0..1).
@@ -892,8 +894,12 @@ void main() {
     shellOut = shellW;
     // (the dark between the far trees' crowns: farGapShade, above main)
     {
-      float kGap = uCrownTones * shellW * smoothstep(0.1, 0.32, dot(V, up)) * smoothstep(250.0, 500.0, dist) * (1.0 - smoothstep(3000.0, 4500.0, dist));
-      if (kGap > 0.0) albedo *= mix(vec3(1.0), farGapShade(vShell, canopyTall, dot(up, uSunDir)), kGap);
+      // (looked down on from 17 degrees, all of it by 37, and out to 2 to 3.5 km: at a shallower
+      // angle one sees the crowns' sides one before another, not the gaps, and further off the
+      // far trees are too thin on the canopy to be its light: the wood from 1 km up, 3 km off
+      // at 15 degrees, went to dark teal blotches with no crowns in them)
+      float kGap = uCrownTones * shellW * smoothstep(0.3, 0.6, dot(V, up)) * smoothstep(250.0, 500.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
+      if (kGap > 0.0) albedo *= mix(vec3(1.0), farGapShade(vShell, canopyTall, dot(up, uSunDir)), 0.9 * kGap);
     }
     ao *= mix(1.0, 0.72 + 0.5 * clamp(c1.b + c2.b, -0.4, 0.5), vShell * ownC);
     // (the clumps: their light and shade on whatever colour the wood has there, its own or,
