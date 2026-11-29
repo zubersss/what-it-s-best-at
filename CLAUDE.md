@@ -905,6 +905,12 @@ finished benchmark leaves its text in `window.__benchResult`.
   (`docs/briefs/trees-motion-review.md`), after a day of pictures and two motion runs that
   had shown none of them; and make the checks ask the shader's own text
   (`scripts/lib/treesInNode.mjs`), not a copy of it by hand.
+- A helper on a long run reads the notes sent to it only when its turn ends: eleven notes
+  sent to the wood helper over three hours (corrections, a new list, a changed rule) reached
+  it as one batch after it had declared its brief done. A note that must be read during a run
+  is sent with `priority: "next"` (it joins the running turn); anything that is a job goes
+  into the repository as a brief, which also lets a fresh session take over when the
+  helper's context is used up (ask a helper for its context's state at each hand-back).
 - A wood is where its trees stand before it is how they are lit: three rounds on "the wood
   from above" worked on the crowns' light while every site of a wood was filled and the kinds
   were mixed tree by tree (an even rug by rule). Draw the thing from straight above by kind
