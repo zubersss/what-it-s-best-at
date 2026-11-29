@@ -8,8 +8,8 @@ changes behaviour.
 
 ### Sent 2026-11-29 (evening): the second link of the day (read this first)
 
-**The link** carries this branch at the commit of this note (a pull request into `main`; `main`
-was 659e55a, the afternoon's link). What is in it, in the owner's terms: clouds beyond a
+**The link** carries this branch at 6f539bd (pull request 48 into `main`, merged as 8836f5f at
+20:50 UTC, the deploy succeeded; `main` was 659e55a, the afternoon's link). What is in it, in the owner's terms: clouds beyond a
 kilometre as clean shapes in two tones; the far land paler than the near, the lake paling to
 its far shore, with shallows, wind on it and a path of sunlight; woods with stands, glades and
 groves of blossom; trees that keep their size as one flies past, cast shadows seen from the
