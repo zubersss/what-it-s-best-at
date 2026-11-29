@@ -6,7 +6,29 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again (read this first)
+### Sent 2026-11-29 (afternoon): a link with the trees from the air and the sky's faults mended (read this first)
+
+**The link** carries this branch at the commit of this note (PR into `main`; `main` was beba48b):
+everything the other session held back (the mist from close above), the trees from above (the
+solid makes; **crown tops drawn from the trees' own meshes**; **a tree is as near as its nearest
+part**, so a low flier has full trees under it; a pine's shallow caps), the ground helper's
+lift of woods seen from the air, and **the sky's review put right** (`sky-review-fixes-report.md`
+lists every behaviour change). Checked: all Node checks (`all-node-checks.sh`, `trees-near-test`,
+`tree-solid-test`), `smoke --no-bench` on the frozen build of 6d51269 (10 checks, every shader
+inside a phone's limits), the two motion cases over the wood (no tree pops; they look mostly
+at the lake: aim them at the wood, heading 150, before the next run), eight pictures.
+**Not in it**: the heaps as a surface (the sky helper's branch: two tones and a clean cut by
+its second pair; it was mid-run when the link went).
+**The owner was told**: not to run the big benchmark on this build; it is asked for on the
+next one, with the clouds in.
+**An independent critic on the eight pictures**: `docs/briefs/air-critic-2026-11-29.md`. Its
+order is the work's order now: (1) the wood from above is still an even rug from 400 m and
+flat scraps from 90 m (no light and shade side, no dark between crowns, no variety); (2) the
+storm pale and flat, the fair clouds wallpaper, staircase outlines; (3) far plains darker
+than near, mountains as stains; (4) water and mist as empty slabs; (5) near foliage fuzzy from
+low height, no Sun in frame.
+
+### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 
 **Who is working now.** The owner said "Continue" in the session of branch
 `ccr-aa39490a-qiw63x` on 2026-11-29 (08:40 UTC). The session of `ccr-6f4f9272-64jkgl` and its
