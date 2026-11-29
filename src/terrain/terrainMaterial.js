@@ -1208,16 +1208,16 @@ void main() {
     // the far ground's round normals shaded every face into the next: brown and mauve clouds
     // on the map's pink, "stains". Seen from the air (landAir) a far slope is in the light or
     // out of it, with a narrow edge between: one light colour, and the shade's colour is the
-    // sky's light alone. The edge is where the slope turns from the relief light's Sun, so it
-    // follows ridges and gullies. Arithmetic only (airCut, render/fromAir.js).
+    // sky's light alone. The edge is where the slope's direction turns from the Sun's side
+    // (airFace: direction alone, not steepness), so the shade lies in faces between a ridge
+    // and a gully. Arithmetic only (airCut, render/fromAir.js).
     float kc = paint * landAir * smoothstep(1200.0, 3000.0, dist) * smoothstep(0.02, 0.08, 1.0 - dot(N, up)) * (1.0 - water) * (1.0 - vShell);
     if (kc > 0.0) {
       vec3 Lc = uSunDir;
       if (kr > 0.0) { vec3 Lh = uSunDir - up * su; float lh = length(Lh); Lc = normalize(mix(uSunDir, normalize((lh > 1e-3 ? Lh / lh : uTanU) * 0.819 + up * 0.574), kr)); }
-      float nlc = dot(N, Lc);
       // (ONE shade colour: what the land's own shadow and a cloud's fall on is the same shade as
       // a slope turned from the Sun, not a darker one inside it: a hollow in shadow was an ink blot)
-      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(nlc, shadow), kc);
+      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(airFace(N, up, Lc), shadow), kc);
       shadow = mix(shadow, 1.0, kc);
       kp *= 1.0 - kc;
     }
