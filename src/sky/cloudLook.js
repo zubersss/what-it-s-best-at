@@ -40,14 +40,15 @@ const glf = (x) => { const s = String(x); return /[.eE]/.test(s) ? s : s + '.0';
 const K = CLOUD_LOOK;
 export const CLOUD_TONE_GLSL = /* glsl */`
 // What a place in the layer's own cloud takes of the light. d: how solid it is; inSun: 1 where
-// the Sun strikes it, 0 in its own shade; y: its height in the layer (0 base .. 1 top), depth
+// the Sun strikes it, 0 in its own shade; y: its height in the layer (0 base .. 1 top); yIn: the
+// height at which the line of sight entered the cloud it is in (a deck is lit by that); depth
 // metres deep; share: how much of the layer's depth is a sheet; cover: the heap cover there;
 // mu0: the Sun's height (sine); sigma: how fast full cloud takes light out (1/m); painted: the
 // field's cloud (false: a world without one, the rule as it was).
 //   lit: the share of the Sun that reaches it; sunTint: what the cloud has made of the Sun's
 //   colour on the way (a heap's shade side is lilac); glow: how much of the bright rim round the
 //   Sun it takes (none in a heap's shade); skyK: the share of the sky's light.
-void cloudTones(float d, float inSun, float y, float depth, float share, float cover, float mu0, float sigma, bool painted, out float lit, out vec3 sunTint, out float glow, out float skyK) {
+void cloudTones(float d, float inSun, float y, float yIn, float depth, float share, float cover, float mu0, float sigma, bool painted, out float lit, out vec3 sunTint, out float glow, out float skyK) {
   // how much cloud stands between this place and the Sun inside its own column
   float above = sigma * (1.0 - y) * depth * max(d, share) * 0.35 / max(mu0, 0.25);
   // Only a cover that is nearly whole stands between the Sun and what is under it: among
@@ -60,7 +61,10 @@ void cloudTones(float d, float inSun, float y, float depth, float share, float c
   // underneath, a dull slab where the Sun should set it glowing. From the upper part of the
   // sheet's own depth the count goes to nought at its top; its lower half, and what one sees of
   // it from below, are as they were.)
-  above *= mix(1.0, 1.0 - smoothstep(${glf(K.DECK_TOP0)} * share, ${glf(K.DECK_TOP1)} * share, y), smoothstep(0.0, 0.3, share));
+  // (by the height at which the line of sight ENTERED the cloud, yIn, not by the height of the step:
+  // a march's steps land at a different depth in every pixel, and the top's light then showed
+  // that as a weave)
+  above *= mix(1.0, 1.0 - smoothstep(${glf(K.DECK_TOP0)} * share, ${glf(K.DECK_TOP1)} * share, yIn), smoothstep(0.0, 0.3, share));
   // (two tones with a clean line between them, the shade a light one: a poster's cloud)
   float through = clamp(exp(-above) + ${glf(K.ROUND)} * exp(-${glf(K.ROUND_K)} * above), mix(1.0, ${glf(K.FLOOR_DECK)}, share), 1.0);
   // (a heap, not a deck: a warm white where the Sun strikes, and a lilac shade side with the

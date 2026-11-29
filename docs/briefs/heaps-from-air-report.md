@@ -52,13 +52,10 @@ its colour still baked into the small picture and smoothed: two tones and no wea
 
 ## Second note: the surface cut clean (the form that stands)
 
-`docs/shots/heaps-air/v2_air3k_before.png` and `v2_air3k_after.png` (one page load, the switch
-`__app.cloudVolume.hull = false` thrown between them; `?debug=heapsmarch` is the same switch).
-
 ### What a heap beyond 900 m is now
 
 - **One slice of the small picture, 900 m to the reach, holds no colour.** For each line of
-  sight it holds where the cloud was ENTERED: how far inside the heap's outline the line passes
+  sight it holds where a HEAP was entered: how far inside the heap's outline the line passes
   (a ramp three small pixels wide), which way the hull faces there against the Sun (before the
   turn between the two tones), how high in the heap, how far from the eye.
 - **The edge and the turn are cut when it is laid, at the screen's own pixels**
@@ -76,20 +73,24 @@ its colour still baked into the small picture and smoothed: two tones and no wea
   as they can (measured over 40 000 pairs of places: one unit in 912 m and in 1 630 m at the
   99th hundredth)? Asked by arithmetic at 45 m and doubled; no shorter than the edge's own ramp
   (a wisp thinner than the ramp is not drawn, so need not be found); then five halvings between
-  the last clear step and the first in cloud. No start varies from pixel to pixel: no grain, and
-  nothing to smooth. **Three guesses at the step's length went wrong before this one** (a step
-  by the cloud's shortfall at the place stepped over heaps from above: the rule has no cloud over
-  a dome whatever stands beside it); the check below is what told them apart.
+  the last clear step and the first in cloud. No start varies from pixel to pixel: no grain.
+  **Three guesses at the step's length went wrong before this one** (a step by the cloud's
+  shortfall at the place stepped over heaps from above: the rule has no cloud over a dome
+  whatever stands beside it); the check below is what told them apart.
 - **Within 900 m the march stays** (one flies into the cloud), and takes the HULL'S tone: where a
-  marched ray first steps into cloud, the place it entered is found by the same halvings and
+  marched ray first steps into a heap, the place it entered is found by the same halvings and
   asked the same question, so a heap does not change its two tones as it comes within 900 m.
-- **The storm cells within the reach** have the next tile of the small picture to themselves
-  (marched as they were, 16 steps through a tower), laid by the far cells' own pass: each pixel
-  at the depth of the cell it is in, depth written where a tower is nearly solid, so a heap
-  behind a tower is hidden and one in front is over it.
-- No new pass over the screen and no new target: of the four slices 900 m to 16 km, one is the
-  surface, one the cells' (only while a cell or rain is within reach), two are empty; where four
-  sheets were laid over the picture one is (two with a storm near).
+- **The surface is the heaps' alone. Decks, storm cells and rain are marched as they were**, in
+  the three slices behind the surface's (900 m, 2.4 km and 6 km to the reach, where four were),
+  each laid as a sheet at its distance with the part of the surface that lies in its distances
+  laid after it; with no deck, cell or rain within reach those three are empty and the surface is
+  laid once. Two forms were tried and thrown out, both caught by the front's view (one of the
+  four that must keep their look): (a) the rain of the whole stretch laid as one sheet at 900 m:
+  rain from behind a ridge veiled the ridge; (b) a deck found as a surface: a plate with ruler
+  edges, since a sheet's outline is the weather field's (1.5 km a texel) and not the noise's. The
+  part of a heap that stands inside a deck is the deck's to show (the surface is not laid there).
+- No new pass and no new target: the surface's tile goes through the pass that smooths the
+  marched slices, at half its reach (a flat top seen edge on was cut as a stair without it).
 - The governor: `cloud-steps` thins the surface's search (30 steps for 48) as it thins the
   march; `cloud-volume` and the rest are as they were. The benchmark's cost test has a row
   `heaps-march` ("... marched as before instead of found as a surface (what it adds)").
@@ -125,11 +126,16 @@ seen with (`LAYER_TWICE`). **The review's Part 2 did not have this one.**
   lilac (`SHADE_COOL`, in the shared tones and the far shell alike): the shade was the Sun's
   orange dulled to brown. At noon the Sun is white and nothing changes.
 - **A deck's own top is lit.** The opening hour's "dull grey-brown blur" is not a heap: the
-  field holds no heap cover within 30 km at that hour, it is a deck (a sheet). Its tone counted
-  the cloud over a place to the top of the LAYER, of which a sheet fills only its share: so a
-  deck looked down on was as grey on top as underneath. From the upper part of the sheet's own
-  depth the count now goes to nought (`DECK_TOP0/1`); its lower half, and all one sees of it
-  from below, are as they were.
+  field holds no heap cover within 30 km at that hour, it is a deck (a sheet), and decks are
+  still marched. But its tone counted the cloud over a place to the top of the LAYER, of which a
+  sheet fills only its share: so a deck looked down on was as grey on top as underneath. From
+  the upper part of the sheet's own depth the count now goes to nought (`DECK_TOP0/1`, in the
+  shared tones); its lower half, and all one sees of it from below, are as they were. And the
+  top's light is taken at the height where the line of sight ENTERED the deck (found by halvings
+  from the first step in it, `cloudEntry`), not at each step's own height: a march's steps land
+  at a different depth in every pixel, and lit by that the top showed the weave five times as
+  strongly as the grey slab had. **So that view glows now; it is still the march: soft-edged,
+  with a faint wool left in it.** A deck cannot be the surface (above).
 - **A heap's underside has a light rim** (`HULL.RIM`): a flat base is the darkest tone, and from
   1 km a deck's edge overhead was one flat plate. Where the hull is low in the heap and near the
   heap's own outline the tone is lifted: lobes of the Sun's tone round a dark middle.

@@ -314,13 +314,43 @@ void cloudShafts(float t0, float t1, float country) {
 // The light of a place in the layer's own cloud, as a painter has it, and the place added to the
 // ray: d how solid, inSun 1 where the Sun strikes it and 0 in its own shade (the march's steps
 // and the surface, sky/heapHull.js, each say which by their own look toward the Sun).
+// WHERE A RAY ENTERED THE DECK IT IS IN. A deck is lit by the height at which the line of sight
+// enters it (through its top: the Sun's tone; from the side or below: its greys), and the march's
+// steps land at a different depth in every pixel: where a ray first steps into a sheet, the
+// place it entered is found (halvings back toward its last clear step, by the march's own
+// measure of the cloud) and its height kept for the steps behind it. A ray that leaves the
+// cloud and enters another asks again.
+float gEntryY = -1.0, gLayY = 0.0;
+bool gSheetsOnly = false;      // this slice marches the layer's sheets alone (the heaps beyond HULL.NEAR are the surface's)
+float gClearT = 0.0;           // this ray's last clear step
+float cloudLayerD(float t) {
+  vec3 p = uCamPlanetPos + gDir * t;
+  float r = length(p);
+  vec4 A = skyTex2(tWxA, wxUV(p / r));
+  vec4 Lf = skyLowOf(A);
+  float cover = gSheetsOnly ? 0.0 : Lf.x * (1.0 - smoothstep(0.7 * uCloud.w, uCloud.w, t));
+  float share = skyLowShare(A, Lf);
+  gLayY = (r - uSkyLow.y - Lf.z) / max(Lf.w - Lf.z, 1.0);
+  if (!((cover > 0.01 || Lf.y > 0.01) && gLayY > 0.0 && gLayY < 1.0)) return 0.0;
+  vec3 qr = marchPattern(gCamQ, gDirQ, t), qf = skyFormQ(qr, normalize(qr), share);
+  return layerAt(qf, r, cover, Lf.y, share, gLayY, true, skyMassLow(tCloudNoise, qf));
+}
+void cloudEntry(float t) {
+  float lo = gClearT, hi = t;
+  for (int k = 0; k < 4; k++) {
+    float mid = 0.5 * (lo + hi);
+    if (cloudLayerD(mid) > 0.001) hi = mid; else lo = mid;
+  }
+  cloudLayerD(hi);
+  gEntryY = gLayY;
+}
 // (how solid the layer's own cloud is in a step, against its measure: twice, which is what two
 // marches of every ray made it for as long as it has been looked at)
 const float LAYER_TWICE = 2.0;
 void cloudPaint(float d, float dt, float inSun, float wisp, float y, float depth, float share, float cover, vec3 p, float t) {
   float lit, glow, skyK;
   vec3 sunTint;
-  cloudTones(d, inSun, y, depth, share, cover, gMu0, gSigma, uSkyLow.w > 0.5, lit, sunTint, glow, skyK);
+  cloudTones(d, inSun, y, gEntryY >= 0.0 ? gEntryY : y, depth, share, cover, gMu0, gSigma, uSkyLow.w > 0.5, lit, sunTint, glow, skyK);
   // (no field: the storm patches the world's weather gave, as before)
   vec3 tint = vec3(1.0);
   if (uSkyLow.w < 0.5 && uStorm > 0.02 && y < 0.6) {
@@ -336,8 +366,7 @@ void cloudPaint(float d, float dt, float inSun, float wisp, float y, float depth
 // tone asked there, as the surface asks it (sky/heapHull.js); the steps behind it take that tone,
 // going over to the height's alone some hundreds of metres inside. A ray that leaves the cloud
 // and enters another asks again.
-bool gSheetsOnly = false;      // this slice marches the layer's sheets alone (the heaps beyond HULL.NEAR are the surface's)
-float gFace = -1e3, gFaceT = 0.0, gClearT = 0.0;   // the tone before its turn where this ray entered, where that was, and its last clear step
+float gFace = -1e3, gFaceT = 0.0;   // the tone before its turn where this ray entered, where that was, and its last clear step
 float cloudFace(float t, float y) {
   if (gFace < -100.0) {
     float lo = gClearT, hi = t;
@@ -397,7 +426,9 @@ void cloudStep(float t, float dt, bool far) {
     cloudCellAdd(ck, p, cd, dt, t, yc);
     return;
   }
-  if (ld <= 0.001) { gFace = -1e3; gClearT = t; return; }
+  if (ld <= 0.001) { gFace = -1e3; gEntryY = -1.0; gClearT = t; return; }
+  // (a sheet: the height this ray entered it at, once)
+  if (uSkyLow.w > 0.5 && share > 0.05 && gEntryY < 0.0) cloudEntry(t);
   float wisp = 1.0;
   float d = ld;
   if (t < 1000.0) {
@@ -564,7 +595,7 @@ void main() {
     gWisp = 0.55 + 0.6 * skyTex3(tCloudNoise, wq * 6.0).g + 0.3 * skyTex3(tCloudNoise, wq * 15.0 + 0.4).g;
   }
   gT = 1.0; gC = vec3(0.0); gTMean = 0.0; gWSum = 0.0;
-  gFace = -1e3; gClearT = mA;
+  gFace = -1e3; gEntryY = -1.0; gClearT = mA;
   // the country the rain falls onto (one read a ray; its foot turns to mist over it)
   float country = 0.0;
   if (uShaft.x > 0.0 && uSkyLow.w > 0.5) country = wxCountry(skyTex2(tWxC, wxUV(upM)));
@@ -854,7 +885,7 @@ void main() {
   float inSun = smoothstep(${glf(HULL.TURN0)}, ${glf(HULL.TURN1)}, s);
   float lit, glow, skyK;
   vec3 sunTint;
-  cloudTones(1.0, inSun, y, depth, share, cover, max(dot(up, uSunDir), 0.0), 0.012 * uDense, true, lit, sunTint, glow, skyK);
+  cloudTones(1.0, inSun, y, y, depth, share, cover, max(dot(up, uSunDir), 0.0), 0.012 * uDense, true, lit, sunTint, glow, skyK);
   vec3 light = cloudLightOf(vSun, vSky, vSkyDown, cloudPhase(dot(dir, uSunDir)), lit, sunTint, glow, skyK, y, 1.0);
   for (int b = 0; b < BOLTS; b++) {
     if (uBolt[b].w <= 0.0) continue;
