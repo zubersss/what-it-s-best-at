@@ -75,6 +75,7 @@ import { HULL, HULL_GLSL, hullBoundsJS, SHEET_STAND_GLSL } from './heapHull.js';
 export { CLOUD_LOOK } from './cloudLook.js';
 const K = CLOUD_LOOK;
 const glf = (x) => { const s = String(x); return /[.eE]/.test(s) ? s : s + '.0'; };
+const PLACE_GO = 300;       // m the traveller goes before place() asks the field about the cloud within reach again
 const SHEET_LOOK = 1500;    // m between the looks that ask the field where the sheets are on a ray, before those slices march them
 
 const VERT = /* glsl */`
@@ -1166,10 +1167,13 @@ export class CloudVolume {
     // base and the highest top among them bound the march. A ring of eight at the reach looked
     // past everything between them. Asked again only when the traveller has gone a good way or
     // the clock has moved on: the field is smooth over kilometres and the bounds are snapped to
-    // 250 m, so this is 0.2 ms every 800 m, not page work in every frame.)
+    // 250 m, so this is 0.2 ms every 300 m, not page work in every frame.)
     const a0 = this._placeAt;
-    if (a0 && Math.abs(sky.t - this._placeT) < 20 && (cam.x - a0[0]) ** 2 + (cam.y - a0[1]) ** 2 + (cam.z - a0[2]) ** 2 < 800 * 800) return;
-    this._placeAt = [cam.x, cam.y, cam.z]; this._placeT = sky.t;
+    // (... and at once when the 'now' maps go over to another pair of snapshots: which slices a
+    // sheet can stand in is read from the pair's own texels)
+    const pairNow = field.pair ? field.pair[1] : null;
+    if (a0 && pairNow === this._placePair && Math.abs(sky.t - this._placeT) < 20 && (cam.x - a0[0]) ** 2 + (cam.y - a0[1]) ** 2 + (cam.z - a0[2]) ** 2 < PLACE_GO * PLACE_GO) return;
+    this._placeAt = [cam.x, cam.y, cam.z]; this._placeT = sky.t; this._placePair = pairNow;
     const reach = this.reach, out = this._at || (this._at = makeSkyAt());
     let lo = Infinity, loHi = 0, hi = -Infinity, rain = 0, cov = 0, sheetMost = 0;
     const look = (p) => {
@@ -1224,8 +1228,8 @@ export class CloudVolume {
     const held = snaps && pair ? [snaps.get(pair[0]), snaps.get(pair[1])].filter((x) => x && x.A) : [];
     if (held.length) {
       // (and which of the sheets' three slices a sheet can stand in: the others are neither marched nor laid)
-      const rings = { alt: r - R, z: [...CELL_Z, reach], wet: CELL_Z.map(() => false) };
-      const bb = hullBoundsJS(held, Math.asin(cam.z / r), Math.atan2(cam.y, cam.x), reach * 1.1 + 800, R, rings);
+      const rings = { alt: r - R, z: [...CELL_Z, reach], go: PLACE_GO, wet: CELL_Z.map(() => false) };
+      const bb = hullBoundsJS(held, Math.asin(cam.z / r), Math.atan2(cam.y, cam.x), reach * 1.1 + PLACE_GO, R, rings);
       this.sheetIn = bb ? rings.wet : null;
       if (bb) { lo = bb.base; loHi = bb.baseHi; hi = bb.top; sheetMost = Math.max(sheetMost, bb.sheet); }
     }
@@ -1237,7 +1241,11 @@ export class CloudVolume {
     this.rainNear = rain > 0.05;
     // (is any sheet within reach? Only then do the three slices behind the surface's march the layer)
     this.sheetNear = sheetMost > 0.012;
-    if (!held.length) this.sheetIn = null;      // (no snapshots at hand: every slice may hold a sheet)
+    // (no snapshots at hand yet: every slice may hold a sheet, and the place is asked again next
+    // frame. Asked once at the start and never again while the traveller stood still, the bounds
+    // stayed the looks' and every slice was marched and laid for good: scripts/heap-count.mjs
+    // counted 8 passes over the noon view where 5 were due.)
+    if (!held.length) { this.sheetIn = null; this._placeAt = null; }
   }
 
   // The world's coarse elevation (its first bundled raster: whole-world, Int16 metres), for

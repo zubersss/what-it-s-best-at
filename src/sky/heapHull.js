@@ -241,12 +241,12 @@ export const marchStepsJS = (want) => Math.max(2, Math.floor(want + 0.5));
 // Returns { base, baseHi, top } (m over the sea) and sheet (the most sheet cover any texel holds),
 // or null where no texel holds low cloud.
 // rings (optional): { alt: the eye's height over the sea (m), z: the distances from the eye at
-// which the sheets' slices begin and end, wet: [] } — wet[j] is set where a texel's sheet can
-// stand between z[j] and z[j + 1] from the eye (its slab's nearest and farthest points, with
-// RING_D m to spare across for the texel's own width, its neighbour's share of it and the way the
-// traveller goes before this is asked again, and RING_H up and down): a slice no sheet can
-// stand in is neither marched nor laid.
-export const RING_D = 3500, RING_H = 900, RING_SHEET = 3;
+// which the sheets' slices begin and end, go: how far the eye may go before this is asked again
+// (m), wet: [] } — wet[j] is set where a texel's sheet can stand between z[j] and z[j + 1] from
+// the eye: its slab's nearest and farthest points, with a texel's diagonal to spare across (read
+// between four texels, a place has a sheet only if one of the four has) and `go` across and up
+// and down. A slice no sheet can stand in is neither marched nor laid.
+export const RING_SHEET = 3;
 export function hullBoundsJS(snaps, lat, lon, span, R, rings = null) {
   let lo = 255, hi = 0, heap = 0, thick = 0, any = false, sheet = 0;
   const sl = Math.sin(lat), cl = Math.cos(lat);
@@ -278,8 +278,9 @@ export function hullBoundsJS(snaps, lat, lon, span, R, rings = null) {
         const la = (0.5 - (j + 0.5) / H) * Math.PI, lo2 = (i + 0.5) / W * TWO_PI;
         const d = R * Math.acos(clamp(sl * Math.sin(la) + cl * Math.cos(la) * Math.cos(lo2 - lon), -1, 1));
         const bs = b * ENC.BASE_STEP, tp = bs + sn.A[o + 3] * ENC.THICK_STEP * (C.SHEET_TOP + C.SHEET_LUMP), al = rings.alt;
-        const hmin = Math.max(0, (al < bs ? bs - al : al > tp ? al - tp : 0) - RING_H), hmax = Math.max(Math.abs(al - bs), Math.abs(al - tp)) + RING_H;
-        const smin = Math.hypot(Math.max(0, d - RING_D), hmin), smax = Math.hypot(d + RING_D, hmax);
+        const ringD = Math.hypot(Math.PI * R / H, TWO_PI * R * cl / W) + rings.go, ringH = rings.go + 50;
+        const hmin = Math.max(0, (al < bs ? bs - al : al > tp ? al - tp : 0) - ringH), hmax = Math.max(Math.abs(al - bs), Math.abs(al - tp)) + ringH;
+        const smin = Math.hypot(Math.max(0, d - ringD), hmin), smax = Math.hypot(d + ringD, hmax);
         for (let k = 0; k + 1 < rings.z.length; k++) if (smax > rings.z[k] && smin < rings.z[k + 1]) rings.wet[k] = true;
       }
     }

@@ -286,16 +286,16 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
     check(most < 0.2, `a bent sheet's distance moves smoothly with the eye: over ${steps} steps of 5 m, at most ${most.toFixed(3)} of a look's length a step`);
   }
   // WHICH SLICES A SHEET CAN STAND IN (hullBoundsJS's rings): a slice the rings call empty is neither
-  // marched nor laid, so no sheet's cloud may be found in one (--break rings: asked for an eye 14 km off)
+  // marched nor laid, so no sheet's cloud may be found in one (--break rings: asked for an eye 6 km off)
   {
     let dry = 0, wrong = 0, eyes = 0, wetN = 0, wetHit = 0;
     for (let e = 0; e < 120; e++) {
       const la = LAT + (rnd() - 0.5) * 6 * D, lo = LON + (rnd() - 0.5) * 8 * D, alt = 500 + 5000 * rnd(), Fe = frame(la, lo), eye = add([0, 0, 0], Fe.up, R + alt);
-      const z = [900, 3000, 7500, REACH], rings = { alt, z, wet: [false, false, false] };
-      hullBoundsJS([snap], la + (BREAK === 'rings' ? 14000 / R : 0), lo, REACH * 1.1 + 800, R, rings);
+      const z = [900, 3000, 7500, REACH], rings = { alt, z, go: 300, wet: [false, false, false] };
+      hullBoundsJS([snap], la + (BREAK === 'rings' ? 6000 / R : 0), lo, REACH * 1.1 + 300, R, rings);
       eyes++;
-      // (the eye may have gone 800 m since the rings were asked)
-      const eye2 = add(eye, aim(Fe, rnd() * 2 * Math.PI, 0), 800 * rnd());
+      // (the eye may have gone 300 m since the rings were asked)
+      const eye2 = add(add(eye, aim(Fe, rnd() * 2 * Math.PI, 0), 300 * rnd()), Fe.up, 300 * (rnd() - 0.5));
       for (let i = 0; i < 40; i++) {
         const dir = aim(Fe, rnd() * 2 * Math.PI, (-30 + 60 * rnd()) * D);
         for (let k = 0; k < 3; k++) {
