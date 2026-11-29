@@ -4,10 +4,10 @@ Written as the work goes. Pictures in `docs/shots/wood-above/`. Nothing here is 
 
 ## State
 
-- **Second hand-back (2026-11-29)**: the wood from 400 m and from 1 km in two tones with dark
-  between the crowns, in the game, with pairs; see "What was built" and "Pictures" below.
-- Still to come when this was written: the floor pictures, the motion strip, `WOOD-ABOVE-DONE`
-  (the last section says what is in and what is not).
+- **Third hand-back (2026-11-29)**: the look is settled and in the game; pairs of every view of
+  the brief; the opening view kept. See "What was built", "Pictures", "Tried and wrong".
+- The floor pictures, the motion strip and the dawn-later pair are noted at the end as they
+  arrive ("Last").
 
 ## What the picture is made of (`shot=wood300`: 400 m over the wood, looking 35 degrees down)
 
@@ -97,27 +97,34 @@ they are. Solids are only the trees almost underfoot.
 
 ## What was built
 
-All of it is light and colour worked out from what is already there: **no new draw, no new
-layer of cut-out pixels, no texture read, no new varying** (the pictures' share of the two
-tones and their neighbours' shadow ride in a slot the pictures left empty, `vDome`).
+All of it is light worked out from what is already there: **no new draw, no new layer of
+cut-out pixels, no texture read, no new varying** (the pictures' share of the two tones and
+their neighbours' shadow ride in a slot the pictures left empty, `vDome`).
 
 1. **Two tones on every make of a far tree** (`farTreeForm.js`: `crownSide`, `crownNeighbour`,
-   `crownAir`; `farForest.js`):
-   - solids: as the first try;
+   `crownAir`, `CROWN_CARD`; `farForest.js`):
+   - **solids**: a light side and a shade side by the Sun (the shade the sky's light on the
+     leaf and the green come down through the crowns; no light wrapped round, none through to
+     the shade side; the glow of foliage seen toward the Sun stays), and their neighbours'
+     shadow down the crown, at the vertices. A crown the thinning has spread over its
+     neighbours' ground keeps the Sun at its skirt (it stands for the wood's lit top). Its
+     painted tones are now the near trees' domes' (1.1 at the top to 0.48 under the skirt:
+     `trees.js`, the owning session's commit bcbafbe), so the two agree at the 240 m line;
    - **the upright pictures**: the two tones by the angle the tree is looked down at (from 9
      degrees to 27, blended; none level or looking up, so from the ground nothing changes; none
-     at the line where the near trees take over, in over the 200 m beyond it), and their
-     neighbours' shadow from the top down, at the vertices: a dark foot;
-   - **the rosette as a dome** (the crown's top from 1 to 1.5 km out, where there are no
-     solids): the two tones as far as it is a dome.
+     at the line where the near trees take over, in over the 200 m beyond it), and half of
+     their neighbours' shadow from the top down: a darker foot;
+   - **the rosette as a dome** (the crown's top where there are no solids): the two tones as
+     far as it is a dome.
 2. **The dark between crowns** (`terrainMaterial.js`, block 1: `farGapShade`): where the far
-   trees stand on the ground's canopy (looked down on from 17 degrees, in by 37; from 250 to
-   500 m off; out to 2 to 3.5 km) the canopy
-   is what shows between them, and it keeps of the Sun what the crowns' own rule gives a
-   crown's skirt (`crownNeighbour` by the canopy's cover and the trees' height, never under
-   0.3), the shade a little toward the sky's blue. In the canopy's colour (the block writes
-   colour, not light): arithmetic in a branch, nothing read. A low Sun: dark wood, lit tips. A
-   Sun over 60 degrees: the gaps are lit, as they are.
+   trees stand on the ground's canopy, the canopy is what shows between them, and it keeps of
+   the Sun what the crowns' own rule gives a crown's skirt (`crownNeighbour` by the canopy's
+   cover, the trees' height and the Sun's height), and a little less of the sky. **Taken from
+   the Sun's light on the canopy** (block 1 multiplies the land's shadow value it is handed,
+   and `ao`), so the shade is the sky's colour by the game's own light and nothing is darkened
+   twice under a cloud. By how steeply the wood is looked down on (7 to 44 degrees, a long even
+   fade), from 250 to 500 m off, out to 2 to 3.5 km. Arithmetic in a branch, nothing read. A low
+   Sun: dark wood, lit tips. A Sun over 60 degrees: the gaps are lit, as they are.
 3. **Sizes**: where the thinning spreads the kept crowns over their neighbours' ground, each
    solid by a share of its own (0.7 to 1.36 of the spread, the mean kept).
 4. **Firs darker as solids** (0.66): the rule that darkened a fir's rosette asked the dome's
@@ -125,13 +132,19 @@ tones and their neighbours' shadow ride in a slot the pictures left empty, `vDom
 5. `?debug=crowntonesoff` puts all of it back as it was (forest and ground); the cost test has
    the row `crown-tones-off` ("what it adds": the old light); `node scripts/far-tree-form-test.mjs`
    has four checks of the rule (`--break tones` fails three); `scripts/stability.mjs` has the
-   case `haven_wood_400`.
+   case `haven_wood_400`; `node scripts/far-crown-sheet.mjs` draws a crown alone.
 
-One line outside the files named in the brief: the uniform `uCrownTones` in the ground's
-uniform list (`terrainMaterial.js`, beside `uGroundOld`) and its declaration above
-`farGapShade`; `app.js` and `benchmark.js` for the switch and the row.
+Outside the files named in the brief, each a line or two: the uniform `uCrownTones` in the
+ground's uniform list (beside `uGroundOld`); block 1 now also writes `shadow` (it wrote `N`,
+`albedo` and `ao`); `app.js` and `benchmark.js` for the switch and the row.
 
-## Counts (the picture runs' own read-out, the same frozen view before and after)
+**Behaviour changes for the checkpoint message**: woods seen from the air (from some 10 degrees
+down, 250 m to 3.5 km off) have crowns with a light and a shade side and darker ground between
+them; far firs seen from above are darker than broadleaves; crowns of a thinned wood differ in
+size. From the ground nothing changes (the opening view's pair differs only in its grass, which
+moves, and by a hair along the far wood's upper rim).
+
+## Counts (the picture runs' own read-out, the same view before and after)
 
 | view | draw calls | triangles | far trees standing (handed over) |
 |---|---|---|---|
@@ -141,24 +154,61 @@ uniform list (`terrainMaterial.js`, beside `uGroundOld`) and its declaration abo
 
 The same meshes and the same cut-outs are drawn (nothing in the change adds or widens a
 cut-out; the solids are opaque), so the layers of cut-out pixels are what they were. Not
-measured apart with `overdraw.mjs`.
+measured apart with `overdraw.mjs` or `gl-count.mjs`. No shader gained a texture (the ground
+stays at 15 of 16); no "OVER" line in any picture run.
 
-## Pictures (`docs/shots/wood-above/`, 880x412 at 1.25)
+## Pictures (`docs/shots/wood-above/`, 880x412 at 1.25, frozen builds)
 
+- `crown_alone_before_after.png`: the first sketch of a crown alone (its "after" rows are the
+  first try's rule: solids only, and a ground darkened by hand).
 - `wood300_before.png`, `wood300_after.png`, and the wood enlarged, `wood300_crop_before_after.png`
-  (before on top): lit crowns over a dark floor, firs as dark spires among lighter round crowns,
-  crowns of several sizes; the canopy pales toward the far distance as before.
-- `wood1500_before.png`, `wood1500_after.png` (`shot=wood300&alt=1500`, 1 km over the wood: the
-  view holds, the wood fills the left half): before an even pale olive texture, after a darker
-  canopy with lit crowns in clumps.
+  (before on top): lit crowns over a dark floor, firs as darker spires among lighter round
+  crowns, crowns of several sizes. In numbers, the darkest tenth of the wood's pixels against
+  the lightest tenth: 107 to 133 before (of 255), 80 to 126 after in the near third; the far
+  third is as it was (114 to 144), the wood paling into the air.
+- `wood1500_before.png`, `wood1500_after.png` (`shot=wood300&alt=1500`: 1 km over the wood; the
+  view holds, the wood fills the left half). Before an even pale olive texture; after a
+  darker canopy with lit crowns in clumps. **Its nearest part (the picture's foot, 1.2 km off,
+  looked down on at 60 degrees) is on the dark side**: the crowns there are thinned to a fifth
+  and their rosettes are cut-outs the dark canopy shows through, so lit crowns are sparse on
+  it. A judgement call; `?debug=crowntonesoff` shows the other.
+- `wood300_floor.png` (`debug=floor`): still a wood, fewer crowns, the same light.
+- `air1k_before.png`, `air1k_after.png`: close to before, a little deeper, the crowns kept.
+  `air1k_probe_parts.png` is the probe that found what had dulled it (below).
 - `woodDawn_before.png`, `woodDawn_after.png`: **next to nothing changes, and should not**: at
   that hour the Sun has not reached the hillside (it lies in the land's shadow), so there is no
   light side to give. What the critic called a smear there is rows of firs seen from the side
-  in the mist's blue, all in one shade tone.
-- `air1k_before.png`, `air1k_after.png`. **A try that was wrong, kept here so it is not tried
-  again**: with the dark between crowns from 6 degrees down and out to 4.5 km, the wood of this
-  view (3 km off, seen at 15 degrees from 1 km up) lost its crowns and went to dark teal
-  blotches: at a shallow angle one sees the crowns' sides one before another, not the gaps,
-  and that far off the trees are too thin on the canopy to carry its light. The dark is now
-  only for a wood looked down on from 17 degrees and more, within 2 to 3.5 km; the "after"
-  here is of that.
+  in the mist's blue, all in one shade tone. (Taken on the third try's build.)
+- `ledge_before.png`, `ledge_after.png` (the opening view; third try's build): 2 % of the pixels
+  differ by more than 8 of 255, nearly all of them grass blades.
+
+## Tried and wrong (so that it is not tried again)
+
+1. **Two tones on the solids alone**: `wood300` hardly moved; most trees there are pictures.
+2. **The dark between crowns in the canopy's COLOUR** (a share of the Sun guessed from its
+   height): right in clear Sun, wrong under a cloud: the wood of `air1k` lost its crowns and
+   went to dark teal blotches. Two guesses at the cause changed nothing (the toward-the-Sun
+   glow; the neighbours' shadow on spread crowns: both kept, each is right in itself). One run
+   of `scripts/sky-probe.mjs` with the forest's part and the ground's part switched off in turn
+   (`air1k_probe_parts.png`: all on, forest off, ground off, both off) named the ground in
+   fifteen minutes; the far crowns there are cut-out pictures the canopy shows through, so a
+   darker canopy is a duller crown. In the light it is right in both.
+3. **A short fade of the dark by angle** (17 to 37 degrees): a line across the wood from 400 m.
+4. **All of the neighbours' shadow on the pictures**: a wood seen at 15 degrees was dull masses
+   with lit tips too small to see. Half.
+
+## Not done, and known problems (most visible first)
+
+- **Far crowns are still small and apart** where the wood's own sites are open (the wood of
+  `wood300` is not a closed canopy: its crowns stand in the dark, they do not touch). Rounded
+  masses that touch would need the crowns' sizes or the land's cover changed, neither of which
+  is the far forest's to decide (one rule near and far).
+- **The thinning still takes no account of a tree's size** (answer 2): a site's rank is in
+  `treeBlock.js`, not this job's file. A rank weighted by height would keep the tall trees.
+- **The hand-over beyond 3.5 km** is as it was: the ground's own crowns (from 3 km) were not
+  given the Sun's side. From 2 to 3.5 km the dark between crowns fades out and the wood pales,
+  by distance, with no line; from 400 m that reads as the wood going into the air.
+- **Dawn**: no change where the Sun does not reach. A pair an hour later (`t=1.6`) is queued.
+- The far trees' shadow quads on the canopy of a closed wood now lie on ground that is already
+  in the crowns' shade (they take half of what light is left there); not retuned.
+- The crown sheet (`far-crown-sheet.mjs`) draws solids only, not pictures or rosettes.

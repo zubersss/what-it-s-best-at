@@ -182,6 +182,10 @@ export function crownNeighbour(depth, dens, sunUp) {
 // soft round masses with light through them, every one the same pale tone on both sides.
 // Seen from the ground (level, or up at a crown) nothing changes.
 export const CROWN_AIR0 = 0.15, CROWN_AIR1 = 0.45;
+// (a picture takes CROWN_CARD of its neighbours' shadow: all of it, a wood seen at 15 degrees
+// from 1 km up, where one looks at the crowns' sides, was dull dark masses with lit tips too
+// small to see; a solid, seen from above, takes all of it, its skirt being under its top)
+export const CROWN_CARD = 0.5;
 export function crownAir(down) { return ss(CROWN_AIR0, CROWN_AIR1, down); }
 // (the same two in GLSL; crownNeighbour is asked at the vertices)
 export const CROWN_GLSL = /* glsl */`
