@@ -54,10 +54,60 @@ gaps 3 and 4). The sky-fixes helper is done. Here: the 60 to 240 m crowns in two
   checks pass on the join. Not yet pictured here. Its next job is written:
   `docs/briefs/storm-look.md` (the critic's gap 2: the storm dark below with a bright tower,
   a rain veil, the land darkened; the fair clouds from below fewer and bigger).
-- Running here: the trees' layers and triangles at two low views over the wood, this build
-  against beba48b (`scripts/overdraw.mjs`); two close-ups of the foliage at the phone's
-  density (`fov=21`: 24 pixels a degree, as 1 440 rows over 60 degrees); a cold review of the
-  trees in motion (lists against the shader's cut, the solids' hand-over).
+- 769590f: **a closed wood has glades, stands and groves of blossom** (`life/treeBlock.js`
+  `GLADE`, `STAND`; Haven's forest mixes take a little cherry and blackthorn). Why: the critic's
+  "even rug, no clearings, one colour, blossom in one string along the shore" was in the
+  placing itself, seen in two seconds once the trees were drawn from above by kind
+  (`scripts/wood-sketch.mjs`; the pair is `docs/shots/trees-above/wood_sketch_stands_glades_pair.png`):
+  every site of a wood was filled and the kinds were mixed tree by tree. Only forest proper
+  (classes 1 to 5) changes; open country, and with it the opening place's nearest 290 trees,
+  is the same to the last number (`scripts/wood-stands-test.mjs`). **Behaviour changes**: in
+  woods 3 in a hundred of the trees are gone (glades), most trees of a wood are of another
+  kind and height than before (stands), groves of cherry stand inside woods. ef26cea: the
+  grass asks the trees' own rule (`gladeAt`), so a glade grows the grass and flowers of the
+  wood's edge country. **Known gap**: under that grass a glade's ground is still shaded as
+  the wood's floor near by (litter's colour, the canopy's dim sky light): the land's map has
+  pixels of 48 m and does not know a glade.
+  Pictures of it (wood300, 160 m over the wood, air1k, air3k, the opening view) are queued.
+- 4eb4ba0: **the wood helper's second hand-back merged** (47cdaf4: far trees in two tones on
+  every make, their neighbours' shadow down the crown, the dark between crowns in the ground's
+  canopy, firs darker; `?debug=crowntonesoff`, a cost row, a motion case `haven_wood_400`).
+  Its wood300 pair is better and still **light cones standing apart on a dark sheet**: beyond
+  450 m only (450/d)^2 of the trees are drawn and the ground between knows nothing of those
+  left out. Asked of it next: the roof closed (the ground under a wood is the crowns of the
+  trees not drawn, in the same two tones, by the share left out; a stand shows as a stand; a
+  glade stays open), then the review's four findings below, then the 240 m line.
+- 9bbb9ac: **a cold review of the trees in motion, and its findings in the near trees put
+  right** (`docs/briefs/trees-motion-review.md`, replays beside it; the table there says
+  what each was and whose). In short: every tree pinched to half its size as one flew past
+  it; cherries in flower had no solid inside 240 m; a bare tree looked down on steeply was
+  drawn by nothing; the crown top's shadow grew with the eye's height; `ROSETTE_THIN` never
+  applied; every solid was handed to the GPU as soon as one tree was seen from 23 degrees up
+  (936 000 vertices a frame for none that could show); a solid and its near mesh covered
+  different ground at the 60 m line. The behaviour changes are listed at the end of that
+  file. Held by `scripts/trees-motion-test.mjs` (the shader's own lines) and
+  `tree-solid-test`. **The far forest's halves were fixed here too, later the same day** (to
+  keep the wood helper on the wood's look): the shadow of a near tree 150 to 240 m from the
+  eye, seen from the air, is the far forest's shadow quad where the near map has faded (the
+  most visible of all: a shadowless ring that travelled with the flier); its own pinch and
+  bare trees; the governor's thinning eased in over the 180 m beyond the line. Not pictured
+  yet: a view from 150 m over parkland at a low Sun is the one to take.
+- **The count** (`scripts/overdraw.mjs`, 880 x 412; today's build of bcbafbe against beba48b,
+  the build before the trees from above): 90 m over the wood at dawn the near trees hand over
+  183 542 triangles (was 14 724) in 1.23 layers a pixel (was 1.28), the far forest 932 606
+  (was 350 882: the solids, 18 triangles for every tree of a tile with any tree looked down
+  on) in 1.74 layers (the same). 55 m over the wood looking 35 degrees down: the near trees
+  253 816 triangles (was 38 360) in 5.60 layers a pixel over the whole picture (was 4.16: a
+  third more, the price of full trees under a low flier; it is what is rasterised, and drawn
+  nearest first the depth test saves part of it); the far forest 757 444 (was 318 874) in
+  0.36 layers (the same). Since then 9bbb9ac hands over only the near solids that can show;
+  the far forest's are with the helper. Layers are what a forest costs a phone, and the
+  governor's `trees-far` and `tree-leaves` steps take the near meshes back: what all this
+  costs there is for the big benchmark (its stop over the wood at dawn is the first of these
+  two views; the rows `tree-solid-off`, `trees-far`).
+- Running here (17:00 UTC): pictures of the join on the frozen build of 9bbb9ac (wood300, 160 m
+  over the wood, air1k, air3k, the opening view); then two close-ups of the foliage at the
+  phone's density (`fov=21`: 24 pixels a degree, as 1 440 rows over 60 degrees).
 
 ### 2026-11-29: the work is with the session of `ccr-aa39490a-qiw63x` again
 

@@ -215,6 +215,7 @@ node scripts/lake-shore-test.mjs [--break lattice|leak]   # a made world's lakes
 node scripts/find-haven-site.mjs [--open] [--lat 28,52]   # places on Haven to begin at: level ground over low ground and water, high ground near by
 node scripts/find-overlook.mjs --world haven --lat .. --lon .. --heading .. [--below 1500] [--sky]   # the very spot: level underfoot, the ground falling away in front, mountains on the far skyline (--sky: a LOW far skyline, for a view of the weather; then look with peek.mjs)
 node scripts/far-trees-test.mjs     # the far forest's trees are the near trees: a thinned tile is a subset of the full one, at the same places (no browser)
+node scripts/trees-motion-test.mjs [--break pinch|blossom|bare|shadow|thin|handed]   # a tree one flies past, by the vertex shader's own lines and the game's own lists (scripts/lib/treesInNode.mjs builds the real Trees over a made-up wood): no pinch where the solid takes over from the pictures, a tree in flower is not bare, a bare tree drawn from every angle, a shadow never from the eye, the crown's top thinned as the far forest's, only the solids that can show handed over (no browser, 20 s)
 node scripts/wood-sketch.mjs --lat .. --lon .. [--span 2000] [--px 2] [--out file.png]   # the trees of a place from straight above, each a dot of its kind, in two seconds: stands, glades, groves of blossom, the count of every species (water is not known there)
 node scripts/wood-stands-test.mjs [--break park|noglade|mixed|noblossom]   # a closed wood's glades, stands and blossom groves (life/treeBlock.js GLADE, STAND): open country as it was to the last number, the trees that stand back stand back together, a leading kind in every stand, blossom in groves (no browser, 10 s)
 node scripts/far-tree-above.mjs [--old] [--out file.png] [--dist 450,1200,3000] [--down 15,35,60,90] [--sun 25]   # the far trees seen from above, sketched without a browser in seconds: a closed wood and lone trees at three distances and four angles (the rule is life/farTreeForm.js)
@@ -894,6 +895,20 @@ finished benchmark leaves its text in `window.__benchResult`.
   long as only the nearest mesh asked. And a rule's colours must be looked at after
   everything the look does to them (`paintLeaf`, `farGreen` pulled gold toward olive).
 
+- Two makes of one thing that cross over by a share (one times g, the other times 1 - g) are
+  both half size in the middle: every tree pinched to half and grew back as one flew past it.
+  Let the one be whole before the other begins to go (`solidGrow`, `cardKeep`). And a gate
+  asked two ways on the two sides of a line (bare by the leaves gone; bare by the leaves gone
+  and not in flower) is a step at the line: a cherry in flower was a plate inside 240 m and a
+  dome beyond. Have your own work read cold as well as a helper's: ten such faults of the
+  trees in motion were found in half an hour by one reviewer with replays in Node
+  (`docs/briefs/trees-motion-review.md`), after a day of pictures and two motion runs that
+  had shown none of them; and make the checks ask the shader's own text
+  (`scripts/lib/treesInNode.mjs`), not a copy of it by hand.
+- A wood is where its trees stand before it is how they are lit: three rounds on "the wood
+  from above" worked on the crowns' light while every site of a wood was filled and the kinds
+  were mixed tree by tree (an even rug by rule). Draw the thing from straight above by kind
+  first (`scripts/wood-sketch.mjs`, two seconds).
 - A threshold worked out from a number that already holds the thing it tests can never fire
   (the sky field's jump test took the clock's rate with the jump in it): test against the
   value from before. And a rule that asks its neighbours needs THEIR neighbours whole: a list

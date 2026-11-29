@@ -36,6 +36,7 @@ import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
 import { fullscreenGeometry } from '../render/fullscreen.js';
 import { NB, NBLOCKS, blockWide, TableSummary, latticePhase, visibleBlocks, flowerCells } from './grassBlocks.js';
 import { AMOUNT, DRY, KINDS, floraAt, flowersAt, flowerTable, FLOWERS_GLSL, GRASS_GLSL, GRASS_GROUND, WAVE_K } from './grassRules.js';
+import { gladeAt } from './treeBlock.js';
 
 const SHADE_N = 36, SHADE_CELL = 40, SHADE_MOVE = 120;   // the land's shadow for the far grass: places a side, metres between them, how far the traveller goes before it is asked again
 const SNAP = 40;                 // the anchor moves in steps of this (m)
@@ -771,7 +772,10 @@ export class Grass {
     // the sea at exactly zero near land, with no depth to tell it by, and tufts and flowers
     // stood on the water off every low shore)
     const h = hs.height(d[0], d[1], d[2], Math.max(2.5, cell * 0.5)), wet = hs.waterDepth > 0 || (this.seaLevel != null && h <= this.seaLevel + 0.3), slope = hs.baseSlope, cover = hs.coverAt ? hs.coverAt(d[0], d[1], d[2]) : -1;
-    const cls = cover < 0 ? 0 : cover & 255, closed = cover < 0 ? 0 : (cover >> 16) / 255;
+    let cls = cover < 0 ? 0 : cover & 255, closed = cover < 0 ? 0 : (cover >> 16) / 255;
+    // (a glade in a closed wood is a small meadow: the grass and the flowers of the wood's edge
+    // country, under the open sky. The trees' own rule says where the glades are, treeBlock.js.)
+    if (cls >= 1 && cls <= 5) { const glade = gladeAt(d[0], d[1], d[2], hs.radius); if (glade > 0.5) cls = 8; closed *= 1 - glade; }
     // (none in water; on slopes by the one rule the ground's grass colour goes by too
     // (GRASS_GROUND.slope in grassRules.js; terrainMaterial.js reads the same numbers): by
     // two rules, clumps stood on unpainted ground on every steeper hillside; thin under a
