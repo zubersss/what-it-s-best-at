@@ -75,6 +75,7 @@ import { HULL, HULL_GLSL, hullBoundsJS } from './heapHull.js';
 export { CLOUD_LOOK } from './cloudLook.js';
 const K = CLOUD_LOOK;
 const glf = (x) => { const s = String(x); return /[.eE]/.test(s) ? s : s + '.0'; };
+const SHEET_PACE = 3000;    // m of the way through the sheets' slab that gets the full count of steps in one of the slices that march the sheets alone
 
 const VERT = /* glsl */`
 out vec2 vUv;
@@ -912,7 +913,6 @@ const COLS = 4, ROWS = 2, SLICES = COLS * ROWS, SMALL = 4;
 const HULL_SLICE = SLICE_Z.indexOf(HULL.NEAR);
 // ... and, with the surface on, where the two slices behind it begin: the sheets, the storm cells and the rain between HULL.NEAR and the reach (m)
 const CELL_Z = [HULL.NEAR, 4000];
-const SHEET_PACE = 3000;    // m of the way through the sheets' slab that gets the full count of steps in one of those slices
 // flashes that light the cloud from inside at once (the plan's two, in the near and far slices)
 export const BOLTS = 2;
 
