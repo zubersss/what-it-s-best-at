@@ -30,10 +30,27 @@ changes behaviour.
   whether the far firs stand at full height at 35 degrees down; that far bare stands are dark
   violet specks (near they are pale lace) and glades are lime patches
   (`docs/shots/join-2026-11-29/wood300_df9b4f3.png`).
+- d2f4e6e: **the far trees were buried, and stand whole now** (the wood-roof helper's second
+  hand-back, 684b2ae): beyond 240 m the ground is raised to 0.72 of the trees' height as
+  canopy and the far trees stood on the real ground under it, so from above a spire was its
+  top quarter. Looked down on (blended by the angle; from the ground nothing changes) the
+  canopy now rises only by the share of far trees not drawn at that distance, and under whole
+  trees the ground is the wood's floor (`terrainMaterial.js`, "THE CANOPY STANDS ASIDE FOR
+  THE TREES THAT ARE DRAWN"; `debug=roofoff`). Its wood300 pair
+  (`docs/shots/wood-roof/wood300_sunk_on.png` / `_off.png`): fifths 1.38 to 1.68. All 48
+  Node checks pass on the join; smoke, the wood from 160 and 400 m, the opening view, the
+  country from 1 km, the dawn view and the motion case `haven_wood_400` are queued here on
+  the frozen build of d2f4e6e. **This is the change the next link is for.**
 - Checked on the frozen build of df9b4f3: `smoke --no-bench`, the opening view (kept), the
   wood from 400 m.
-- The sky helper has pushed 2ebb286 (cloudVolume.js and heapHull.js changed, its motion
-  checks running): not merged yet, waiting for its hand-back line.
+- 2f7d55d: **the sky helper's closing work merged** (`HEAPS-AIR-DONE`, 7a77aa6: a deck's top
+  lit from where the line of sight entered it, a heap's underside with a light rim, the
+  sheets' slices laid where their cloud stands (the front's view changes on purpose), its
+  motion numbers; all 48 Node checks pass). Left by it: the march within 900 m (the grey slab
+  from 1 km), the spires, Earth's two rules. **A fresh sky session has the storm**:
+  `session_01XG1DZ46jnWXNf5Cwq5ujPK` on `ccr-aa39490a-sky-storm`, from
+  `docs/briefs/storm-look.md` (its "Where the sky stands" lists the three left-overs first).
+  The join's smoke and five views are being taken here on the frozen build of 2f7d55d.
 - **The account's seven-day usage shows a warning** (`get_session`: `rate_limit_info`
   `allowed_warning`, no overage in use): helpers and this session may stop when the limit is
   reached. No paid overage is to be used without the owner's word; the owner is to be told.
