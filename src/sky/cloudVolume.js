@@ -175,8 +175,9 @@ vec3 marchPattern(vec3 camQ, vec3 dirQ, float t) { return (camQ + dirQ * t) * uC
 // atlas cut the same cloud by it)
 // (low: the great masses' own reading at the place, skyMassLow: read once a step and handed to
 // the look toward the Sun as well, which is 280 m off and inside the same mass)
-float layerAt(vec3 q, float r, float cover, float sheet, float share, float y, bool fine, float low) {
-  return skyLowAtL(tCloudNoise, q, r, uCloudRise.x, cover, sheet, share, y, fine, low);
+// (yk: skyHeapYK of the place, by which the height in the layer becomes the height in the heap)
+float layerAt(vec3 q, float r, float cover, float sheet, float share, float y, float yk, bool fine, float low) {
+  return skyLowAtLH(tCloudNoise, q, r, uCloudRise.x, cover, sheet, share, y, y * yk, fine, low);
 }
 // the heaps alone (no sheet), which is what the march read before the field: one call of it
 float density(vec3 q, float r, float c, float y, bool fine) { return skyPlainAt(tCloudNoise, q, r, uCloudRise.x, c, y, fine); }
@@ -406,7 +407,7 @@ float cloudLayerD(float t) {
   gLayY = (r - uSkyLow.y - Lf.z) / max(Lf.w - Lf.z, 1.0);
   if (!((cover > 0.01 || Lf.y > 0.01) && gLayY > 0.0 && gLayY < 1.0)) return 0.0;
   vec3 qr = marchPattern(gCamQ, gDirQ, t), qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
-  return layerAt(qf, r, cover, Lf.y, share, gLayY, true, skyMassLow(tCloudNoise, qf));
+  return layerAt(qf, r, cover, Lf.y, share, gLayY, skyHeapYK(max(Lf.w - Lf.z, 1.0), Lf.x), true, skyMassLow(tCloudNoise, qf));
 }
 void cloudEntry(float t) {
   float lo = gClearT, hi = t;
@@ -451,9 +452,9 @@ float cloudFace(float t, float y) {
     vec3 p = uCamPlanetPos + gDir * hi, q = marchPattern(gCamQ, gDirQ, hi);
     hullAt(p, q, hi, true);
     float inn = gHullIn;
-    float r = length(p), dy = ${glf(HULL.LOOK)} * gMu0 / gHullDepth;
+    float r = length(p), dy = ${glf(HULL.LOOK)} * gMu0 / gHullDepth, yT = gHullY / max(gHullTop, ${glf(HULL.TOP_MIN)}) * ${glf(HULL.TOP_TONE)};
     vec3 dq = gSunQ * (${glf(HULL.LOOK)} * uCloud.z);
-    gFace = hullSunward(gHullY, hullSolid(hullG(q - dq, r - ${glf(HULL.LOOK)} * gMu0, gHullY - dy, false)), hullSolid(hullG(q + dq, r + ${glf(HULL.LOOK)} * gMu0, gHullY + dy, false)), inn);
+    gFace = hullSunward(yT, hullSolid(hullG(q - dq, r - ${glf(HULL.LOOK)} * gMu0, gHullY - dy, false)), hullSolid(hullG(q + dq, r + ${glf(HULL.LOOK)} * gMu0, gHullY + dy, false)), inn);
     gFaceT = hi;
   }
   return mix(gFace, hullSunward(y, 0.0, 0.0, 9.0), smoothstep(${glf(HULL.INSIDE0)}, ${glf(HULL.INSIDE1)}, t - gFaceT));
@@ -474,7 +475,7 @@ void cloudStep(float t, float dt, bool far) {
     if (d > cd) { cd = d; ck = gCellK[c]; }
   }
   // the layer's own cloud at this place, from the field (one read) or from the day's map
-  float ld = 0.0, y = 0.0, base = 0.0, depth = 1.0, share = 0.0, cover = 0.0, sheet = 0.0, low = 0.0;
+  float ld = 0.0, y = 0.0, base = 0.0, depth = 1.0, share = 0.0, cover = 0.0, sheet = 0.0, low = 0.0, yk = 1.0;
   if (!far && uLayerOn > 0.5 && cd < 0.75) {
     if (uSkyLow.w > 0.5) {
       vec4 A = skyTex2(tWxA, wxUV(up));
@@ -484,6 +485,7 @@ void cloudStep(float t, float dt, bool far) {
     } else {
       cover = mapCover(up); sheet = 0.0; base = uLayer.x - uSkyLow.y; depth = uLayer.y;
     }
+    yk = uSkyLow.w > 0.5 ? skyHeapYK(depth, cover) : 1.0;
     cover *= 1.0 - smoothstep(0.7 * uCloud.w, uCloud.w, t);
     if (gSheetsOnly) cover = 0.0;
     y = (r - uSkyLow.y - base) / depth;
@@ -491,7 +493,7 @@ void cloudStep(float t, float dt, bool far) {
       vec3 qr = marchPattern(gCamQ, gDirQ, t);
       vec3 qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
       // (a world without a field keeps its own rule: Earth's heaps as they were)
-      if (uSkyLow.w > 0.5) { low = skyMassLow(tCloudNoise, qf); ld = layerAt(qf, r, cover, sheet, share, y, true, low); }
+      if (uSkyLow.w > 0.5) { low = skyMassLow(tCloudNoise, qf); ld = layerAt(qf, r, cover, sheet, share, y, yk, true, low); }
       else ld = density(qf, r, cover, y, true);
     }
   }
@@ -520,7 +522,7 @@ void cloudStep(float t, float dt, bool far) {
   vec3 q2 = marchPattern(gCamQ, gDirQ, t) + gSunQ * (${glf(K.SUN_LOOK)} * uCloud.z);
   float y2 = y + ${glf(K.SUN_LOOK)} * gMu0 / depth;
   vec3 q2f = skyFormQ(q2, normalize(q2), share, uSkyLow.y * uCloud.z);
-  float dl = uSkyLow.w > 0.5 ? layerAt(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, sheet, share, y2, false, low) : density(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, y2, false);
+  float dl = uSkyLow.w > 0.5 ? layerAt(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, sheet, share, y2, yk, false, low) : density(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, y2, false);
   float sunward = clamp(0.5 + (d - dl) * 2.2 + (y - 0.42) * 1.1, 0.0, 1.0);
   float inSun = smoothstep(0.4, 0.56, sunward);
   // (a heap takes its hull's tone; a sheet's own greys are as they were)
@@ -1036,7 +1038,8 @@ void main() {
   float share = skyLowShare(A, Lf), depth = max(Lf.w - Lf.z, 1.0);
   float cover = Lf.x * (1.0 - smoothstep(0.7 * uCloud.w, uCloud.w, t));
   // (the part of a heap that stands in a sheet is the sheet's to show: HULL's note on the deck)
-  a *= mix(1.0, smoothstep(${glf(HULL.DECK_IN0)} * share, ${glf(HULL.DECK_IN1)} * share, y), smoothstep(${glf(CLOUD_RULE.SHEET_BODY0)}, ${glf(CLOUD_RULE.SHEET_BODY1)}, Lf.y));
+  // (y is the height in the heap's own depth; a sheet goes by the height in the layer)
+  a *= mix(1.0, smoothstep(${glf(HULL.DECK_IN0)} * share, ${glf(HULL.DECK_IN1)} * share, y / skyHeapYK(depth, Lf.x)), smoothstep(${glf(CLOUD_RULE.SHEET_BODY0)}, ${glf(CLOUD_RULE.SHEET_BODY1)}, Lf.y));
   if (a <= 0.0) discard;
   // the turn between the two tones, made here
   float inSun = smoothstep(${glf(HULL.TURN0)}, ${glf(HULL.TURN1)}, s);
