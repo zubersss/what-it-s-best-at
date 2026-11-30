@@ -41,6 +41,24 @@ changes behaviour.
   Node checks pass on the join; smoke, the wood from 160 and 400 m, the opening view, the
   country from 1 km, the dawn view and the motion case `haven_wood_400` are queued here on
   the frozen build of d2f4e6e. **This is the change the next link is for.**
+- 48f7534: **the wood-roof helper's third hand-back merged** (d52dbaf: a bare far tree's twigs
+  lit as the near trees' are, the same pale lace either side of the 240 m line (the far forest
+  darkened all wood looked down on as "a trunk under its own crown"); a glade in the meadow's
+  own colour (the lime was the land's colour map, which under a wood is the wood's green);
+  the floor in the trees' shade dark and cool; fifths 1.66 at 400 m and 1.67 at 160 m). All
+  48 Node checks pass. It was told YES to a "lit" weight on `farGreen`'s lift (the lift, 1.9
+  times from the air at 500 m, is on shade as on light: that is what stops the dark fifth at
+  97 of 255), then the motion strips, the far part beyond 1 km, the counts; points 3 and 5
+  of the brief may need a fresh session (its context was two thirds used).
+- **Being checked here for the next link** (the frozen build of 48f7534, `$S/dist-j24`, queue
+  `$S/j24.sh`, log `$S/j24/log.txt`): smoke, the wood from 400 and 160 m, the opening view,
+  the country from 1 km, the dawn view, the motion cases `haven_wood_400` and
+  `haven_wood_160`. The join of 2f7d55d (the sky helper's closing work) was pictured before
+  it: nothing broken, the storm and the cloud near the eye as they were (the fresh sky
+  session's brief).
+- The first sky helper was told to write what it found about the spires and stop (two
+  sessions on the sky would have been five in all; the owner allows four). The land helper's
+  mountain faces (its 6f6aeed) wait for its pairs and smoke.
 - Checked on the frozen build of df9b4f3: `smoke --no-bench`, the opening view (kept), the
   wood from 400 m.
 - 2f7d55d: **the sky helper's closing work merged** (`HEAPS-AIR-DONE`, 7a77aa6: a deck's top
