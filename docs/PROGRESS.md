@@ -6,7 +6,7 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### PAUSED by the owner (2026-11-30, about 01:45 UTC): "Pause all work"
+### PAUSED by the owner (2026-11-30, 01:17 UTC): "Pause all work"
 
 Nothing is to be started, here or on a helper, until the owner says so. What was stopped and
 how to pick it up when the pause is lifted:
@@ -24,8 +24,10 @@ how to pick it up when the pause is lifted:
   (`session_01XG1DZ3Wk8jEjXHcLJACVyC`, `ccr-aa39490a-wood-roof`), sky-storm
   (`session_01XG1DZ46jnWXNf5Cwq5ujPK`, `ccr-aa39490a-sky-storm`), foliage
   (`session_01XG1DZ4GiZmzncyYFrXGR4Z`, `ccr-aa39490a-foliage`, begun twenty minutes before
-  the pause). Each must be told when the pause is over (or replaced by a fresh session from
-  its brief and report if its machine has been reclaimed). No scheduled task exists.
+  the pause). Each pushed its stopping point (wood-roof eb960e3, sky-storm 895201d, foliage
+  0bc77fa: unfinished work, NOT merged here and not to be merged before it is checked). Each
+  must be told when the pause is over (or replaced by a fresh session from its brief and
+  report if its machine has been reclaimed). No scheduled task exists.
 
 ### After the evening's link (2026-11-29, 21:35 UTC)
 
