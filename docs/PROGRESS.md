@@ -50,6 +50,16 @@ changes behaviour.
   times from the air at 500 m, is on shade as on light: that is what stops the dark fifth at
   97 of 255), then the motion strips, the far part beyond 1 km, the counts; points 3 and 5
   of the brief may need a fresh session (its context was two thirds used).
+- 81f7904, b041ac1: **the storm helper's first hand-back merged** (ab8e44d, the fresh sky
+  session: the storm's own tones, `uStormLook`, `?debug=stormold`: the anvil's underside
+  140/130/133 to 82/90/119 and darker round the tower, the tower's lit side whiter; the spires
+  on the heaps cured (a sheet's squash sheared the noise beside every deck); its report
+  `docs/briefs/storm-look-report.md` has the five answers: the anvil took a fifth of the Sun
+  whatever stood over it, the tower is the model's whole but a smooth egg, the rain and the
+  darkened land are behind a ridge at the bookmark, the anvil casts no shadow, the
+  "wallpaper" is the mid layer's cloudlets). A new bookmark `stormSide` (side on from 6 km).
+  Next from it: the slate against the sky's blue, the tower's lumps, the anvil's shadow, the
+  rain veil; then the march within 900 m and the heaps from 3 km.
 - **Being checked here for the next link** (the frozen build of 48f7534, `$S/dist-j24`, queue
   `$S/j24.sh`, log `$S/j24/log.txt`): smoke, the wood from 400 and 160 m, the opening view,
   the country from 1 km, the dawn view, the motion cases `haven_wood_400` and
