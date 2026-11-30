@@ -187,6 +187,18 @@ export const CROWN_AIR0 = 0.15, CROWN_AIR1 = 0.45;
 // small to see; a solid, seen from above, takes all of it, its skirt being under its top)
 export const CROWN_CARD = 0.5;
 export function crownAir(down) { return ss(CROWN_AIR0, CROWN_AIR1, down); }
+// **The shade keeps the leaf's own depth.** The lift of woods seen from the air (farGreen,
+// FAR_ALOFT: up to 1.9 times a green leaf's colour from 500 m) is on the leaf's colour, so on
+// shade as on light, and it is what held a wood's two tones at 1.4 and 1.7 to 1: the dark of a
+// crown's shade side and of the floor could not go under the lifted leaf in the sky's light.
+// The lift belongs to what the Sun lights: of the sky's light on a far crown seen from the air
+// (and on the canopy in the crowns' shade) CROWN_UNLIFT of it is taken off again. On foot
+// nothing changes (uAloft is 0 there). d: metres from the eye.
+export const CROWN_UNLIFT = 0.85;
+// (after FAR_GREEN_GLSL and the lighting's uAloft, in a fragment shader)
+export const CROWN_UNLIFT_GLSL = /* glsl */`
+float crownUnlift(float d) { return 1.0 / (1.0 + (FAR_LIFT - 1.0) * FAR_ALOFT * uAloft * smoothstep(80.0, 500.0, d) * ${CROWN_UNLIFT.toFixed(2)}); }
+`;
 // (the same two in GLSL; crownNeighbour is asked at the vertices)
 export const CROWN_GLSL = /* glsl */`
 float crownSide(float nl) { return smoothstep(${CROWN_TURN0.toFixed(3)}, ${CROWN_TURN1.toFixed(3)}, nl) * (1.0 - ${CROWN_FULL.toFixed(3)} * (1.0 - smoothstep(0.35, 0.95, nl))); }

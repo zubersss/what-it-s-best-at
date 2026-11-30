@@ -42,7 +42,7 @@ import { ATLAS_W, ATLAS_H, CROWN_BARE_GLSL } from './treeAtlasLayout.js';
 import { PAINT_LEAF, TREE_WOOD, TREE_THIN, ROSETTE_THIN } from './trees.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
-import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, CROWN_GLSL, CROWN_CARD, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate, SOLID_CROSS_GLSL, FAR_SHARE_GLSL, farShare } from './farTreeForm.js';
+import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, CROWN_GLSL, CROWN_UNLIFT_GLSL, CROWN_CARD, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate, SOLID_CROSS_GLSL, FAR_SHARE_GLSL, farShare } from './farTreeForm.js';
 import { NEAR_SHADOW_FADE } from '../shadows/nearShadow.js';
 
 // Trees one tile may hand the GPU (a fixed pool). A band of ranks of levels 0 to 2 has at
@@ -403,6 +403,7 @@ ${LIGHTING_PARS}
       ${TREE_WOOD}
       ${TREE_THIN}
       ${FAR_GREEN_GLSL}
+      ${CROWN_UNLIFT_GLSL}
       void main() {
 #ifdef FAR_SOLID
         // (a solid crown: nothing cut out, one layer. The crown-top picture gives its foliage's
@@ -525,6 +526,14 @@ ${LIGHTING_PARS}
         // leaves above it, green from the passage)
         vec3 glow = wood ? vec3(0.0) : leafC * sun * (0.07 * smoothstep(0.0, 0.25, dot(up, uSunDir))) * vec3(0.9, 1.2, 0.5);
         vec3 sky = skyLight(N, up); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.55, 0.15))) * vec3(1.06, 1.0, 0.86), 0.7 * farW);
+        // (the shade keeps the leaf's own depth: farTreeForm.js crownUnlift; with the two tones, from the air)
+        // (and low on a crown in a closed wood the neighbours hide part of the sky as they hide the
+        // Sun: by the share of the Sun they leave it, vDome.y, on a solid and on a picture seen from the air)
+#ifdef FAR_SOLID
+        if (!wood && uCrown.x > 0.5) open *= crownUnlift(dFar) * mix(0.6, 1.0, vDome.y);
+#else
+        if (!wood && uCrown.x > 0.5) open *= mix(1.0, crownUnlift(dFar) * mix(0.6, 1.0, vDome.y), vDome.z > 0.0 ? vDome.z : vDome.x);
+#endif
         vec3 col = (albedo * (sun * lit + sky * open + planetShine(N)) + leafC * sun * through * vec3(1.1, 1.25, 0.6) + glow) / PI;
         // The air of a wood is row behind row of trees seen through one another: it belongs
         // to the near forest, and past a kilometre the air itself does that work. Carried all

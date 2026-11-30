@@ -3,7 +3,9 @@
 Written as the work goes, by the session on `ccr-aa39490a-wood-roof`. Pictures in
 `docs/shots/wood-roof/`. Nothing here is a frame rate.
 
-## State: second hand-back (2026-11-29, night). The cause is found and cured; points 3 to 5 open.
+## State (2026-11-30): NOT `WOOD-ABOVE-4-DONE`. Point 2 answered by another road (the far trees were buried), point 4 at 1.78 to 1, points 3 and 5 and the counts open: see "What is left".
+
+## Second hand-back (2026-11-29, night). The cause is found and cured
 
 **"Far crowns small and apart" was not the thinning and not the trees: the far trees were
 buried.** Beyond the near trees (240 m) the ground is raised to 0.72 of the trees' height as
@@ -82,6 +84,80 @@ between 600 m and 1 km not judged at the phone's density; no motion strip (case
 `haven_wood_160` is in `scripts/stability.mjs`, not run); `ledge` not pictured; points 3
 (grain by the leading kind) and 5 (the 240 m line) not begun, though with whole trees either
 side of the line the 160 m picture shows no line in the firs; no counts.
+
+## Fourth hand-back (2026-11-30): the shade keeps the leaf's depth
+
+- `farTreeForm.js` `crownUnlift` (`CROWN_UNLIFT_GLSL`): of the sky's light on a far crown seen
+  from the air, and on the canopy in the crowns' shade, 0.85 of the air's lift of woods
+  (`farGreen`, `FAR_ALOFT`) is taken off again: the lift belongs to what the Sun lights. Only
+  from the air (`uAloft`), only with the two tones; `FAR_GREEN_GLSL` itself is untouched, so
+  the near trees are as they were.
+- Low on a crown in a closed wood the neighbours hide part of the sky as they hide the Sun
+  (x 0.6 at a crown's skirt, by the share of the Sun its neighbours leave it); the floor in
+  the crowns' shade a little less of the sky (0.65 for 0.85).
+
+`wood300_4_on.png` against `wood300_4_all_off.png` (one page load; "all off" here is the roof,
+the far crowns' two tones and the ground's dark between crowns all off: the wood as it was
+before both wood briefs):
+
+| `wood300` | lightest fifth | darkest fifth | ratio in green | in red |
+|---|---|---|---|---|
+| all of it off | 120 / 160 / 104 | 84 / 135 / 86 | 1.18 | 1.4 |
+| at the brief's start (the last helper's head) | 116 / 159 / 103 | 59 / 115 / 82 | 1.38 | 2.0 |
+| now | 132 / 157 / 109 | 45 / 88 / 74 | **1.78** | 2.9 |
+
+2 to 1 in green is not reached and I stop the tuning here, with the reason: the light fifth
+is warm (red 0.84 of its green) and the dark fifth cool (red 0.51, blue 0.84 of its green),
+so the two tones are far apart in hue and 2.9 to 1 in red; what holds green up in the dark is
+the sky's light on a green leaf, which is the painted look's "shade that is coloured, never
+black". At this view the Sun stands behind the eye (28 degrees up, north-north-east, the eye
+looking south): every crown shows its lit side. **The two tones for the near crowns**: lit
+about 132 / 157 / 109, shade about 45 / 88 / 74 of 255 in the picture.
+
+### The motion strip at 160 m (`node scripts/stability.mjs --only haven_wood_160`, the final build)
+
+Level flight 160 m over the wood looking 30 degrees down, 0.5 m a frame, three stations 100 m
+apart, three frames each:
+
+| station | pixels changed | flicker | largest change |
+|---|---|---|---|
+| 0 (the page was NOT settled in its time limit: read with care) | 7.85 % | 0.559 % | 145 / 255 |
+| 1 | 10.95 % | 1.239 % | 128 / 255 |
+| 2 | 16.72 % | 1.922 % | 124 / 255 |
+
+`motion_haven_wood_160_station2.png` (three frames and their difference): the difference is
+the edges of trees all over the wood, streaming out from the point the eye flies toward; no
+block, band, ring or patch of canopy changes, nothing I can see pop. **But the numbers are
+several times those of the 400 m case before this work (2 % changed, 0.07 % flicker), they
+rise from station to station, and I have NOT run the same case with the roof off**
+(`?debug=roofoff`), so I cannot say how much is whole near trees passing 160 m under the eye
+(many more tree edges are in the picture now that the trees are not buried) and how much, if
+any, is the canopy's height following the angle. That comparison is the first thing owed.
+Three frames half a metre apart also cannot show the canopy rising and sinking over hundreds
+of metres of flight, nor the eye climbing through the band of 9 to 27 degrees.
+
+## What is left (for a fresh session; this one's context is nearly used up)
+
+In the order I would take it:
+1. The motion comparison above (`haven_wood_160` with `debug=roofoff` in its query), and a
+   strip climbing from 30 m to 300 m over a wood: the canopy sinks under the trees as the angle
+   steepens (by design, blended); look for a line where the share of trees drawn changes.
+2. `shot=ledge` on this head against `uRoof.w = 0` (nothing should change by rule: the canopy
+   sinks only where it is looked down on by more than 9 degrees; from a ledge over low country
+   some woods ARE looked down on, and will show whole trees where they showed a sheet).
+3. Beyond 1 km: the dark between crowns and the roof both fade by the angle (27 to 7 degrees),
+   so a wood seen far off at a low angle is still trees apart on a pale sheet. The roof wants
+   a weight of its own there, and its flat crowns judging at `--dsf 2.2`.
+4. Point 3 of the brief (the roof's tone and grain by the leading kind; bare where the stand
+   is bare: the roof is leaf green over a bare aspen stand today) and the glade's rim.
+5. Point 5 (the 240 m line): with whole trees either side the 160 m picture shows no line in
+   the firs; the far solids' crown-top picture, rim darkening and width at the line are untouched.
+6. Counts: `scripts/ground-cost-run.sh --tiers` for the roof (a 2 x 2 search, 12 sines, where
+   canopy is raised and looked down on beyond 450 m) and the glade's 11 sines;
+   `overdraw.mjs --part farForest` and `gl-count.mjs` at `wood300` (whole far trees now cover
+   far more of the picture than tips did: more pixels of cut-out, the same triangles; this is
+   a real cost on the phone and wants the big benchmark's `roof-off` row); the cuts of the
+   brief's "Also". Floor pictures (`debug=floor`). The dawn slope.
 
 The first hand-back's text follows as it was written; its "why it shows so little" is
 superseded by the above (its cause 1 was this).
@@ -206,3 +282,11 @@ at this view's hour, not 40) a patterned crown shows only its lit side.
   build check and `all-node-checks.sh` pass on the pushed head; `npm run smoke -- --no-bench`
   has NOT been run on it (the shader compiled and drew without an error in the probe run).
 - No count (`ground-cost --tiers`, `overdraw.mjs`), no floor picture, no motion strip yet.
+
+## Paused (2026-11-30)
+
+Stopped here at the owner's pause, relayed by the owning session. This head is **work in
+progress**: `npm run smoke -- --no-bench` passed on it; `all-node-checks.sh` was running and
+was stopped before it finished (not known to pass on this head: `far-tree-form-test` and
+`trees-motion-test` read `farForest.js` and `farTreeForm.js`, both edited since the last full
+pass at d52dbaf). The `ledge` picture was started and stopped. Nothing is left running.
