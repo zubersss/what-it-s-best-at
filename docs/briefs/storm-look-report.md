@@ -199,3 +199,24 @@ owning branch was not merged in again. First things when the pause ends: build, 
 three pairs again on that build, then the rain veil's own views, the fair clouds round a
 storm (the mid layer), `debug=flash` and `debug=floor` at the storm, the four views that keep
 their look.
+
+### From the owning session (2026-11-30, 09:30 UTC): what the join showed, and one part switched off
+
+Your 895201d is merged into the owning branch (with the first sky helper's cb00cd8: its two
+conflicts in `cloudVolume.js` were one line each, both changes kept) and went to the owner's
+link at the owner's word, the pause still on. On the joined build:
+
+- `shot=storm` and `shot=stormSide`: the lumps, the slate anvil, the cloudlets hidden in front
+  of the anvil all work (`docs/shots/join-2026-11-30/storm_914c31d.png`, `storm_side_914c31d.png`).
+- **`shot=front` broke** (`front_fault_914c31d.png`, and the probe's sheet beside it): the whole
+  overcast dark slate with a bright hard-edged block in it. One page load with switches: with
+  `stormLook` off the warm overcast is back; nothing else changes it. It is `stormSunLeft`: at
+  the front's hour two anvils stand far off toward a low Sun, the chord through each is tens of
+  kilometres and is looked at three times, and the march asks once a ray at its middle.
+  **I switched it off**: `CLOUD_LOOK.STORM_CAST` 0 (both uses in `cloudVolume.js` are emitted
+  only when it is 1). Yours to finish when the pause ends: a reach by distance (a storm 60 km
+  off does not shade this sky), looks by the chord's length, asked along the ray and not once;
+  picture it at `shot=front` (the view that must keep its look) and from above before it goes
+  on again.
+- The benchmark has your row (`storm-old`). The bookmark `stormSide` stays where it was (the
+  dark anvil over the whole tower reads as a storm; from the south-west it is a small hat).

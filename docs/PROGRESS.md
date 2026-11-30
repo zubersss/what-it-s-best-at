@@ -27,10 +27,22 @@ go on. Nothing is to be started on a helper until the owner says so.
 - **Checked on the joined code** (914c31d, frozen as `$S/dist-j26`): the build check, all 48
   Node checks, `smoke --no-bench` (every shader compiles, 15 of 16 textures), and pictures:
   the storm side on and its bookmark (a clean slate anvil, a lumpy tower with a bright rim;
-  the two parts the storm helper had not pictured work), the heaps from 3 km and beside the
+  the mid cloudlets no longer show in front of the anvil), the heaps from 3 km and beside the
   mountain (no spires left; one small horn), the opening view (kept; it was not "ready" in
-  1 500 s on the slower machine, the picture is whole), then the front, the country from
-  1 km and the wood from 400 m (see the log below this list for what each showed).
+  1 500 s on the slower machine, the picture is whole).
+- **The front's view caught a fault of the join, and one part is switched off for it**
+  (`docs/shots/join-2026-11-30/front_fault_914c31d.png`; the probe's sheet beside it): the
+  whole overcast dark slate with a bright hard-edged block in it. One page load with switches
+  (`scripts/sky-probe.mjs`) named it in ten minutes: with `stormLook` off the warm overcast is
+  back; cells, shade, surface and upper shells out change nothing. It is the storm helper's
+  last part, built after its pictures and never pictured: the low cloud in a storm's shadow
+  (`cloudVolume.js` `stormSunLeft`). At the front's hour two anvils stand far off toward a low
+  Sun: the chord through each is tens of kilometres, looked at three times, and the march asks
+  once a ray at its middle. **It is off** (`CLOUD_LOOK.STORM_CAST` 0, dbc811c; 1 puts it back):
+  the storm helper's to finish (a reach by distance, looks by the chord's length, asked along
+  the ray), and to picture at `shot=front` and from above before it goes on again. Until then
+  white heaps stand in a storm's shadow as before. Then, on the frozen build of dbc811c
+  (`$S/dist-j27`): smoke, the front again, the country from 1 km.
 - **Not checked in motion**: the three flying cases stopped by the pause were not run on the
   joined build (an hour each). The wood helper's own strip at 160 m: tree edges change (0.6
   to 1.9 % flicker over three stations), nothing pops to the eye, NOT compared with the roof
