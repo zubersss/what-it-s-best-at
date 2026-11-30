@@ -287,6 +287,37 @@ The surface reads an eighth more than the mended march and 44 % less than the ma
   behind it. I have no strip of it: the front's view from the ground takes this machine twenty
   minutes a frame. A walk along that view on the phone would say.
 
+### After the owner session's notes of the 29th (read late: all eight arrived at once)
+
+- **The spires on the heaps' tops** (`shot=ledge&alt=3500&heading=250&pitch=-6&t=4`;
+  before: the land helper's `docs/shots/land-water/pair_mtn2km_noon.jpg`; now: `spires_after.png`). Found in
+  the Node sketch in two seconds (`node scripts/heap-sketch.mjs --alt 3500 --heading 250 --pitch -6`),
+  and measured there along a level and a plumb line through one. **What makes them**: the rule
+  takes the height of a heap's top from the noise through a short ramp (0.32 of the noise for
+  the whole rise of the dome). At full cover a heap is 3 km deep: a tenth of the noise is 600 m
+  of height, and the fine reading changes by that in a hundred metres across. The march drew
+  the same as soft fuzz; a surface draws it solid: pinnacles. Two wrong guesses first (a faint
+  thick sheet stretching the heaps: true elsewhere and mended, a heap is now read by its own
+  depth, `skyHeapYK`; things thin along the line of sight: they are thin ACROSS it).
+  **The cure, in the surface's own rule** (`HULL.TOP_REF`, `hullTopK`): the top's height from
+  the coarse reading alone, its rise spread over more of the noise the deeper the heap. What is
+  left: a few low horns where the coarse reading peaks (it is read between texels 210 m apart:
+  tents), a fifth of the spires' height. Spread wider still (600 m) they go and the noon view's
+  heaps go flat as lenses; 1 000 m is the middle.
+- **A heap reads as a heap** (the third note): the tone and the underside go by the height
+  against the heap's OWN top (`HULL.TOP_TONE`), not by the height in the depth the cover
+  allows: a low heap was shade all over, a lilac blot, and the shade sat as patches in the
+  middle of a top. Now: tops lit, the side away from the Sun and the underside lilac
+  (`air3k_after.png`).
+- **The near march differs from the surface in these two things** (the top's height, the tone's
+  height): within 900 m a deep heap still has the rule's own top. That goes with the next item.
+- **NOT DONE: the cloud within 900 m in the hull's two tones and clean cut** (`shot=air1k`: the
+  grey slab over the top third). The march's first hit already takes the hull's tone; what is
+  missing is the clean cut and the solid face. The way I would do it: the surface's tile from
+  300 m (HULL.NEAR is one number; the search's steps are by pixels, so it holds nearer), the
+  two near slices kept for the eye inside a cloud only (the hull's alpha falling to nothing
+  over the last 300 m, the march's rising). Not started: my context is nearly spent.
+
 ### What is not done, and what I would do next
 
 - **Earth's two rules** (the review's last finding): needs the owner session's word on which

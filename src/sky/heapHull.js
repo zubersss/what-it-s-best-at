@@ -55,7 +55,7 @@ export const HULL = Object.freeze({
   // over more of the noise the deeper the heap (a top climbs no faster across the country than
   // a heap TOP_REF m deep does), and toward the top the body is cut TOP_SMOOTH of the way from
   // the coarse reading too. scripts/heap-sketch.mjs --alt 3500 --heading 250 --pitch -6 is the view.
-  TOP_REF: 600, TOP_SMOOTH: 0.6,
+  TOP_REF: 1000, TOP_SMOOTH: 0.6,
   // (the height that the tone and the underside go by: the height in the heap against the heap's
   // own top there, TOP_TONE at the top. By the height in the depth the cover allows, a heap whose
   // top stands low in it was shade all over: a lilac blot.)
