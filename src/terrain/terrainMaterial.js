@@ -1201,6 +1201,9 @@ void main() {
       // tile itself, or the points stood in rows 13 m apart. Where the pattern is under a pixel
       // it is its mean, and the path is an even sheen)
       glitter = smoothstep(0.56, 0.74, lace + 0.7 * ripB) * (0.5 + 0.5 * ruffle);
+      // (and gathered into drifts some 7 m across by a noise of the place, which repeats nowhere:
+      // from 500 m the points still stood in the detail tile's rows. With the 'water' step: without)
+      if (uWaterQ > 0.5 && mw < 8.0) glitter *= mix(1.0, 1.9 * smoothstep(0.3, 0.7, flNoise(planetPos / 7.0 + vec3(1.9, 6.3, 4.1))), 1.0 - smoothstep(3.0, 8.0, mw));
     }
     // (living water: a river's own colour, and the pale streaks its current draws out)
     // (its colour from the first of it in a pixel: at its banks, where a pixel is part river and
@@ -1260,16 +1263,23 @@ void main() {
     // the far ground's round normals shaded every face into the next: brown and mauve clouds
     // on the map's pink, "stains". Seen from the air (landAir) a far slope is in the light or
     // out of it, with a narrow edge between: one light colour, and the shade's colour is the
-    // sky's light alone. The edge is where the slope turns from the relief light's Sun, so it
-    // follows ridges and gullies. Arithmetic only (airCut, render/fromAir.js).
-    float kc = paint * landAir * smoothstep(1200.0, 3000.0, dist) * smoothstep(0.02, 0.08, 1.0 - dot(N, up)) * (1.0 - water) * (1.0 - vShell);
+    // sky's light alone. The edge is where the slope's direction turns from the Sun's side
+    // (airFace: direction alone, not steepness), so the shade lies in faces between a ridge
+    // and a gully. Arithmetic only (airCut, render/fromAir.js).
+    // (It comes in by how large a face is in the picture, not at the far ground's distance:
+    // from the air a face some hundreds of metres across fills a hundred pixels and more
+    // from 600 m to 3 km off, and can be cut clean there. Coming in between 1.2 and 3 km, the
+    // shade's nearer end faded out in an arc round the traveller instead of ending at a
+    // ridge. Under 200 to 600 m a face no longer fits the picture, and the ground has its
+    // own near light. The face is asked of the ground's whole normal, the far relief in it:
+    // of the patch's normal map alone, a face a kilometre across broke into streaks.)
+    float kc = paint * landAir * smoothstep(200.0, 600.0, dist) * smoothstep(0.02, 0.08, 1.0 - dot(N, up)) * (1.0 - water) * (1.0 - vShell);
     if (kc > 0.0) {
       vec3 Lc = uSunDir;
       if (kr > 0.0) { vec3 Lh = uSunDir - up * su; float lh = length(Lh); Lc = normalize(mix(uSunDir, normalize((lh > 1e-3 ? Lh / lh : uTanU) * 0.819 + up * 0.574), kr)); }
-      float nlc = dot(N, Lc);
       // (ONE shade colour: what the land's own shadow and a cloud's fall on is the same shade as
       // a slope turned from the Sun, not a darker one inside it: a hollow in shadow was an ink blot)
-      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(nlc, shadow), kc);
+      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(airFace(N, up, Lc), shadow), kc);
       shadow = mix(shadow, 1.0, kc);
       kp *= 1.0 - kc;
     }
@@ -1316,7 +1326,9 @@ void main() {
     // straight down. Each ripple read the painted sky in its own direction, and a river
     // from 1 km was a rainbow of lilac, mint and pink.)
     Rv = normalize(mix(Rv, up, waterAir)); Fv = max(Fv, 0.1 * waterAir);
-    vec3 skyIn = Fv * skyLight(Rv, up, skyThereP) / (PI * mix(1.0, uSkyBoost, waterAir));
+    // (read only where it has weight: from the air the sky in the water is worked out below
+    // from what the vertices carry, so water costs no read more than it did, and from 80 m up one less)
+    vec3 skyIn = waterAir < 1.0 ? Fv * skyLight(Rv, up, skyThereP) / (PI * mix(1.0, uSkyBoost, waterAir)) : vec3(0.0);
     vec3 glint = sunHere * shadow * (a2 / (PI * dd * dd) * F * max(dot(N, uSunDir), 0.0) * 0.25 / max(dot(N, V), 0.2));
     // THE WATER FROM THE AIR, 2: the sky where one looks, and the Sun's path. The mirror of the
     // zenith alone was five levels of 255 on a lake: a painted floor, navy to the far shore.
@@ -1331,7 +1343,7 @@ void main() {
     if (waterAir > 0.0) {
       float sinE = max(dot(V, up), 0.0);
       float fair = 0.02 + 0.98 * pow(1.0 - min(sinE + 0.06, 1.0), 5.0);
-      vec3 zen = skyLight(up, up, skyThereP) / (PI * uSkyBoost);
+      vec3 zen = (skyWide ? skyLight(up, up, skyThereP) : vSkyUp) / (PI * uSkyBoost);
       float opq = 1.0 - vHazeT.g;
       vec3 hor = mix(zen * 1.6, vHazeL / max(opq, 0.02), smoothstep(0.02, 0.12, opq));
       vec3 skyAir = mix(hor, zen * 0.8, smoothstep(0.0, 0.55, sinE)) * max(fair, 0.06) * (1.0 - 0.45 * ruffle);
