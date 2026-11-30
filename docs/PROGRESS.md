@@ -42,7 +42,11 @@ go on. Nothing is to be started on a helper until the owner says so.
   the storm helper's to finish (a reach by distance, looks by the chord's length, asked along
   the ray), and to picture at `shot=front` and from above before it goes on again. Until then
   white heaps stand in a storm's shadow as before. Then, on the frozen build of dbc811c
-  (`$S/dist-j27`): smoke, the front again, the country from 1 km.
+  (`$S/dist-j27`): smoke passes, all 48 Node checks pass, the front is its warm overcast again
+  (`front_small_dbc811c.png`), the country from 1 km as before (`air1k_dbc811c.png`: the heap
+  overhead is still the soft slab). Not pictured on this build: the wood from 400 and 160 m
+  (the wood helper's own pictures of the same wood code stand for them:
+  `docs/shots/wood-roof/wood300_4_on.png`), the mist, the Crown, the floor.
 - **Not checked in motion**: the three flying cases stopped by the pause were not run on the
   joined build (an hour each). The wood helper's own strip at 160 m: tree edges change (0.6
   to 1.9 % flicker over three stations), nothing pops to the eye, NOT compared with the roof
