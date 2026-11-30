@@ -404,3 +404,103 @@ After phase A is merged: each of the four powers by one builder, its four abilit
 `src/powers/abilities/<power>.js` (classes extending `Ability`), exactly as section 4 says, through
 `ctx` only; sounds, lights, shake, the character's pose, marks, deformations, debris, the sky and
 the water each time; the screenshot cast for each (`?cast=<power>.<n>`) with the views to take.
+
+## 7. The abilities, moment by moment (phase B)
+
+What each ability does over its life, in the services' words (`ctx.*`). Numbers are `s.*` (the
+sizes at the charge reached). "Mark" is `ctx.mark`, "deform" `ctx.deform`, "ignite" `ctx.ignite`.
+Every ability also: plays its sound (`ctx.audio?.power(kind, { power, dist })`), poses the figure
+(Powers sets `hero.cast`; the ability may set `hero.swordGlow`), shakes the view by its weight
+(`ctx.shake`), and lights the land (`ctx.lights.add` / `flash`). Trees thrown are taken from
+`ctx.trees.treesIn(shape)` (the nearest first, at most what the debris pool takes: 40 for wind
+and fire, 120 for gravity and the sword at once) and their sites marked gone (`mark` disc r 1.5 m
+each), the rest of the area marked as the table says. Water met: `ctx.water.ring` and spray.
+
+**Wind** (pale jade streaks; sounds: gust, whoosh, blade, tornado loop)
+- *Gale*: for `s.life`: a gust `{ at: from + dir*reach/2, radius: reach/2, mode: 'along', axis: dir, speed: s.force }`
+  every frame; streak particles along the cone; at once a `press` mark (cone, mode along, amount
+  0.9, heal 20 s); leaves torn off the trees in the cone (`ctx.leaves.burst`); from charge 0.7 the
+  trees in the near half of the cone thrown (debris, velocity along dir 0.6 x force, up 0.3 x force);
+  dust and spray where the cone meets the ground or water.
+- *Wind Blade*: a pale crescent (`fx.crescent`, span = width) flying along `dir` at `s.speed` for
+  `range`; each frame the stretch it crossed: a `cut` mark (capsule, r width/2, cut = its height over
+  the ground, `gone` for flowers via cut 0.1 m where it skims under 1.5 m) and trees whose trunk it
+  crosses cut at its height (`trees.treesIn` capsule; tops thrown as debris `cut`); it ends where
+  it meets the ground in a gouge (`deform` cut 6 m long, 1.2 m deep) and a burst of dust.
+- *Tornado*: a funnel (`fx.tornado`) at the aim point walking along `heading` at `s.speed` with a
+  slow wander, for `s.life`; every frame a swirl gust (radius reachK x r) and a debris swirl field;
+  every 0.5 s the trees within reachK x r thrown (spiral up, flung out at the top), a `gone` mark
+  capsule along the last half-second of track (width 1.4 r), dust and leaves whirled; a funnel
+  cloud over it (`ctx.sky.cell` spinning, base at the cloud base, radius 4 r) and a hole round it
+  later; over water: spray up the funnel (a waterspout).
+- *Cyclone*: a ring racing out over `s.grow` s to `r` (`fx.ring` on the ground and a wall of dust
+  particles); `lean` mark (disc r, mode out, amount 1: every tree laid flat outward) and `press`
+  (out, heal 40 s) growing with it (`grow`); trees in the inner `uprootK x r` thrown outward; a hole
+  in the clouds `cloudHoleK x r` over it (`ctx.sky.hole`, life 300 s); water rings.
+
+**Fire** (orange and red; sounds: fireball, roar loop, explosion)
+- *Fireball*: a burning sphere (`fx.fireball`, size) from the hand to the aim point at `s.speed`
+  with a trail of flame and smoke; on arrival: a flash (power 2 x charge), a light (orange, reach
+  4 x burn, life 6 s, flicker), an explosion burst (flame, sparks, smoke, chips), `deform` crater
+  (crater, crater x craterDepthK), `mark` disc burn r (burn 1, heat 1, gone 0.6 inside 0.4 r),
+  `ignite` at the point (speed s.spread, max s.spreadMax); trees inside 0.4 burn thrown burning;
+  over water: steam and rings, no fire.
+- *Flame Stream*: while held, a stream (`fx.flame`) from the hand along the aim of the moment,
+  its reach growing to `s.reach`; flame particles along it; every `igniteEvery` s where it meets the
+  ground: a burn mark (r burn) and `ignite` (merge with one within 15 m); water it meets boils
+  (steam, `water` foam); a light at its end.
+- *Firestorm*: `count` comets of fire falling from `height` over `over` s onto random points of the
+  disc (seeded); each strike a small fireball's strike (crater, burn, ignite); the clouds over it lit
+  red (`ctx.sky.glow`), a pyrocumulus rising over it (`ctx.sky.cell`, tint smoke); lights.
+- *Inferno*: a white flash (power 6), a fireball growing to 0.25 r and rising to 0.8 r; a shock ring
+  (`fx.ring`) racing out to 1.3 r; `mark` disc 0.6 r (burn 1, gone 0.8, heat 1, cool 40), ring 0.6..r
+  (burn 1, heat 1), `lean` ring r..1.3 r (out, 0.7); `ignite` round the edge (8 fires); a mushroom of
+  smoke (`ctx.sky.cell` tint smoke, top s.plume) and a hole in the clouds 2 r; a crater; lakes inside
+  boil (steam); the trees inside 0.3 r thrown burning.
+
+**Gravity** (violet and black; sounds: rumble, crush, starfall)
+- *Crush*: a violet pillar slamming down (`fx` dome/ring shapes) in 0.5 s; then `deform` bowl (r,
+  depth, rim rimK x r), `mark` disc crushK x r (gone 1) and `lean` ring crushK x r .. flattenK x r (in,
+  1), press in; splinters (trees inside thrown down and out, broken), a ring of dust racing out, a
+  hole ring in the clouds over it; a heavy shake.
+- *Uplift*: the disc torn out: `deform` pit (r, pitK x r), `mark` disc r gone; `debris.island` at the
+  aim point with its trees (trees.treesIn disc r ridden on it) rising `rise` over 3 s, then floating
+  (a slow turn, dust and stones falling off it); the button again (`again`) throws it along the aim
+  of the moment at `throwSpeed`; not thrown within `float` s, it falls back; where it strikes: a
+  crater craterK x r, its trees flung, dust.
+- *Singularity*: a black sphere (`fx.blackHole`, core) 30 m over the aim point for `life` s; the lens
+  in post; a pull field on debris and every frame the trees within the pull radius (from the inside
+  out, more as it grows) uprooted and drawn spiralling in, swallowed at the core; grass gone inside
+  0.5 r (mark), the ground sinking (a pit deform at the end); the clouds within cloudK x r swirled
+  into a disc (`ctx.sky.cell` spinning, dark) and a hole; at the end it collapses: a flash, `deform`
+  crater craterK x r, a shock ring laying the land flat to shockK x r (lean out), dust.
+- *Starfall*: a burning rock (`fx.meteor`, radius rockK x r) falling from `from` m over `fall` s toward
+  the aim point, punching a hole down through the clouds as it passes (`ctx.sky.hole`), its trail of
+  fire and smoke; the strike: a flash (power 10), `deform` crater (r, depthK x r, rim), `mark` disc r
+  gone, `lean` ring r .. flattenK x r (out), burn to burnK x r with fires round the edge, a wall of
+  dust racing out, rock debris, a great ring on any water, a hole in the clouds cloudHoleK x r
+  spreading, the heaviest shake.
+
+**Sword dao** (white gold with a cyan edge; sounds: ring, slash, swords, cleave, domain)
+- *Sword Qi*: the jian glows; a horizontal crescent of sword light (`fx.crescent`, span) flies along
+  the aim at `speed` to `range`; its plane holds the flight direction and the horizontal across it;
+  `deform` plane (the line it flies, span, the plane, shave), `mark` capsule (r span/2, cutPlane the
+  plane): every tree, grass blade and flower above the plane in the swath cut off; the nearest cut
+  tops thrown sliding off; where it rises into the clouds, `ctx.sky.cut` along its plane; dust and
+  rock chips where it shaves the hills.
+- *Myriad Swords*: a ring of spectral swords forms in the sky over the aim point (`fx.swords`, count)
+  and falls in `waves` over `over` s, each sword striking a random point of the disc (seeded): a
+  short `deform` cut there (gash, gashDepth) and a sword of light left standing in the ground,
+  fading; `mark` lattice (r, spacing, gash) gone and cut 0.3 m; the trees inside diced (thrown in
+  pieces as cut debris); a ring of light on the ground.
+- *Heaven-Splitting Cleave*: a colossal sword of light (`fx.giantSword`, swordHeight) rises behind
+  the flier over 1 s, then falls along the line from the aim point along `heading` (`length`): a line
+  of light runs along the ground, then `deform` cut (the line, width, depth), `mark` capsule (r width,
+  gone 1), `ctx.sky.cut` along the whole line through every layer (life 600 s), `fx.skyLine` across
+  the sky; water parted along it (`ctx.water.part`); dust and rock thrown up all along it; the trees
+  near the line thrown; a flash and the heaviest shake.
+- *Sword Domain*: a dome of sword light (`fx.dome`, r) round the flier for `life` s, glints flickering
+  over it; `deform` lattice (r, spacing, gash, gashDepth), `mark` lattice and disc (gone 1 within the
+  lattice's lines, cut 0.2 m everywhere inside: trees and grass cut to the root), trees inside diced
+  (as many as the pool takes, nearest first), the clouds over it cut in a lattice (`ctx.sky.cut` x 6
+  crossing), a ring of light at its edge.
