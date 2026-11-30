@@ -191,6 +191,8 @@ export class SkySystem {
     this.renderer = renderer; this.terrain = terrain; this.shared = terrain.shared; this.shotMode = shotMode;
     this.debug = skyDebug(debug);
     this.noClouds = this.debug.noClouds;
+    // ?debug=stormold: a storm cell and its anvil toned as before the storm's own tones (sky/cloudLook.js STORM_*); or sky.stormLook = false
+    SKY_UNIFORMS.uStormLook.value = String(debug).includes('stormold') ? 0 : 1;
     if (this.debug.badPreset) console.warn(`debug=sky:${this.debug.badPreset}: no such preset (${SKY_PRESETS.join(', ')})`);
     this.clouds = parts.clouds ?? new CloudLayer(renderer);
     this.cloudVolume = parts.cloudVolume ?? new CloudVolume(renderer);
@@ -603,6 +605,8 @@ export class SkySystem {
     }
     return false;
   }
+  set stormLook(on) { SKY_UNIFORMS.uStormLook.value = on ? 1 : 0; }
+  get stormLook() { return SKY_UNIFORMS.uStormLook.value > 0.5; }
   partOut(id, out) {
     if (!SKY_PARTS.includes(id)) throw new Error(`sky: no part ${id}`);
     if (out) this.out.add(id); else this.out.delete(id);

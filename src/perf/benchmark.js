@@ -364,6 +364,7 @@ export const PARTS_OUT = [
   { id: 'upper-light-pixel', label: "the middle and high cloud's light at every pixel instead of at its vertices (what it adds)", adds: true, has: (app) => !!app.sky?.hasPart('clouds-all'), set: (app, out) => { if (app.sky?.upper) app.sky.upper.lightAtPixel = out; } },
   // (the low heaps beyond 900 m marched in four slices and laid in four layers, as they were, instead of found as a surface in one: sky/heapHull.js; ?debug=heapsmarch)
   { id: 'heaps-march', label: "the heaps beyond 900 m marched as before instead of found as a surface (what it adds)", adds: true, has: (app) => !!app.sky?.hasPart('clouds-all'), set: (app, out) => { if (app.cloudVolume) app.cloudVolume.hull = !out; } },
+  { id: 'storm-old', label: "a storm's tower, anvil and shadow as before the storm's look (what the look costs)", has: (app) => !!app.sky?.hasPart('clouds-all'), set: (app, out) => { if (app.sky) app.sky.stormLook = !out; } },
   // (the ground's two cuts that a switch can put back, docs/briefs/ground-cost-report.md: what the old way adds)
   { id: 'ground-sky-pixel', label: "the sky's light on the ground at every pixel instead of at its vertices (what it adds)", adds: true, set: (app, out) => { app.terrain.shared.uGroundOld.value.x = out ? 1 : 0; } },
   { id: 'ground-both-maps', label: "a patch's own maps read wherever its parent's are (what it adds)", adds: true, set: (app, out) => { app.terrain.shared.uGroundOld.value.y = out ? 1 : 0; } },
@@ -371,6 +372,7 @@ export const PARTS_OUT = [
   { id: 'mist-depth', label: 'things in the mist going into it by their own depth', has: (app) => !!app.sky?.hasPart('fog'), set: (app, out) => { if (app.sky?.fog) app.sky.fog.noDepth = out; } },
   // (trees looked down on as their pictures and a plate, as before the solid makes: what the old way adds from the air)
   { id: 'tree-solid-off', label: 'trees looked down on as cut-out pictures instead of solid crowns (what it adds)', adds: true, has: (app) => !!app.trees?.def, set: (app, out) => { const v = out ? 0 : 1; app.trees.shared.uSolid.value = v; app.trees.solidOn = !out; app.farForest.shared.uSolid.value = v; app.farForest.solidOn = !out; } },
+  { id: 'roof-off', label: 'the canopy between the far trees one dark sheet instead of carrying the crowns of the trees not drawn (what the roof adds)', adds: true, has: (app) => !!app.farForest?.def, set: (app, out) => { app.terrain.shared.uRoof.value.w = out ? 0 : 1; } },
   { id: 'crown-tones-off', label: 'far trees from the air lit as soft round masses instead of in two tones, the canopy between them as lit as they are (what it adds)', adds: true, has: (app) => !!app.farForest?.def, set: (app, out) => { app.farForest.shared.uCrown.value.x = out ? 0 : 1; app.terrain.shared.uCrownTones.value = out ? 0 : 1; } },
   // (last: what is left with nothing drawn at all)
   // (and every pass the sky makes into targets of its own: with the scenes alone hidden those all ran)

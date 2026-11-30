@@ -248,7 +248,7 @@ node scripts/hero-cost.mjs   # what the character costs the page each frame, wit
 node scripts/grass-place-test.mjs   # a place's blades and tussocks are the place's, never the anchor's: anchor steps, the 2 560 m wrap, a grass saving on (no browser, seconds)
 node scripts/grass-flowers-pixels-test.mjs   # the far blades' flowers fade in where the single flowers fade out (no circle), pixel sizes by the drawn picture, pollen's clock (no browser)
 node scripts/grass-light-test.mjs   # the grass's light table: each pixel works out only the number it keeps, and only the rows something drawn reads (no browser)
-node scripts/from-air-test.mjs [--break foot|blot|bands|dim]   # the land and the water from the air (render/fromAir.js), the shaders' own text run in Node: nothing changes on foot, the air's light never dimmed, one shade colour on a far slope, water only darker with depth (no browser, a second)
+node scripts/from-air-test.mjs [--break foot|blot|bands|dim|steep]   # the land and the water from the air (render/fromAir.js), the shaders' own text run in Node: nothing changes on foot, the air's light never dimmed, one shade colour on a far slope, water only darker with depth (no browser, a second)
 node scripts/far-ground-test.mjs   # the ground from afar: patterns a whole number of cycles over the detail tile, the means the shader uses, no repeat of the steppe's shrubs (no browser)
 node scripts/shadow-fine-rocks-test.mjs   # every rock whose shadow lies in the fine shadow tile is drawn into it, at a low Sun and a high one (no browser)
 node scripts/shadow-axes-test.mjs   # a still spot's shadow hardly moves when the light axes are renewed or the anchor resets (no browser)
@@ -263,9 +263,10 @@ node scripts/sky-slots-test.mjs [--break reslot|slow|nojump]   # the sky field's
 node scripts/sky-scan.mjs [--t 4] [--lat .. --lon ..] [--span 120] [--stub fair]   # the sky field's numbers round a place at an hour of the game (?t=): heap, sheet, base, thickness, country, mid, high (no browser, seconds)
 node scripts/sky-above.mjs [--t 4] [--span 120] [--stub fair] [--out file.png]   # the low cloud from straight above as the game cuts it: the hour's cover (left) and the cloud carved from it (right), with the share of the land under cloud (no browser, 20 s)
 node scripts/sky-probe.mjs --distdir <build> [--shot ledge] --query "alt=2500&heading=243&t=8.25" --out dir/name [--try "upper=__app.sky.partOut('cloud-upper',true);;flat=__app.sky.setSaving('cloud-far',true)"] [--size 440x206]   # one view of the real game loaded once, then pictured again with a switch tried each time (seconds a switch, where a page load is minutes): for telling WHICH part of the sky draws or hides a thing
+node scripts/frame-time.mjs --distdir <frozen build> [--query ..] [--try "name=code;;.."]   # seconds a frame on software WebGL at one view, then with switches tried in the same page load: for comparing two builds on the same machine or the parts of one (a count of work, never a frame rate; ten minutes)
 node scripts/sky-turns-test.mjs [--break always]   # what the sky draws every frame whatever is on screen: the shade map's windows only when their lattice has stepped, the Sun has moved or the clouds have drifted (a renderer that keeps count; no browser, seconds)
 node scripts/heap-sketch.mjs [--t 4] [--alt 4500 --heading 30 --pitch -12] [--sun 40,20] [--out f.png] [--check]   # the low heaps from a place in the air drawn AS A SURFACE (sky/heapHull.js: where a line of sight enters the cloud, its tone there, the edge cut clean), without a browser in 2 s, with the steps and texture reads a line took; --check: against a march in 10 m steps
-node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak]   # that surface's rule (4 s): the shader's text against its JS twin, no heap stepped over, a place on a heap the same tone from two eyes, the march's bounds never inside a heap (from every texel of the field), whole step counts, the rain's streaks down the local vertical
+node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak]   # that surface's rule (4 s): the shader's text against its JS twin, no heap stepped over, a place on a heap the same tone from two eyes, the march's bounds never inside a heap (from every texel of the field), whole step counts, the rain's streaks down the local vertical, a heap behind a deck veiled by it, a slice of the sheets laid where its cloud stands (--break veil|bent|jump|rings|twice)
 node scripts/heap-count.mjs --distdir <build> [--query "world=haven&shot=air3k"]   # what a line of sight through the low cloud costs, counted by the shader itself in the real game: the heaps as a surface against marched as before (cloudVolume.hull = false; ?debug=heapsmarch), steps and texture reads a line, sheets laid (7 minutes)
 node scripts/sky-steer-test.mjs · node scripts/sky-format-test.mjs · node scripts/sky-cell-test.mjs   # each cloud layer's wind (closed form against a frame-by-frame sum), the weather field's snapshot format (JS and GLSL decoders), a storm cell's shape (JS against its GLSL) (no browser)
 ./scripts/all-node-checks.sh   # every check that needs no browser, one line each (five minutes; exit 1 if any fails): run it before a push
@@ -905,6 +906,12 @@ finished benchmark leaves its text in `window.__benchResult`.
   (`docs/briefs/trees-motion-review.md`), after a day of pictures and two motion runs that
   had shown none of them; and make the checks ask the shader's own text
   (`scripts/lib/treesInNode.mjs`), not a copy of it by hand.
+- Two things drawn for one place must agree on where the ground is: beyond 240 m the ground
+  was raised to 0.72 of the trees' height as the wood's canopy, and the far trees stood on
+  the real ground under it. From above a 20 m spire was its top 5 m, a point on a sheet, and
+  a shorter tree was not there at all: "pimples on a lawn" through four rounds of work on
+  the trees' light. A probe at the phone's density, with the solids drawn over the pictures,
+  showed it in one run. When a thing looks too small, ask what hides the rest of it.
 - A helper on a long run reads the notes sent to it only when its turn ends: eleven notes
   sent to the wood helper over three hours (corrections, a new list, a changed rule) reached
   it as one batch after it had declared its brief done. A note that must be read during a run
@@ -923,3 +930,9 @@ finished benchmark leaves its text in `window.__benchResult`.
 - The game's own sky system builds in Node with one part stood in (the cloud shell: its map is
   an image). Checks of wiring belong on it (`scripts/sky-review-test.mjs`), not on a set of
   stand-ins that pass whatever the game does.
+- The cloud machine is not the same machine after a restart: one morning every picture took
+  1.4 times as long as the night before, on the day four helpers' work had just been joined,
+  and it read as the join being 1.7 times heavier (an opening view "not ready" in its time).
+  Before blaming a build for being slow, time an older frozen build beside it on the machine
+  as it is now (seconds a frame at one view, parts switched in one page load); and give
+  pictures a longer limit after a restart.

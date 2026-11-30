@@ -6,10 +6,178 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Sent 2026-11-29 (evening): the second link of the day (read this first)
+### Sent 2026-11-30: "a link to everything done so far merged at top quality" (read this first)
 
-**The link** carries this branch at the commit of this note (a pull request into `main`; `main`
-was 659e55a, the afternoon's link). What is in it, in the owner's terms: clouds beyond a
+The owner paused all work at 01:17 UTC ("Pause all work") and at about 06:50 UTC asked for
+this link. **The helpers are still paused**: the owner asked for a link, not for the work to
+go on. Nothing is to be started on a helper until the owner says so.
+
+- **What is on the link**: this branch with every helper's saved work joined (PR #49):
+  wood-roof eb960e3 (the shade of far crowns and canopy keeps the leaf's depth,
+  `farTreeForm.js` `crownUnlift`: the wood's fifths 1.38 to 1.78; less sky low in a closed
+  wood), sky-storm 895201d (the tower a mass with lumps, its shade side slate with an outline,
+  the anvil's shadow in the shade atlas, the low cloud in the storm's shadow, slate rain, the
+  mid cloudlets hidden in front of an anvil), the first sky helper's cb00cd8 (a deep heap's
+  top from the coarse reading, the tone by a heap's height against its own top; its two
+  conflicts in `cloudVolume.js` were one line each: both changes kept), the foliage helper's
+  report (no source). The benchmark's cost test has a row `storm-old`.
+- **The two addresses given to the owner**: the link itself (the governor keeps 30 frames a
+  second, Sharp), and `?scale=1` (a fixed render scale switches the governor off: the phone's
+  full 3088 x 1440 with every feature on, whatever the frame rate: "top quality").
+- **Checked on the joined code** (914c31d, frozen as `$S/dist-j26`): the build check, all 48
+  Node checks, `smoke --no-bench` (every shader compiles, 15 of 16 textures), and pictures:
+  the storm side on and its bookmark (a clean slate anvil, a lumpy tower with a bright rim;
+  the mid cloudlets no longer show in front of the anvil), the heaps from 3 km and beside the
+  mountain (no spires left; one small horn), the opening view (kept; it was not "ready" in
+  1 500 s on the slower machine, the picture is whole).
+- **The front's view caught a fault of the join, and one part is switched off for it**
+  (`docs/shots/join-2026-11-30/front_fault_914c31d.png`; the probe's sheet beside it): the
+  whole overcast dark slate with a bright hard-edged block in it. One page load with switches
+  (`scripts/sky-probe.mjs`) named it in ten minutes: with `stormLook` off the warm overcast is
+  back; cells, shade, surface and upper shells out change nothing. It is the storm helper's
+  last part, built after its pictures and never pictured: the low cloud in a storm's shadow
+  (`cloudVolume.js` `stormSunLeft`). At the front's hour two anvils stand far off toward a low
+  Sun: the chord through each is tens of kilometres, looked at three times, and the march asks
+  once a ray at its middle. **It is off** (`CLOUD_LOOK.STORM_CAST` 0, dbc811c; 1 puts it back):
+  the storm helper's to finish (a reach by distance, looks by the chord's length, asked along
+  the ray), and to picture at `shot=front` and from above before it goes on again. Until then
+  white heaps stand in a storm's shadow as before. Then, on the frozen build of dbc811c
+  (`$S/dist-j27`): smoke passes, all 48 Node checks pass, the front is its warm overcast again
+  (`front_small_dbc811c.png`), the country from 1 km as before (`air1k_dbc811c.png`: the heap
+  overhead is still the soft slab). Not pictured on this build: the wood from 400 and 160 m
+  (the wood helper's own pictures of the same wood code stand for them:
+  `docs/shots/wood-roof/wood300_4_on.png`), the mist, the Crown, the floor.
+- **Not checked in motion**: the three flying cases stopped by the pause were not run on the
+  joined build (an hour each). The wood helper's own strip at 160 m: tree edges change (0.6
+  to 1.9 % flicker over three stations), nothing pops to the eye, NOT compared with the roof
+  off. This is the first thing owed when work goes on.
+- **The machine was restarted onto a slower host** (up since 06:35 UTC): every picture takes
+  1.4 times as long as last night. It looked like the joined build being 1.7 times heavier;
+  last night's frozen build timed beside it on the same machine is within a tenth
+  (`$S/frame-time.mjs`: seconds a frame at one view with parts switched, one page load).
+- **The helpers' states** (all idle, waiting): wood-roof `session_01XG1DZ3Wk8jEjXHcLJACVyC`
+  (context nearly used up: a fresh session from "What is left" in
+  `docs/briefs/wood-from-above-4-report.md`), sky-storm `session_01XG1DZ46jnWXNf5Cwq5ujPK`
+  (about 60 % used; next: the rain veil's own views, the fair clouds round a storm,
+  `debug=flash` and `debug=floor` at the storm, then the march within 900 m), foliage
+  `session_01XG1DZ4GiZmzncyYFrXGR4Z` (nearly all free; point 1 of its brief sketched off the
+  GPU, no game picture yet). When the pause is lifted each must first merge this branch.
+
+### After the evening's link (2026-11-29, 21:35 UTC)
+
+- df9b4f3: **the ground under a wood looked down on is one answer near and far** (the first
+  wood helper's last work, cc1bb79: `terrainMaterial.js` block 1; a glade where `gladeAt` says
+  so, the dark between the crowns everywhere else in a closed wood, with or without the raised
+  canopy; pair `docs/shots/wood-above/wood160_ground_before.png` / `_after.png`: the bright
+  lawn under the near crowns is gone and the 240 m line with most of it). Not in the link.
+  All 47 Node checks pass on it; its smoke, the opening view and the wood from 400 m are
+  being taken here on the frozen build of df9b4f3.
+- **The first wood helper's context ran out; a fresh one has the rest**:
+  `session_01XG1DZ3Wk8jEjXHcLJACVyC` on `ccr-aa39490a-wood-roof`, from
+  `docs/briefs/wood-from-above-4.md` (points 2 to 5: the roof closed where far trees are left
+  out, a stand shows as a stand, tones 2 to 1 (1.5 to 1 now), the crowns at the 240 m line).
+  The sky helper and the land helper are as in the section below.
+- The machine here restarted at 21:23 UTC in the middle of a picture (the dawn view on the
+  link's build): the queue was picked up from its log.
+- af9a532: the fresh wood helper's first roof merged (62bc5f5: a crown pattern on the canopy
+  by the share of far trees not drawn; `debug=roofoff`, `scripts/roof-test.mjs`): it changes
+  next to nothing yet, and the helper says why (where the wood looks worst, 440 to 600 m, no
+  tree is left out: the trees themselves cover a fifth of the ground from above). It was told
+  yes to a roof by the cover the canopy claims less what the drawn trees give; to ask first
+  whether the far firs stand at full height at 35 degrees down; that far bare stands are dark
+  violet specks (near they are pale lace) and glades are lime patches
+  (`docs/shots/join-2026-11-29/wood300_df9b4f3.png`).
+- d2f4e6e: **the far trees were buried, and stand whole now** (the wood-roof helper's second
+  hand-back, 684b2ae): beyond 240 m the ground is raised to 0.72 of the trees' height as
+  canopy and the far trees stood on the real ground under it, so from above a spire was its
+  top quarter. Looked down on (blended by the angle; from the ground nothing changes) the
+  canopy now rises only by the share of far trees not drawn at that distance, and under whole
+  trees the ground is the wood's floor (`terrainMaterial.js`, "THE CANOPY STANDS ASIDE FOR
+  THE TREES THAT ARE DRAWN"; `debug=roofoff`). Its wood300 pair
+  (`docs/shots/wood-roof/wood300_sunk_on.png` / `_off.png`): fifths 1.38 to 1.68. All 48
+  Node checks pass on the join; smoke, the wood from 160 and 400 m, the opening view, the
+  country from 1 km, the dawn view and the motion case `haven_wood_400` are queued here on
+  the frozen build of d2f4e6e. **This is the change the next link is for.**
+- 48f7534: **the wood-roof helper's third hand-back merged** (d52dbaf: a bare far tree's twigs
+  lit as the near trees' are, the same pale lace either side of the 240 m line (the far forest
+  darkened all wood looked down on as "a trunk under its own crown"); a glade in the meadow's
+  own colour (the lime was the land's colour map, which under a wood is the wood's green);
+  the floor in the trees' shade dark and cool; fifths 1.66 at 400 m and 1.67 at 160 m). All
+  48 Node checks pass. It was told YES to a "lit" weight on `farGreen`'s lift (the lift, 1.9
+  times from the air at 500 m, is on shade as on light: that is what stops the dark fifth at
+  97 of 255), then the motion strips, the far part beyond 1 km, the counts; points 3 and 5
+  of the brief may need a fresh session (its context was two thirds used).
+- 81f7904, b041ac1: **the storm helper's first hand-back merged** (ab8e44d, the fresh sky
+  session: the storm's own tones, `uStormLook`, `?debug=stormold`: the anvil's underside
+  140/130/133 to 82/90/119 and darker round the tower, the tower's lit side whiter; the spires
+  on the heaps cured (a sheet's squash sheared the noise beside every deck); its report
+  `docs/briefs/storm-look-report.md` has the five answers: the anvil took a fifth of the Sun
+  whatever stood over it, the tower is the model's whole but a smooth egg, the rain and the
+  darkened land are behind a ridge at the bookmark, the anvil casts no shadow, the
+  "wallpaper" is the mid layer's cloudlets). A new bookmark `stormSide` (side on from 6 km).
+  Next from it: the slate against the sky's blue, the tower's lumps, the anvil's shadow, the
+  rain veil; then the march within 900 m and the heaps from 3 km.
+- 908ff03: **the land helper's closing work merged** (`LAND-WATER-DONE`, 638ea94: the far
+  mountain's shade cut by the slope's direction, in faces with their edges on the ridges,
+  coming in from 200 to 600 m by distance; the water's pairs; counts: no texture read added,
+  a pixel of water from the air one fewer; its report's section 9 lists the behaviour
+  changes, among them cloud shadows on far mountain sides weaker). Its own list of what is
+  not done: no river pictured, **no motion test** (a face's edge may jump at a patch's
+  hand-over), glitter rows at the far end of the Sun's path from 500 m, the plain at 6 km
+  unchanged.
+- **Being checked here for the next link** (the frozen build of f00c338, `$S/dist-j25`, queue
+  `$S/j25.sh`, log `$S/j25/log.txt`; the queue skips what its log says is done, so after a
+  restart of the machine start it again with `nohup setsid`): smoke, the wood from 400 m,
+  the mountain from 2 km, the storm side on, the country from 1 km, the wood from 160 m, the
+  opening view, the motion cases `haven_mtn_flight` (new: the mountain's faces), `haven_wood_400`
+  and `haven_wood_160`, the storm's bookmark, the opening view at the floor. All 48 Node
+  checks pass on f00c338. **If these are clean, f00c338 goes to the link** (with whatever of
+  the helpers' later hand-backs has been checked the same way), and the big benchmark is
+  asked for with it.
+- **Not merged: the first sky helper's last commit**, cb00cd8 on `ccr-aa39490a-sky-air`
+  (another cause and cure of the spires: a deep heap's top taken from the coarse reading,
+  `HULL.TOP_REF`; and the tone by a heap's height against its own top: lit tops over lilac
+  flanks). It conflicts with the storm helper's work in `src/sky/cloudVolume.js`: the storm
+  helper (who owns the sky's files now) was asked to merge it on its branch, keep both cures
+  where they are of different causes, check and hand back. The march within 900 m is still
+  open (after the storm).
+- The first sky helper was told to write what it found about the spires and stop (two
+  sessions on the sky would have been five in all; the owner allows four). The land helper's
+  mountain faces (its 6f6aeed) wait for its pairs and smoke.
+- Checked on the frozen build of df9b4f3: `smoke --no-bench`, the opening view (kept), the
+  wood from 400 m.
+- 2f7d55d: **the sky helper's closing work merged** (`HEAPS-AIR-DONE`, 7a77aa6: a deck's top
+  lit from where the line of sight entered it, a heap's underside with a light rim, the
+  sheets' slices laid where their cloud stands (the front's view changes on purpose), its
+  motion numbers; all 48 Node checks pass). Left by it: the march within 900 m (the grey slab
+  from 1 km), the spires, Earth's two rules. **A fresh sky session has the storm**:
+  `session_01XG1DZ46jnWXNf5Cwq5ujPK` on `ccr-aa39490a-sky-storm`, from
+  `docs/briefs/storm-look.md` (its "Where the sky stands" lists the three left-overs first).
+  The join's smoke and five views are being taken here on the frozen build of 2f7d55d.
+- **The account's seven-day usage shows a warning** (`get_session`: `rate_limit_info`
+  `allowed_warning`, no overage in use): helpers and this session may stop when the limit is
+  reached. No paid overage is to be used without the owner's word; the owner is to be told.
+- **Next link** (task): the roof, the near cloud and the storm, the mountain's faces, the
+  water's pairs; then the big benchmark is asked for.
+- 2026-11-30, 01:10 UTC: the candidate's six views are in and clean on the frozen build of
+  f00c338 (`$S/j25`: smoke passes, 15 of 16 textures; the wood from 400 and 160 m a wood with
+  crowns standing on a dark floor, glades in the meadow's colour; the storm side on a slate
+  anvil over a white tower; the opening view kept; from 1 km the heap overhead is still the
+  grey slab). The three motion cases, the storm's bookmark and the floor picture are running.
+- **A fourth helper has the critic's fifth gap** (the land helper is done, so four sessions in
+  all): `session_01XG1DZ4GiZmzncyYFrXGR4Z` on `ccr-aa39490a-foliage`, from
+  `docs/briefs/foliage-phone-density.md`: trees 60 to 240 m off are whole-tree pictures of
+  256 x 512 texels drawn up to twice their size on the phone, the crowns' insides a blur
+  beside the cut foliage nearer than 60 m. Asked, cheapest first: the picture's own tone cut
+  into the look's bands with an edge a pixel wide (no read added), leaf-scale grain with a
+  cut edge, a sharper picture, and only then near meshes further out. Its files: `trees.js`
+  and the atlas. The wood-roof helper's context is a quarter used (243k of 1M): it keeps
+  points 3 and 5 of its brief itself.
+
+### Sent 2026-11-29 (evening): the second link of the day
+
+**The link** carries this branch at 6f539bd (pull request 48 into `main`, merged as 8836f5f at
+20:50 UTC, the deploy succeeded; `main` was 659e55a, the afternoon's link). What is in it, in the owner's terms: clouds beyond a
 kilometre as clean shapes in two tones; the far land paler than the near, the lake paling to
 its far shore, with shallows, wind on it and a path of sunlight; woods with stands, glades and
 groves of blossom; trees that keep their size as one flies past, cast shadows seen from the

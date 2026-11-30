@@ -15,6 +15,21 @@ fixed; the far forest's four by the owning session, in `farForest.js`: `scripts/
 part 7 reads those lines by their text) and "Trees and leaves" in `docs/ARCHITECTURE.md`
 (glades, stands, bare crown tops are new).
 
+## Where it stands (2026-11-29, 21:30 UTC)
+
+**Point 1 is done** by the first wood helper before its context ran out (its branch's cc1bb79,
+merged into the owning branch at df9b4f3; `terrainMaterial.js` block 1, "THE GROUND UNDER A
+WOOD, LOOKED DOWN ON"; pictures `docs/shots/wood-above/wood160_ground_before.png` and
+`_after.png`; its report's last section, "After DONE", says exactly what was built). Left of
+point 1: the eleven sines a pixel it added are not counted (`ground-cost --tiers`); the opening
+view was not pictured again after it (the owning session takes that picture). The lightest
+fifth against the darkest went from 1.35 to 1.50 at 160 m: point 4 is open.
+**Points 2 to 5 are open and are a fresh session's**: branch `ccr-aa39490a-wood-roof`, begun
+from `origin/ccr-aa39490a-qiw63x`; report `docs/briefs/wood-from-above-4-report.md`. The
+owning session's notes reach you only when your turn ends unless they are marked to join a
+running turn: end a turn (a one-line hand-back) at least every hour and a half, and after
+every pair.
+
 ## In order
 
 1. **One answer for the ground under a wood looked down on, near and far.**

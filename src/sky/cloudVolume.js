@@ -66,15 +66,18 @@ import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { G } from '../render/globals.js';
 import { FAIR_GLSL, SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, SKY_UNIFORMS, CLOUD_RULE } from './skyGlsl.js';
-import { CELL_GLSL, CELL_MAX } from '../weather/sky/cellShape.js';
-import { makeSkyAt } from '../weather/sky/format.js';
+import { CELL_GLSL, ANVIL_GLSL, CELL_MAX, ANVIL_MAX } from '../weather/sky/cellShape.js';
+import { makeSkyAt, FIELD_GLSL } from '../weather/sky/format.js';
 import { CLOUD_LOOK, CLOUD_TONE_GLSL, SHAFT_STREAK_GLSL } from './cloudLook.js';
-import { HULL, HULL_GLSL, hullBoundsJS } from './heapHull.js';
+import { HULL, HULL_GLSL, hullBoundsJS, SHEET_STAND_GLSL } from './heapHull.js';
 
 // (the numbers of the look: sky/cloudLook.js, shared with the far shell)
 export { CLOUD_LOOK } from './cloudLook.js';
 const K = CLOUD_LOOK;
 const glf = (x) => { const s = String(x); return /[.eE]/.test(s) ? s : s + '.0'; };
+const CELL_WIDE = 6000;     // m: no part of a storm cell, its anvil's foot or its rain is farther than this from its centre
+const PLACE_GO = 300;       // m the traveller goes before place() asks the field about the cloud within reach again
+const SHEET_LOOK = 1500;    // m between the looks that ask the field where the sheets are on a ray, before those slices march them
 
 const VERT = /* glsl */`
 out vec2 vUv;
@@ -87,6 +90,31 @@ void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0
 const SLICE_GLSL = /* glsl */`
 vec2 cloudTile(float s) { return vec2(floor(s / float(ROWS)), mod(s, float(ROWS))); }
 int cloudSliceAt(vec2 cellf) { return min(int(cellf.y), ROWS - 1) + ROWS * min(int(cellf.x), COLS - 1); }`;
+
+// THE LOW CLOUD IN A STORM'S SHADOW (the storm's look). A heap under an anvil, or behind a tower
+// from the Sun, was lit as a heap in the open: seen from above, white heaps stood all over the
+// storm's shadow on the land. The share of the Sun a place of the LAYER'S cloud keeps: every
+// tower's exact chord toward the Sun and a few looks through every anvil's slab (the shade
+// atlas's own two rules, sky/cloudShade.js shadeCells and shadeAnvils; never asked for a
+// tower's own cloud, which has its own depth).
+const STORM_SHADOW_GLSL = /* glsl */`
+${CELL_GLSL}
+${ANVIL_GLSL}
+float stormSunLeft(vec3 P, vec3 toSun) {
+  float tau = 0.0;
+  for (int k = 0; k < CELL_MAX; k++) {
+    if (k >= uCellCount) break;
+    tau += cellLight(k, P, toSun) / ${glf(K.STORM_CAST_CELL)};
+  }
+  for (int k = 0; k < ${ANVIL_MAX}; k++) {
+    if (k >= uAnvilCount) break;
+    vec2 ch = anvilChord(k, P, toSun);
+    if (ch.y <= ch.x) continue;
+    float ds = (ch.y - ch.x) / 3.0;
+    for (int i = 0; i < 3; i++) tau += anvilDensity(k, P + toSun * (ch.x + (float(i) + 0.5) * ds)) * ds / ${glf(K.STORM_CAST_ANVIL)};
+  }
+  return exp(-tau);
+}`;
 
 const MARCH = /* glsl */`
 ${LIGHTING_PARS}
@@ -107,13 +135,15 @@ uniform float uLayerOn;        // 0 at the governor's last step: the field's own
 uniform vec4 uBolt[BOLTS];     // flashes inside the cloud: xyz where (from the camera, m), w how bright
 uniform vec4 uShaft;           // x 0 no rain shafts, 1 the cells' alone, 2 the field's rain as well; y 1 while they are thinned (the governor), z the streaks' phase (0..1), w the highest base in reach (m)
 uniform float uShaftTop;       // m over the sea: the highest raining base in reach (nothing above it rains)
-uniform float uCellZ[NEAR_SLICES - HULL_SLICE];   // (the surface on) where the three slices of the storm cells and the rain between HULL.NEAR and the reach begin and end (m)
+uniform float uStormLook;      // 1: the storm's own tones (cloudLook.js STORM_*), 0: as before
+uniform float uCellZ[CELL_SLICES + 1];   // (the surface on) where the slices of the sheets, the storm cells and the rain between HULL.NEAR and the reach begin and end (m)
 uniform vec4 uHull;            // x 1: beyond HULL.NEAR the layer's cloud is drawn as a surface (sky/heapHull.js), 0: marched as before; y a pixel of a slice's picture (radians); z the most steps a line of sight may take to find it; w 1 while a sheet stands within reach (the three slices behind the surface's then march the sheets)
 in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
 ${SKY_FIELD_GLSL}
 ${FAIR_GLSL}
 ${CELL_GLSL}
+${STORM_SHADOW_GLSL}
 ${SLICE_GLSL}
 ${HULL_GLSL}
 ${CLOUD_TONE_GLSL}
@@ -145,8 +175,9 @@ vec3 marchPattern(vec3 camQ, vec3 dirQ, float t) { return (camQ + dirQ * t) * uC
 // atlas cut the same cloud by it)
 // (low: the great masses' own reading at the place, skyMassLow: read once a step and handed to
 // the look toward the Sun as well, which is 280 m off and inside the same mass)
-float layerAt(vec3 q, float r, float cover, float sheet, float share, float y, bool fine, float low) {
-  return skyLowAtL(tCloudNoise, q, r, uCloudRise.x, cover, sheet, share, y, fine, low);
+// (yk: skyHeapYK of the place, by which the height in the layer becomes the height in the heap)
+float layerAt(vec3 q, float r, float cover, float sheet, float share, float y, float yk, bool fine, float low) {
+  return skyLowAtLH(tCloudNoise, q, r, uCloudRise.x, cover, sheet, share, y, y * yk, fine, low);
 }
 // the heaps alone (no sheet), which is what the march read before the field: one call of it
 float density(vec3 q, float r, float c, float y, bool fine) { return skyPlainAt(tCloudNoise, q, r, uCloudRise.x, c, y, fine); }
@@ -162,6 +193,7 @@ vec3 gCamQ, gDirQ, gSunQ;      // the ray in the low layer's own axes
 vec3 gDir;                     // the ray
 float gSigma;                  // how fast full cloud takes light out, per metre
 float gSteps;                  // how many steps this ray took (the read count is against it)
+float gStormSun;               // the share of the Sun the storm's towers and anvils leave the layer's cloud on this ray (stormSunLeft at its middle)
 
 // The light of one step: lit (the share of the Sun that reaches it), skyK (the share of the
 // sky's light, which a deep cloud shuts out as well), y (its height in its cloud), tint (its own
@@ -207,6 +239,7 @@ void cloudFindCells(vec3 o, vec3 dir, float t0, float t1) {
     else if (gCells == 1 || c.x < gCellT[1].x) { gCellK[1] = k; gCellT[1] = c; gCells = 2; }
   }
 }
+vec3 gCellQ; float gCellB;      // (the storm's look) where the cell's noise was last read, and its broad reading there (the bulges)
 float gCellN;       // the cell's own noise where it was last asked (cloudCellDensity): the light takes its bulges from it
 // how solid the cell k is at p, its hull eroded by its own noise, boiling in its own moving frame
 float cloudCellDensity(int k, vec3 p) {
@@ -223,7 +256,18 @@ float cloudCellDensity(int k, vec3 p) {
   float m = skyTex3(tCloudNoise, q * ${glf(K.CELL_LUMP_K)} + vec3(0.37, 0.11, 0.73)).r;
   gCellN = 0.55 * n.x + 0.45 * m;
   float eat = clamp(${glf(K.CELL_NOISE)} * (1.0 - n.x) + ${glf(K.CELL_LUMP)} * (1.0 - 2.0 * m) + 0.12 * (1.0 - n.y), 0.02, 0.93);
-  return clamp((e - eat * (1.0 - e)) / max(1.0 - eat, 0.2), 0.0, 1.0);
+  float was = clamp((e - eat * (1.0 - e)) / max(1.0 - eat, 0.2), 0.0, 1.0);
+  if (uStormLook <= 0.0) return was;
+  // THE TOWER AS A MASS WITH LUMPS (the storm's look). Eaten as above, its hull moved in and out
+  // by some 150 m on a radius of four kilometres: a smooth egg from any distance. A third,
+  // broader reading of the noise (bulges half the tower's radius across) says how far in from
+  // the cell's own hull the cloud begins, anywhere in its edge band: turrets standing out to the
+  // hull, bays between them a kilometre deep, over the column and the dome alike. The cell's
+  // hull (its chords, its shadow, its rain) is as it was: the cloud is never outside it.
+  gCellQ = q;
+  gCellB = skyTex3(tCloudNoise, q * ${glf(K.STORM_BULGE_K)} + vec3(0.61, 0.29, 0.47)).r;
+  float thr = clamp(${glf(K.STORM_BULGE0)} + ${glf(K.STORM_BULGE)} * (0.5 - gCellB) + ${glf(K.STORM_BULGE_FINE)} * (0.5 - m) + 0.1 * (0.5 - n.x), 0.03, 0.9);
+  return mix(was, smoothstep(thr, thr + ${glf(K.STORM_BULGE_SOFT)}, e), uStormLook);
 }
 // Which way the tower's own surface faces at p, against the Sun (1: turned to it, -1: away):
 // the outward direction of its hull there (the column's, its dome's; its flat base faces down).
@@ -245,16 +289,43 @@ void cloudCellAdd(int k, vec3 p, float d, float dt, float t, float y) {
   // tenth: the whole sunward half is the Sun's tone, the half turned away the tower's slate.
   // (the turn from the lit side to the shade is soft and follows the bulges: on the smooth hull
   // alone it was a straight line down the middle of the tower)
-  chord *= 1.0 - 0.9 * smoothstep(-${glf(K.CELL_TURN)}, ${glf(K.CELL_TURN)}, cloudCellFacing(k, p) + 0.1 + ${glf(K.CELL_TURN_LUMP)} * (gCellN - 0.5));
+  float facing = cloudCellFacing(k, p) + 0.1 + ${glf(K.CELL_TURN_LUMP)} * (gCellN - 0.5), turn = ${glf(K.CELL_TURN)};
+  if (uStormLook > 0.0) {
+    // (each bulge has its own lit side: less of the bulges' cloud a little way toward the Sun
+    // than here is a face turned to it. And the line between the two tones is cut clean.)
+    float b2 = skyTex3(tCloudNoise, (gCellQ + normalize(cellLocalDir(k, uSunDir)) * (${glf(K.STORM_BULGE_LOOK)} * uCloud.z)) * ${glf(K.STORM_BULGE_K)} + vec3(0.61, 0.29, 0.47)).r;
+    facing += uStormLook * ${glf(K.STORM_BULGE_TURN)} * (gCellB - b2);
+    turn = mix(turn, ${glf(K.STORM_TURN)}, uStormLook);
+  }
+  chord *= 1.0 - 0.9 * smoothstep(-turn, turn, facing);
   // the painter's two tones for the tower's own cauliflower (a short chord toward the Sun is a
   // face turned to it), and under them the slate that comes with the depth of the whole tower
-  float lit = mix(${glf(K.CELL_SHADE)}, 1.0, 1.0 - smoothstep(${glf(K.CELL_FACE0)}, ${glf(K.CELL_FACE1)}, chord));
-  lit *= mix(1.0, ${glf(K.CELL_FLOOR)} / ${glf(K.CELL_SHADE)}, smoothstep(${glf(K.CELL_LIT)}, ${glf(K.CELL_DEEP)}, chord));
+  float face = 1.0 - smoothstep(${glf(K.CELL_FACE0)}, ${glf(K.CELL_FACE1)}, chord);
+  float lit = mix(mix(${glf(K.CELL_SHADE)}, ${glf(K.STORM_SHADE)}, uStormLook), 1.0, face);
+  lit *= mix(1.0, mix(${glf(K.CELL_FLOOR)} / ${glf(K.CELL_SHADE)}, ${glf(K.STORM_FLOOR)} / ${glf(K.STORM_SHADE)}, uStormLook), smoothstep(${glf(K.CELL_LIT)}, mix(${glf(K.CELL_DEEP)}, ${glf(K.STORM_DEEP)}, uStormLook), chord));
   float dark = 1.0 - lit;
-  vec3 tint = mix(vec3(1.0), vec3(${glf(K.CELL_TINT[0])}, ${glf(K.CELL_TINT[1])}, ${glf(K.CELL_TINT[2])}), dark * 0.9);
+  vec3 tint = mix(vec3(1.0), mix(vec3(${glf(K.CELL_TINT[0])}, ${glf(K.CELL_TINT[1])}, ${glf(K.CELL_TINT[2])}), vec3(${glf(K.STORM_TINT[0])}, ${glf(K.STORM_TINT[1])}, ${glf(K.STORM_TINT[2])}), uStormLook), dark * mix(0.9, 1.0, uStormLook));
   // (the sky's light is shut out of a tower as the Sun's is: a storm's base is slate, not a grey
   // that the sky keeps lighting)
-  cloudAdd(d * ${glf(K.CELL_DENSE)}, dt, lit, vec3(1.0), 1.0, mix(1.0, ${glf(K.CELL_SKY)}, dark), y, tint, ${glf(K.GROUND_HALF)}, p, t);
+  float skyK = mix(1.0, ${glf(K.CELL_SKY)}, dark), groundK = ${glf(K.GROUND_HALF)};
+  if (uStormLook > 0.0) {
+    // THE STORM'S OWN TONES. Dark by how much of the cell stands straight OVER this place: under
+    // kilometres of its own cloud the sky's light is gone whatever the height in the tower, and
+    // what comes up from the ground under it is the light of land in its shadow. And the side
+    // the Sun strikes is whiter than a heap's: the brightest thing in the frame.
+    float over = cellLight(k, p, normalize(p));
+    float roof = smoothstep(${glf(K.STORM_OVER0)}, ${glf(K.STORM_OVER1)}, over);
+    // (but not on its SIDES: a place in the tower's outer skin, clear of its base, has the open sky
+    // beside it whatever stands over it. Shut out there too, the side turned from the Sun was
+    // black, and through 20 km of air black is the sky's own blue: the tower had no outline.)
+    float side = (1.0 - smoothstep(0.05, ${glf(K.STORM_SIDE_IN)}, cellDensity(k, p))) * smoothstep(100.0, 800.0, cellLocal(k, p).z);
+    skyK = mix(skyK, mix(1.0, ${glf(K.STORM_SKY)}, roof * (1.0 - side)), uStormLook);
+    groundK = mix(groundK, ${glf(K.STORM_GROUND)}, uStormLook);
+    lit *= mix(1.0, ${glf(K.STORM_LIT)}, uStormLook * face);
+    // (and the Sun's light goes round into a side as it does into a heap's: the tower's shade side is slate, its base nearly black)
+    lit = max(lit, ${glf(K.STORM_SIDE_LIT)} * side * uStormLook);
+  }
+  cloudAdd(d * ${glf(K.CELL_DENSE)}, dt, lit, vec3(1.0), 1.0, skyK, y, tint, groundK, p, t);
 }
 
 // ---- the rain below the base --------------------------------------------------------------------
@@ -294,18 +365,21 @@ void cloudShafts(float t0, float t1, float country) {
     float h = length(p) - uSkyLow.y;
     float base = mix(ba, bb, f), fieldRain = mix(ra, rb, f);
     // the field's rain, under its own base; virga where that base stands high over the land
-    float rate = 0.0;
+    float rate = 0.0, ofCell = 0.0;
     if (h < base) rate = fieldRain * (1.0 - smoothstep(0.35, 1.0, (base - country) / ${glf(K.VIRGA)}) * (1.0 - smoothstep(2.0, 6.0, fieldRain)));
     for (int c = 0; c < 2; c++) {
       if (c >= gShafts) break;
-      rate = max(rate, cellRain(gShaftK[c], p));
+      float cr = cellRain(gShaftK[c], p);
+      if (cr > rate) { rate = cr; ofCell = 1.0; }
     }
     if (rate <= 0.02) continue;
     // (a misty foot over the country, and nothing within 600 m of the eye: there D's streaks are)
     float foot = smoothstep(0.0, ${glf(K.SHAFT_MIST)}, h - country);
     float tau = ${glf(K.SHAFT_K)} * pow(rate, ${glf(K.SHAFT_P)}) * dt * mix(0.45, 1.0, foot) * streak;
     float a = (1.0 - exp(-tau)) * smoothstep(${glf(K.SHAFT_NEAR)} * 0.3, ${glf(K.SHAFT_NEAR)}, t);
-    gC += gT * a * grey;
+    // (a storm cell's rain falls in the storm's own shadow: slate, darker than the land behind it.
+    // Lit as rain under an open sky it was the tone of what stood behind it, and not seen.)
+    gC += gT * a * grey * mix(vec3(1.0), vec3(${glf(K.STORM_TINT[0])}, ${glf(K.STORM_TINT[1])}, ${glf(K.STORM_TINT[2])}) * ${glf(K.STORM_RAIN / K.SHAFT_GREY)}, ofCell * uStormLook);
     gTMean += t * gT * a; gWSum += gT * a;
     gT *= 1.0 - a;
   }
@@ -332,8 +406,8 @@ float cloudLayerD(float t) {
   float share = skyLowShare(A, Lf);
   gLayY = (r - uSkyLow.y - Lf.z) / max(Lf.w - Lf.z, 1.0);
   if (!((cover > 0.01 || Lf.y > 0.01) && gLayY > 0.0 && gLayY < 1.0)) return 0.0;
-  vec3 qr = marchPattern(gCamQ, gDirQ, t), qf = skyFormQ(qr, normalize(qr), share);
-  return layerAt(qf, r, cover, Lf.y, share, gLayY, true, skyMassLow(tCloudNoise, qf));
+  vec3 qr = marchPattern(gCamQ, gDirQ, t), qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
+  return layerAt(qf, r, cover, Lf.y, share, gLayY, skyHeapYK(max(Lf.w - Lf.z, 1.0), Lf.x), true, skyMassLow(tCloudNoise, qf));
 }
 void cloudEntry(float t) {
   float lo = gClearT, hi = t;
@@ -351,6 +425,7 @@ void cloudPaint(float d, float dt, float inSun, float wisp, float y, float depth
   float lit, glow, skyK;
   vec3 sunTint;
   cloudTones(d, inSun, y, gEntryY >= 0.0 ? gEntryY : y, depth, share, cover, gMu0, gSigma, uSkyLow.w > 0.5, lit, sunTint, glow, skyK);
+  lit *= gStormSun; glow *= gStormSun; skyK *= mix(${glf(K.STORM_CAST_SKY)}, 1.0, gStormSun);
   // (no field: the storm patches the world's weather gave, as before)
   vec3 tint = vec3(1.0);
   if (uSkyLow.w < 0.5 && uStorm > 0.02 && y < 0.6) {
@@ -377,9 +452,9 @@ float cloudFace(float t, float y) {
     vec3 p = uCamPlanetPos + gDir * hi, q = marchPattern(gCamQ, gDirQ, hi);
     hullAt(p, q, hi, true);
     float inn = gHullIn;
-    float r = length(p), dy = ${glf(HULL.LOOK)} * gMu0 / gHullDepth;
+    float r = length(p), dy = ${glf(HULL.LOOK)} * gMu0 / gHullDepth, yT = gHullY / max(gHullTop, ${glf(HULL.TOP_MIN)}) * ${glf(HULL.TOP_TONE)};
     vec3 dq = gSunQ * (${glf(HULL.LOOK)} * uCloud.z);
-    gFace = hullSunward(gHullY, hullSolid(hullG(q - dq, r - ${glf(HULL.LOOK)} * gMu0, gHullY - dy, false)), hullSolid(hullG(q + dq, r + ${glf(HULL.LOOK)} * gMu0, gHullY + dy, false)), inn);
+    gFace = hullSunward(yT, hullSolid(hullG(q - dq, r - ${glf(HULL.LOOK)} * gMu0, gHullY - dy, false)), hullSolid(hullG(q + dq, r + ${glf(HULL.LOOK)} * gMu0, gHullY + dy, false)), inn);
     gFaceT = hi;
   }
   return mix(gFace, hullSunward(y, 0.0, 0.0, 9.0), smoothstep(${glf(HULL.INSIDE0)}, ${glf(HULL.INSIDE1)}, t - gFaceT));
@@ -400,7 +475,7 @@ void cloudStep(float t, float dt, bool far) {
     if (d > cd) { cd = d; ck = gCellK[c]; }
   }
   // the layer's own cloud at this place, from the field (one read) or from the day's map
-  float ld = 0.0, y = 0.0, base = 0.0, depth = 1.0, share = 0.0, cover = 0.0, sheet = 0.0, low = 0.0;
+  float ld = 0.0, y = 0.0, base = 0.0, depth = 1.0, share = 0.0, cover = 0.0, sheet = 0.0, low = 0.0, yk = 1.0;
   if (!far && uLayerOn > 0.5 && cd < 0.75) {
     if (uSkyLow.w > 0.5) {
       vec4 A = skyTex2(tWxA, wxUV(up));
@@ -410,14 +485,15 @@ void cloudStep(float t, float dt, bool far) {
     } else {
       cover = mapCover(up); sheet = 0.0; base = uLayer.x - uSkyLow.y; depth = uLayer.y;
     }
+    yk = uSkyLow.w > 0.5 ? skyHeapYK(depth, cover) : 1.0;
     cover *= 1.0 - smoothstep(0.7 * uCloud.w, uCloud.w, t);
     if (gSheetsOnly) cover = 0.0;
     y = (r - uSkyLow.y - base) / depth;
     if ((cover > 0.01 || sheet > 0.01) && y > 0.0 && y < 1.0) {
       vec3 qr = marchPattern(gCamQ, gDirQ, t);
-      vec3 qf = skyFormQ(qr, normalize(qr), share);
+      vec3 qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
       // (a world without a field keeps its own rule: Earth's heaps as they were)
-      if (uSkyLow.w > 0.5) { low = skyMassLow(tCloudNoise, qf); ld = layerAt(qf, r, cover, sheet, share, y, true, low); }
+      if (uSkyLow.w > 0.5) { low = skyMassLow(tCloudNoise, qf); ld = layerAt(qf, r, cover, sheet, share, y, yk, true, low); }
       else ld = density(qf, r, cover, y, true);
     }
   }
@@ -445,8 +521,8 @@ void cloudStep(float t, float dt, bool far) {
   // masses; and under a deep deck hardly any reaches the base.
   vec3 q2 = marchPattern(gCamQ, gDirQ, t) + gSunQ * (${glf(K.SUN_LOOK)} * uCloud.z);
   float y2 = y + ${glf(K.SUN_LOOK)} * gMu0 / depth;
-  vec3 q2f = skyFormQ(q2, normalize(q2), share);
-  float dl = uSkyLow.w > 0.5 ? layerAt(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, sheet, share, y2, false, low) : density(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, y2, false);
+  vec3 q2f = skyFormQ(q2, normalize(q2), share, uSkyLow.y * uCloud.z);
+  float dl = uSkyLow.w > 0.5 ? layerAt(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, sheet, share, y2, yk, false, low) : density(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, y2, false);
   float sunward = clamp(0.5 + (d - dl) * 2.2 + (y - 0.42) * 1.1, 0.0, 1.0);
   float inSun = smoothstep(0.4, 0.56, sunward);
   // (a heap takes its hull's tone; a sheet's own greys are as they were)
@@ -471,11 +547,13 @@ void main() {
   // as they were, in three slices of distance: a deck is the field's shape, not the noise's, and
   // rain has no one depth to be laid at: sky/heapHull.js, HULL's note on the deck)
   bool hull = uHull.x > 0.5 && slice == HULL_SLICE, cellTile = uHull.x > 0.5 && slice > HULL_SLICE && !far;
+  if (cellTile && slice > HULL_SLICE + CELL_SLICES) { fragColor = vec4(0.0); return; }
   float tA = uSliceZ[slice], tB = uSliceZ[slice + 1];
   if (hull) tB = uSliceZ[NEAR_SLICES];
   if (cellTile) { tA = uCellZ[slice - HULL_SLICE - 1]; tB = uCellZ[slice - HULL_SLICE]; }
   gSheetsOnly = cellTile;                // (of the layer, these three slices march the sheets alone: the heaps are the surface's)
-  bool cellsOnly = far || (cellTile && uHull.w < 0.5);      // (no layer in this picture: the cells and their rain alone; with no sheet within reach, those three too)
+  // (uHull.w: 1, 2 and 4 for the three slices a sheet can stand in)
+  bool cellsOnly = far || (cellTile && mod(floor(uHull.w / exp2(float(slice - HULL_SLICE - 1))), 2.0) < 0.5);      // (no layer in this picture: the cells and their rain alone; with no sheet within reach, those three too)
   // the stretch of the ray inside the layer (between two spheres round the world: the lowest
   // base and the highest top within reach, which can only shorten the march)
   float rc = length(uCamPlanetPos), rb = uLayer.x, rt = uLayer.x + uLayer.y;
@@ -490,13 +568,38 @@ void main() {
   }
   t0 = max(t0, tA); t1 = min(t1, tB);
   if (cellsOnly) { t0 = 1.0; t1 = -1.0; }
+  // WHERE THE SHEETS ARE ON THIS RAY (the slices that march the sheets alone). Most rays cross
+  // the sheets' slab and meet no sheet: marched whole, each of their steps read the field and
+  // found nothing. The field is asked first, a look every SHEET_LOOK metres of the stretch (its
+  // texels are 1.5 km, and a sheet one texel wide shows over three): a ray on which no look finds
+  // a sheet is not marched.
+  if (cellTile && !cellsOnly && t1 > t0) {
+    float len = t1 - t0, cnt = clamp(ceil(len / ${glf(SHEET_LOOK)}), 2.0, 8.0), ta = 1e30, tb = -1e30;
+    for (float i = 0.0; i < 8.0; i += 1.0) {
+      if (i >= cnt) break;
+      float tt = t0 + len * (i + 0.5) / cnt;
+      vec3 pp = uCamPlanetPos + dir * tt;
+      float rr = length(pp);
+      vec4 A = skyTex2(tWxA, wxUV(pp / rr));
+      if (wxSheet(A) <= 0.01) continue;
+      // (inside the slab over that place, or near it: its base and its own top, a look's width to spare)
+      float hh = rr - uSkyLow.y, bs = wxBase(A), margin = 0.5 * len / cnt * abs(dot(dir, pp / rr)) + 150.0;
+      if (hh < bs - margin || hh > bs + ${glf(CLOUD_RULE.SHEET_TOP + CLOUD_RULE.SHEET_LUMP)} * skyLowSheetDepth(A) + margin) continue;
+      ta = min(ta, tt - len / cnt); tb = max(tb, tt + len / cnt);
+    }
+    // (found: the stretch is marched WHOLE, as it always was. Marched from the first look that
+    // found a sheet to the last, with all the steps in it, a thin sheet was as solid as its rule
+    // says, and a front's low decks, which the march's long steps have always half stepped over,
+    // hid the mountains of the front's own view.)
+    if (tb <= ta) { t0 = 1.0; t1 = -1.0; }
+  }
   if (hull) {
     // The layer's cloud as a surface: where this line of sight enters it, which way the hull
     // faces there, how high in the heap, how far off. Its colour is made when the picture is
     // laid, at the screen's own pixels (HULL_LAY below).
     if (t1 <= t0) { fragColor = vec4(0.0); return; }
     gSkyReads = 0.0;
-    vec4 res = hullSight(uCamPlanetPos, dir, skyToLow(uCloudSteer, uCamPlanetPos), skyToLow(uCloudSteer, dir), skyToLow(uCloudSteer, uSunDir), uSunDir, t0, t1, uHull.y, uHull.z);
+    vec4 res = hullSight(uCamPlanetPos, dir, skyToLow(uCloudSteer, uCamPlanetPos), skyToLow(uCloudSteer, dir), skyToLow(uCloudSteer, uSunDir), uSunDir, t0, t1, uHull.y, uHull.z, vec3(uHull.w > 0.5 ? 0.012 * uDense * LAYER_TWICE : 0.0, uCellZ[1], uCellZ[2]));
 #ifdef CLOUD_READS
     fragColor = vec4(gSkyReads, gHullSteps, res.a, gSkyReads);
     return;
@@ -558,6 +661,10 @@ void main() {
   // crossed the cloud's body, so a shaft ended at a slice's boundary in mid-air.)
   bool noCloud = mB <= mA;
   if (noCloud) {
+#ifdef CLOUD_READS
+    // (the count: a ray that looked for sheets and found none has still read the field)
+    if (sB <= sA) { fragColor = vec4(0.0, 0.0, 0.0, gSkyReads); return; }
+#endif
     if (sB <= sA) { fragColor = vec4(0.0); return; }
     mA = sA; mB = sB;
   }
@@ -566,6 +673,8 @@ void main() {
   // so the layers of the march do not show
   float n = far ? uLayer.w : uLayer.z;
   if (gCells > 0 && !far) n = min(n * 1.7, 16.0);
+  // (three slices where the march had four: a third again the steps in each)
+  if (cellTile) n = min(n * 1.3, 16.0);
   float L = mB - mA;
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   // (the far slices are cut to clean shapes when they are laid: less grain there, a little banding instead)
@@ -594,6 +703,7 @@ void main() {
     vec3 wq = marchPattern(gCamQ, gDirQ, 450.0);
     gWisp = 0.55 + 0.6 * skyTex3(tCloudNoise, wq * 6.0).g + 0.3 * skyTex3(tCloudNoise, wq * 15.0 + 0.4).g;
   }
+  gStormSun = ${K.STORM_CAST ? 'uStormLook > 0.0 && uCellCount + uAnvilCount > 0 ? mix(1.0, stormSunLeft(mid, uSunDir), uStormLook) : 1.0' : '1.0'};          // (CLOUD_LOOK.STORM_CAST: off until pictured at a low Sun)
   gT = 1.0; gC = vec3(0.0); gTMean = 0.0; gWSum = 0.0;
   gFace = -1e3; gEntryY = -1.0; gClearT = mA;
   // the country the rain falls onto (one read a ray; its foot turns to mist over it)
@@ -695,6 +805,7 @@ uniform sampler2D tCloudPass;
 uniform vec2 uPixel;           // a pixel of the part in use
 uniform vec2 uUsed;            // the part of the target that is in use
 uniform int uSliceCount;
+uniform int uHullTile;         // the slice that holds the heaps as a surface (under nought: none)
 in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
 ${SLICE_GLSL}
@@ -711,7 +822,13 @@ void main() {
     float through = 1.0;
     for (int j = 0; j < SLICES; j++) {
       if (j >= uSliceCount) break;
-      through *= 1.0 - texture(tCloudPass, (cloudTile(float(j)) + uv) / cells * uUsed).a;
+      float a = texture(tCloudPass, (cloudTile(float(j)) + uv) / cells * uUsed).a;
+      // (THE SURFACE'S TILE holds the ramp its own clean cut is made from, not what is drawn of it:
+      // taken as it stands, a heap that a deck in front of it hides counted as a whole cloud on the
+      // line of sight, and the thin deck in front, which this cut takes away on every other line,
+      // was left standing over a front's mountains. What it will draw: HULL_LAY's cut.)
+      if (j == uHullTile) a = smoothstep(${glf(HULL.CUT0)}, ${glf(HULL.CUT1)}, a);
+      through *= 1.0 - a;
     }
     sum += (1.0 - through) * (k == 0 ? 0.4 : 0.15);
   }
@@ -797,6 +914,46 @@ void main() {
   fragColor = c;
 }`;
 
+// A SLICE OF THE SHEETS, LAID WHERE ITS CLOUD STANDS (the three slices behind the surface's tile:
+// decks, storm cells, rain). A slice is one picture, and was laid flat at the distance where the
+// slice begins: all the cloud of the slice over all the ground beyond that distance. With four
+// slices of 1.5 to 7 km that was seldom seen; with three of 2 to 8.5 km a front's deck and its
+// rain 12 km off were drawn over mountains 8 km off, as a flat-topped dark mass and a veil with a
+// ruler's edge (the front's own view, docs/shots/heaps-air/why_front_*). So the sheet is bent:
+// at each corner of a grid over the view the field is asked along the line of sight (eight looks
+// through the slice: sky/heapHull.js, sheetStand) where a deck's slab is first met, or a cell, or failing both where the
+// middle of its rain is, and the corner is put at that distance. A ridge in front of a deck hides
+// it, a deck in front of a ridge is over it; of a veil of rain a ridge hides what is mostly behind it.
+const SHEET_BENT_VERT = /* glsl */`
+precision highp float;
+uniform sampler2D tWxA, tWxB;
+uniform vec4 uSkyLow;          // y the world's radius (m), w 1: a field is there
+uniform vec4 uProj;            // x tan(half the view angle), y aspect, z near, w far
+uniform vec3 uCamRight, uCamUp, uCamFwd;
+uniform vec3 uCamPlanetPos;
+uniform vec4 uShaft;           // x over nought: rain is drawn
+uniform vec2 uBent;            // the distances from the eye between which this slice lies (m)
+out vec2 vUv;
+${FIELD_GLSL}
+${SHEET_STAND_GLSL}
+${CELL_GLSL}
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  vec3 dir = normalize(uCamFwd + uCamRight * (position.x * uProj.x * uProj.y) + uCamUp * (position.y * uProj.x));
+  // (sky/heapHull.js, sheetStand: the deck's slab first met, or the middle of the rain; then the cells)
+  float t = uSkyLow.w > 0.5 ? sheetStand(uCamPlanetPos, dir, uBent.x, uBent.y, uSkyLow.y, uShaft.x > 0.0) : uBent.x;
+  for (int k = 0; k < CELL_MAX; k++) {
+    if (k >= uCellCount) break;
+    vec2 ch = cellChord(k, uCamPlanetPos, dir);
+    if (ch.y > ch.x && ch.y > uBent.x && ch.x < uBent.y) t = min(t, ch.x);
+    vec2 sh = cellShaftChord(k, uCamPlanetPos, dir);
+    if (sh.y > sh.x && sh.y > uBent.x && sh.x < uBent.y) t = min(t, sh.x);
+  }
+  t = clamp(t, uBent.x, uBent.y);
+  float z = t * dot(dir, uCamFwd), n = uProj.z, f = uProj.w;
+  gl_Position = vec4(position.xy, z <= n ? -1.0 : min(1.0, (f + n) / (f - n) - 2.0 * f * n / ((f - n) * z)), 1.0);
+}`;
+
 // THE SURFACE LAID (sky/heapHull.js). The slice that holds the layer's cloud as a surface holds no
 // colour: for each line of sight how far inside a heap's outline it passes (alpha), and where it
 // entered the cloud: which way the hull faces there against the Sun (before the turn between the
@@ -847,11 +1004,13 @@ uniform float uDense;
 uniform vec4 uHull;             // y a pixel of the small picture (radians)
 uniform vec2 uWin;              // the distances from the eye between which this pass lays the surface (it is laid in three, between the slices of the sheets, the storm cells and the rain, while there are any)
 uniform vec4 uBolt[BOLTS];
+uniform float uStormLook;
 in vec2 vUv;
 in vec3 vSun, vSky, vSkyDown;
 layout(location = 0) out vec4 fragColor;
 ${SLICE_GLSL}
 ${CLOUD_TONE_GLSL}
+${STORM_SHADOW_GLSL}
 void main() {
   vec2 cells = vec2(float(COLS), float(ROWS)), cell = cloudTile(uSlice);
   vec2 uv = clamp(vUv, 0.5 * uPixel * cells, 1.0 - 0.5 * uPixel * cells);
@@ -879,13 +1038,16 @@ void main() {
   float share = skyLowShare(A, Lf), depth = max(Lf.w - Lf.z, 1.0);
   float cover = Lf.x * (1.0 - smoothstep(0.7 * uCloud.w, uCloud.w, t));
   // (the part of a heap that stands in a sheet is the sheet's to show: HULL's note on the deck)
-  a *= mix(1.0, smoothstep(${glf(HULL.DECK_IN0)} * share, ${glf(HULL.DECK_IN1)} * share, y), smoothstep(${glf(CLOUD_RULE.SHEET_BODY0)}, ${glf(CLOUD_RULE.SHEET_BODY1)}, Lf.y));
+  // (y is the height in the heap's own depth; a sheet goes by the height in the layer)
+  a *= mix(1.0, smoothstep(${glf(HULL.DECK_IN0)} * share, ${glf(HULL.DECK_IN1)} * share, y / skyHeapYK(depth, Lf.x)), smoothstep(${glf(CLOUD_RULE.SHEET_BODY0)}, ${glf(CLOUD_RULE.SHEET_BODY1)}, Lf.y));
   if (a <= 0.0) discard;
   // the turn between the two tones, made here
   float inSun = smoothstep(${glf(HULL.TURN0)}, ${glf(HULL.TURN1)}, s);
   float lit, glow, skyK;
   vec3 sunTint;
   cloudTones(1.0, inSun, y, y, depth, share, cover, max(dot(up, uSunDir), 0.0), 0.012 * uDense, true, lit, sunTint, glow, skyK);
+  // (a heap in a storm's shadow: at its own place, so the shadow's edge lies on the heaps where it lies on the land)
+  ${K.STORM_CAST ? `if (uStormLook > 0.0 && uCellCount + uAnvilCount > 0) { float left = mix(1.0, stormSunLeft(p, uSunDir), uStormLook); lit *= left; glow *= left; skyK *= mix(${glf(K.STORM_CAST_SKY)}, 1.0, left); }` : ''}
   vec3 light = cloudLightOf(vSun, vSky, vSkyDown, cloudPhase(dot(dir, uSunDir)), lit, sunTint, glow, skyK, y, 1.0);
   for (int b = 0; b < BOLTS; b++) {
     if (uBolt[b].w <= 0.0) continue;
@@ -904,8 +1066,10 @@ const SLICE_Z = [0, 300, 900, 2400, 5000, 9000], NEAR_SLICES = 6, FAR_MID = 4000
 const COLS = 4, ROWS = 2, SLICES = COLS * ROWS, SMALL = 4;
 // the slice that holds the layer's cloud as a surface, from its own beginning to the reach (sky/heapHull.js)
 const HULL_SLICE = SLICE_Z.indexOf(HULL.NEAR);
-// ... and, with the surface on, where the three slices behind it begin: the storm cells and the rain between HULL.NEAR and the reach (m)
-const CELL_Z = [HULL.NEAR, 2400, 6000];
+// ... and, with the surface on, where the three slices behind it begin: the sheets, the storm cells and the rain between HULL.NEAR and
+// the reach (m). Three, not two: a slice is laid as a sheet where it BEGINS, so what of it lies behind a ridge inside it is laid
+// over the ridge; with one slice from 4 km to the reach a front's rain veiled every mountain 5 to 12 km off.
+const CELL_Z = [HULL.NEAR, 3000, 7500];
 // flashes that light the cloud from inside at once (the plan's two, in the near and far slices)
 export const BOLTS = 2;
 
@@ -924,12 +1088,12 @@ export class CloudVolume {
       uCamRight: { value: new THREE.Vector3() }, uCamUp: { value: new THREE.Vector3() }, uCamFwd: { value: new THREE.Vector3() },
       uProj: { value: new THREE.Vector4() }, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
-      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount,
-      uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uShaft: { value: new THREE.Vector4(1, 0, 0, 0) }, uShaftTop: { value: 0 }, uLayerOn: { value: 1 }, uHull: { value: new THREE.Vector4(0, 0.01, HULL.STEPS, 0) }, uCellZ: { value: new Float32Array(NEAR_SLICES - HULL_SLICE) },
+      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount, uStormLook: SKY_UNIFORMS.uStormLook,
+      uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uShaft: { value: new THREE.Vector4(1, 0, 0, 0) }, uShaftTop: { value: 0 }, uLayerOn: { value: 1 }, uHull: { value: new THREE.Vector4(0, 0.01, HULL.STEPS, 0) }, uCellZ: { value: new Float32Array(CELL_Z.length + 1) },
     };
-    const defs = { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, HAZE_UV: 1, SLICES, COLS, ROWS, NEAR_SLICES, BOLTS, CELL_MAX, HULL_SLICE };
+    const defs = { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, HAZE_UV: 1, SLICES, COLS, ROWS, NEAR_SLICES, BOLTS, CELL_MAX, HULL_SLICE, CELL_SLICES: CELL_Z.length };
     this.march = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: defs, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: MARCH, depthTest: false, depthWrite: false });
-    this.allMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { COLS, ROWS, SLICES }, uniforms: { tCloudPass: { value: null }, uPixel: { value: new THREE.Vector2() }, uUsed: { value: new THREE.Vector2(1, 1) }, uSliceCount: this.uniforms.uSliceCount }, vertexShader: VERT, fragmentShader: ALL, depthTest: false, depthWrite: false });
+    this.allMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { COLS, ROWS, SLICES }, uniforms: { tCloudPass: { value: null }, uPixel: { value: new THREE.Vector2() }, uUsed: { value: new THREE.Vector2(1, 1) }, uHullTile: { value: -1 }, uSliceCount: this.uniforms.uSliceCount }, vertexShader: VERT, fragmentShader: ALL, depthTest: false, depthWrite: false });
     this.smoothMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { COLS, ROWS }, uniforms: { tCloudPass: { value: null }, uPixel: { value: new THREE.Vector2() }, uUsed: { value: new THREE.Vector2(1, 1) }, uHullTile: { value: -1 } }, vertexShader: VERT, fragmentShader: SMOOTH, depthTest: false, depthWrite: false });
     // A slice is laid as a sheet at the distance where it begins: a grid over the view, each
     // corner at the depth that distance has along its own ray.
@@ -970,11 +1134,25 @@ export class CloudVolume {
     });
     // the surface, laid: a grid over the view (the light at its corners), each pixel at its own depth
     this.hullMat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, COLS, ROWS, SLICES, BOLTS, NEAR_SLICES, HULL_SLICE },
+      glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, COLS, ROWS, SLICES, BOLTS, NEAR_SLICES, HULL_SLICE, CELL_MAX },
       uniforms: { ...this.uniforms, tCloudPass: { value: null }, uSlice: { value: HULL_SLICE }, uPixel: { value: new THREE.Vector2() }, uUsed: { value: new THREE.Vector2(1, 1) }, uWin: { value: new THREE.Vector2(0, 1e9) } },
       vertexShader: HULL_LAY_VERT, fragmentShader: HULL_LAY, depthTest: true, depthFunc: THREE.LessEqualDepth, depthWrite: false, transparent: true,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     });
+    // the sheets' slices behind the surface, each bent to where its cloud stands (SHEET_BENT_VERT)
+    this.bentMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, defines: { COLS, ROWS, SLICES, CELL_MAX },
+      uniforms: {
+        tCloudPass: this.layMat.uniforms.tCloudPass, tCloudAll: this.layMat.uniforms.tCloudAll, uSlice: this.layMat.uniforms.uSlice, uPixel: this.layMat.uniforms.uPixel, uUsed: this.layMat.uniforms.uUsed, uCrisp: this.layMat.uniforms.uCrisp,
+        tWxA: this.uniforms.tWxA, tWxB: this.uniforms.tWxB, uSkyLow: this.uniforms.uSkyLow, uProj: this.uniforms.uProj, uCamRight: this.uniforms.uCamRight, uCamUp: this.uniforms.uCamUp, uCamFwd: this.uniforms.uCamFwd,
+        uCamPlanetPos: this.uniforms.uCamPlanetPos, uShaft: this.uniforms.uShaft, uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uBent: { value: new THREE.Vector2(0, 1) },
+      },
+      vertexShader: SHEET_BENT_VERT, fragmentShader: LAY, depthTest: true, depthFunc: THREE.LessEqualDepth, depthWrite: false, transparent: true,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    });
+    this.bentSheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 64, 32), this.bentMat); this.bentSheet.frustumCulled = false;
+    this.bentScene = new THREE.Scene(); this.bentScene.add(this.bentSheet);
+    this.bent = true;        // (false: the sheets' slices laid flat where each begins, as they were: for before and after)
     this.hullSheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 24, 12), this.hullMat); this.hullSheet.frustumCulled = false;
     this.hullScene = new THREE.Scene(); this.hullScene.add(this.hullSheet);
     this.farQuad = new THREE.Mesh(tri, this.farMat); this.farQuad.frustumCulled = false;
@@ -987,7 +1165,7 @@ export class CloudVolume {
     this.radius = world.radius;
     this.world = world;
     this._placeAt = null;
-    this.bounds.base = 0; this.bounds.baseHi = 0; this.bounds.top = 0; this.looks = null; this.shellBase = null; this.shellTop = null;
+    this.bounds.base = 0; this.bounds.baseHi = 0; this.bounds.top = 0; this.looks = null; this.shellBase = null; this.shellTop = null; this.sheetNear = false;
     if (this.def && !this.noise && !this.asked && typeof Worker !== 'undefined') {
       this.asked = true;
       const w = new Worker(new URL('./cloudNoiseWorker.js', import.meta.url), { type: 'module' });
@@ -1004,7 +1182,7 @@ export class CloudVolume {
 
   // The shaders of the passes that lay the small picture, made ahead (App.precompile): they are in
   // no scene of the app's, and the surface's is first drawn when the first heap comes within reach.
-  precompile(r) { for (const sc of [this.scene, this.sheetScene, this.farScene, this.hullScene]) r.compile(sc, this.camera); }
+  precompile(r) { for (const sc of [this.scene, this.sheetScene, this.farScene, this.hullScene, this.bentScene]) r.compile(sc, this.camera); }
 
   // True while the noise is still being made (screenshots wait for it).
   get busy() { return !!this.def && !this.noise; }
@@ -1069,10 +1247,13 @@ export class CloudVolume {
     // base and the highest top among them bound the march. A ring of eight at the reach looked
     // past everything between them. Asked again only when the traveller has gone a good way or
     // the clock has moved on: the field is smooth over kilometres and the bounds are snapped to
-    // 250 m, so this is 0.2 ms every 800 m, not page work in every frame.)
+    // 250 m, so this is 0.2 ms every 300 m, not page work in every frame.)
     const a0 = this._placeAt;
-    if (a0 && Math.abs(sky.t - this._placeT) < 20 && (cam.x - a0[0]) ** 2 + (cam.y - a0[1]) ** 2 + (cam.z - a0[2]) ** 2 < 800 * 800) return;
-    this._placeAt = [cam.x, cam.y, cam.z]; this._placeT = sky.t;
+    // (... and at once when the 'now' maps go over to another pair of snapshots: which slices a
+    // sheet can stand in is read from the pair's own texels)
+    const pairNow = field.pair ? field.pair[1] : null;
+    if (a0 && pairNow === this._placePair && Math.abs(sky.t - this._placeT) < 20 && (cam.x - a0[0]) ** 2 + (cam.y - a0[1]) ** 2 + (cam.z - a0[2]) ** 2 < PLACE_GO * PLACE_GO) return;
+    this._placeAt = [cam.x, cam.y, cam.z]; this._placeT = sky.t; this._placePair = pairNow;
     const reach = this.reach, out = this._at || (this._at = makeSkyAt());
     let lo = Infinity, loHi = 0, hi = -Infinity, rain = 0, cov = 0, sheetMost = 0;
     const look = (p) => {
@@ -1126,7 +1307,10 @@ export class CloudVolume {
     const snaps = field.snaps, pair = field.pair;
     const held = snaps && pair ? [snaps.get(pair[0]), snaps.get(pair[1])].filter((x) => x && x.A) : [];
     if (held.length) {
-      const bb = hullBoundsJS(held, Math.asin(cam.z / r), Math.atan2(cam.y, cam.x), reach * 1.1 + 800, R);
+      // (and which of the sheets' three slices a sheet can stand in: the others are neither marched nor laid)
+      const rings = { alt: r - R, z: [...CELL_Z, reach], go: PLACE_GO, wet: CELL_Z.map(() => false), rain: CELL_Z.map(() => false) };
+      const bb = hullBoundsJS(held, Math.asin(cam.z / r), Math.atan2(cam.y, cam.x), reach * 1.1 + PLACE_GO, R, rings);
+      this.sheetIn = bb ? rings.wet : null; this.rainIn = bb && held.every((x) => x.B) ? rings.rain : null;
       if (bb) { lo = bb.base; loHi = bb.baseHi; hi = bb.top; sheetMost = Math.max(sheetMost, bb.sheet); }
     }
     const b = this.bounds;
@@ -1137,6 +1321,11 @@ export class CloudVolume {
     this.rainNear = rain > 0.05;
     // (is any sheet within reach? Only then do the three slices behind the surface's march the layer)
     this.sheetNear = sheetMost > 0.012;
+    // (no snapshots at hand yet: every slice may hold a sheet, and the place is asked again next
+    // frame. Asked once at the start and never again while the traveller stood still, the bounds
+    // stayed the looks' and every slice was marched and laid for good: scripts/heap-count.mjs
+    // counted 8 passes over the noon view where 5 were due.)
+    if (!held.length) { this.sheetIn = null; this.rainIn = null; this._placeAt = null; }
   }
 
   // The world's coarse elevation (its first bundled raster: whole-world, Int16 metres), for
@@ -1206,7 +1395,9 @@ export class CloudVolume {
     if (this.cellsOnly) layer.uniforms.uNearFade.value = 0;
     const slices = this.farOn ? SLICES : NEAR_SLICES;
     u.uSliceCount.value = slices;
-    this.hasCellsNear = cells.some((c) => c.dist < this.reach + 6000);
+    this.hasCellsNear = cells.some((c) => c.dist < this.reach + CELL_WIDE);
+    // (how far each is and how far it reaches from its centre: its tower, its lean and its rain's drift)
+    this.cellSpans = cells.map((c) => [c.dist, (c.radius || 5000) + 3500]);
     // (rain falls out of the cloud above: only a world whose weather says where it rains has it)
     // (0: none; 1: the cells' shafts alone; 2: a deck is raining within reach as well)
     const cellRain = cells.some((c) => c.dist < CELL_FAR && c.rain > 0);
@@ -1235,7 +1426,7 @@ export class CloudVolume {
     }
     const tileW = Math.max(8, Math.round(post.viewW / SMALL)), tileH = Math.max(4, Math.round(post.viewH / SMALL));
     // (the governor's step 'cloud-steps' thins the surface's search as it thins the march)
-    u.uHull.value.set(this.hullNow ? 1 : 0, 2 * Math.tan(rig.fov * Math.PI / 360) / tileH, this.steps <= 22 ? HULL.STEPS_THIN : HULL.STEPS, this.sheetNear ? 1 : 0);
+    u.uHull.value.set(this.hullNow ? 1 : 0, 2 * Math.tan(rig.fov * Math.PI / 360) / tileH, this.steps <= 22 ? HULL.STEPS_THIN : HULL.STEPS, this._wetMask());
     // The whole of the view that the slices are laid out in (every tile at its own place), and
     // the part of it that is drawn: the slices go down a column first, so the six near ones are
     // the first three columns and with no storm beyond the reach the fourth is neither drawn nor
@@ -1278,6 +1469,7 @@ export class CloudVolume {
     // (only where the cloud is cut to clean shapes: the painted look)
     if (G.uPaint.value.x > 0) {
       const au = this.allMat.uniforms;
+      au.uHullTile.value = this.hullNow ? HULL_SLICE : -1;
       au.tCloudPass.value = this.smooth.texture; au.uPixel.value.set(1 / tw, 1 / th); au.uUsed.value.set(tw / fw, th / fh);
       this.all.viewport.set(0, 0, tileW, tileH); this.all.scissor.set(0, 0, tileW, tileH);
       this.quad.material = this.allMat;
@@ -1321,8 +1513,22 @@ export class CloudVolume {
   // was laid) and depth written where a tower in it is nearly solid, and after each the part of
   // the surface that lies in that slice's own distances: so a heap is behind the rain and the
   // decks that are nearer than its slice, and a heap behind a tower is hidden.
+  // Which of the three slices behind the surface's tile hold anything: those a deck's rain can
+  // fall in, those a storm cell or its rain reaches into (its centre
+  // within its own reach of the slice's distances) and those a sheet can stand in (place()). As a
+  // number for the march (1, 2 and 4 for the three), and slice by slice for the lay.
+  // (A raining cell anywhere within 200 km once counted for all three: the noon view, a cell far
+  // off behind the traveller, laid 8 passes over the picture where the march had 6.)
+  _wetIn(j) {
+    if (this.shafts === 2 && (!this.rainIn || this.rainIn[j])) return true;
+    const cz = this.uniforms.uCellZ.value, a = cz[j], b = cz[j + 1];
+    if (this.cellSpans && this.cellSpans.some((c) => c[0] - c[1] < b && c[0] + c[1] > a)) return true;
+    return this.sheetNear && (!this.sheetIn || this.sheetIn[j]);
+  }
+  _wetMask() { let m = 0; for (let j = 0; j < CELL_Z.length; j++) if (this._wetIn(j)) m += 1 << j; return m; }
+
   _layHull(near, far, rig) {
-    const r = this.renderer, cz = this.uniforms.uCellZ.value, wet = this.hasCellsNear || this.shafts > 0 || this.sheetNear;
+    const r = this.renderer, cz = this.uniforms.uCellZ.value, wet = this._wetMask() > 0;
     this.uniforms.uProj.value.z = near; this.uniforms.uProj.value.w = far;
     const h = this.hullMat.uniforms, m = this.layMat, u = m.uniforms;
     h.tCloudPass.value = this.smooth.texture;           // (through the pass that smooths the marched slices: see SMOOTH)
@@ -1332,19 +1538,25 @@ export class CloudVolume {
     const f = this.farMat.uniforms;
     f.tCloudPass.value = this.smooth.texture; f.tCloudAll.value = this.all.texture;
     f.uPixel.value.set(1 / this.tw, 1 / this.th); f.uUsed.value.set(this.tw / this.fw, this.th / this.fh); f.uCrisp.value = 0;
+    // From the farthest slice to the nearest: a slice's sheet, then the part of the surface that
+    // lies from where that slice begins to where the last sheet laid began. A slice that holds
+    // nothing lays no sheet, and its part of the surface goes with the next one's.
+    let hi = 1e9;
     for (let j = cz.length - 2; j >= 0; j--) {
-      if (cz[j] < far) {
-        u.uY.value.set(-1, 1); u.uSlice.value = HULL_SLICE + 1 + j; u.uDist.value = cz[j];
-        m.uniformsNeedUpdate = true;
-        r.render(this.sheetScene, this.camera);
-        if (this.hasCellsNear) {
-          f.uSlice.value = HULL_SLICE + 1 + j; f.uDepthOnly.value = 1; this.farMat.depthWrite = true; this.farMat.uniformsNeedUpdate = true;
-          r.render(this.farScene, this.camera);
-          this.farMat.depthWrite = false; f.uDepthOnly.value = 0;
-        }
+      if (!(cz[j] < far && this._wetIn(j))) continue;
+      u.uY.value.set(-1, 1); u.uSlice.value = HULL_SLICE + 1 + j; u.uDist.value = cz[j];
+      m.uniformsNeedUpdate = true;
+      if (this.bent) { this.bentMat.uniforms.uBent.value.set(cz[j], cz[j + 1]); this.bentMat.uniformsNeedUpdate = true; r.render(this.bentScene, this.camera); }
+      else r.render(this.sheetScene, this.camera);
+      if (this.hasCellsNear) {
+        f.uSlice.value = HULL_SLICE + 1 + j; f.uDepthOnly.value = 1; this.farMat.depthWrite = true; this.farMat.uniformsNeedUpdate = true;
+        r.render(this.farScene, this.camera);
+        this.farMat.depthWrite = false; f.uDepthOnly.value = 0;
       }
-      surface(j === 0 ? 0 : cz[j], j === cz.length - 2 ? 1e9 : cz[j + 1]);
+      const lo = j === 0 ? 0 : cz[j];
+      surface(lo, hi); hi = lo;
     }
+    if (hi > 0) surface(0, hi);
   }
 
   // Step 2: over the main picture, once the ground is drawn. near, far: the planes it was drawn

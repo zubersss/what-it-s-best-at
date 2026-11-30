@@ -177,22 +177,22 @@ already).
    points of light where a pixel can hold one (the lattice of the first version, points in
    rows 13 m apart, is gone with the ripples' channel added to the lace's).
 
-Views: the lake of `shot=wood300` from 400 m; the same lake from 110 m over its middle looking
-toward the Sun and away (`shot=wood300&north=-4000&alt=600&heading=5&pitch=-15`, and
-`heading=185&pitch=-12`); the largest river near the opening place from 500 m
-(`shot=ledge&lat=-50.46406&lon=50.91133&alt=810&heading=45&pitch=-30&t=4`: 80 m3/s, by
-`scripts/haven-rivers.mjs`).
+Views and pairs: section 7.
 
-## 4. Hand-back 2: the far land, before and after (both halves on the owning head 769590f)
+## 4. The far land, before and after (both halves on one head)
 
-Before: the owning head built alone. After: this branch with it merged (675afef). Reference
-size (880 x 412 at 1.25). Pairs in `docs/shots/land-water/` (before above, after below):
+Before: the head this branch stood on at ce29697 with this work's source changes taken out
+(the reverse of its diff, built in a tree of its own). After: the same head with them (the
+build of f7a9697's land). Reference size (880 x 412 at 1.25). Pairs in `docs/shots/land-water/`
+(before above, after below). (Hand-back 2's nine pairs, taken on 769590f with the first cut,
+are replaced by these.)
 
-| view | noon | the opening hour | noon, the governor's floor |
-|---|---|---|---|
-| `shot=air1k` | `pair_air1k_noon.jpg` | `pair_air1k_opening.jpg` | `pair_air1k_noon_floor.jpg` |
-| `shot=air3k` | `pair_air3k_noon.jpg` | `pair_air3k_opening.jpg` | `pair_air3k_noon_floor.jpg` |
-| the big mountain from 2 km (`shot=ledge&alt=3500&heading=250&pitch=-6`) | `pair_mtn2km_noon.jpg` | `pair_mtn2km_opening.jpg` | `pair_mtn2km_noon_floor.jpg` |
+| view | pairs |
+|---|---|
+| `shot=air1k` | `pair_air1k_noon.jpg`, `pair_air1k_opening.jpg` |
+| `shot=air3k` | `pair_air3k_noon_floor.jpg` (`debug=floor`) |
+| the big mountain from 2 km (`shot=ledge&alt=3500&heading=250&pitch=-6`) | `pair_mtn2km_noon.jpg`, `pair_mtn2km_opening.jpg`, `pair_mtn2km_noon_floor.jpg` |
+| 300 m over the opening place (`shot=ledge&alt=1813&heading=235&pitch=-10&t=4`) | `pair_air300_noon.jpg` (the cut from near, over open ground) |
 
 (The brief's mountain view holds: the range fills the right half. At noon the day's heaps
 stand over it; the floor's pair, where the clouds are thin, shows the range best.)
@@ -201,26 +201,154 @@ stand over it; the floor's pair, where the clouds are thin, shows the range best
 
 | | the plain 15 to 25 km | the plain 6 km | the wood near by | the lake | the lit mountain |
 |---|---|---|---|---|---|
-| noon (under the cloud) | 89 118 132 -> 112 131 130 | 76 105 108 -> 78 105 105 | 57 87 45 -> 55 85 44 | 53 87 123 -> 63 95 121 | 175 123 108 -> 165 115 103 |
-| noon, floor | 109 135 145 -> 134 149 144 | 95 122 122 -> 97 122 119 | 67 97 52 -> 63 94 49 | 68 102 137 -> 79 110 135 | 192 137 123 -> 183 131 118 |
-| the opening hour | 113 131 136 -> 139 146 135 | 98 117 113 -> 102 119 112 | 74 96 48 -> 71 93 46 | 80 102 134 -> 92 110 130 | 191 127 111 -> 180 120 108 |
+| noon (under the cloud) | 89 118 132 -> 112 131 131 | 77 105 108 -> 78 105 106 | 54 84 46 -> 52 82 45 | 54 87 123 -> 64 95 121 | 176 123 109 -> 165 116 103 |
+| the opening hour | 113 131 137 -> 139 147 136 | 99 117 113 -> 103 119 112 | 68 91 48 -> 66 89 46 | 80 103 134 -> 92 110 131 | 191 128 112 -> 181 121 108 |
 
 What the pairs say, plainly:
 - The far plain is a quarter lighter and warm where it was slate (the red up by 23 to 26
-  levels, the blue not at all); the near wood is the same to two or three levels. The plain at
-  6 km has not moved: there the air hides too little for the rule to act, and the wood's own
-  green is what one sees. The whole picture is some 5 % darker in the lit mountain (the meter
-  making room for the paler distance).
+  levels, the blue not at all); the near wood is the same to two levels. The plain at 6 km has
+  not moved: there the air hides too little for the rule to act, and the wood's own green is
+  what one sees. The whole picture is some 5 % darker in the lit mountain (the meter making
+  room for the paler distance).
 - Under the broad cloud of 06 the far plain is still the darkest thing after the lake: the
   cloud's shade is the sky's, and this work does not undo it.
-- The mountain is light and shade with cut edges and no ruler lines; the shade's shapes are
-  blots where the ground undulates (a slope's turn from the Sun on round normals), not planes
-  as a faceted rock has them. The far range's shade is lighter than it was (one shade colour,
-  and the paler air): its relief is flatter than before from 10 km. The pepper specks (far
-  rocks) are as they were.
+- The mountain is light and shade in faces (section 5), with no ruler lines. The far range's
+  shade is lighter than it was (one shade colour, and the paler air): its relief is flatter
+  than before from 10 km. The pepper specks (far rocks) are as they were.
 - The snow's edge is a line.
 
-Checks on 675afef: `./scripts/all-node-checks.sh` (none failed; `from-air-test` is in it),
-`npm run smoke -- --no-bench` (10 checks; every shader compiles and fits a phone's limits).
-Still to come: the eye-height pairs (`ledge`, `sun`, `dusk`), the read counts
-(`ground-cost-run.sh --tiers`, old against new), the water's pairs.
+## 5. The mountain's shade as faces (after hand-back 2; the owning session's note)
+
+**Why it came out round.** The cut of hand-back 2 asked the cosine between the slope and the
+relief light's Sun, which is the slope's direction and its steepness together. Across a flank
+the direction holds and the steepness goes up and down (the far normal map is not a blur: it
+shows every undulation, a texel some 5 m), so the cut wandered wherever a flank steepened or
+eased: blots with round outlines.
+
+**Looked at alone** (`mtn_alone_grey_cut_by_direction.jpg`: the mountain from 2 km with its
+albedo a flat grey and only the two tones; and four cuts tried in one loaded view):
+- by the cosine (hand-back 2): blots;
+- **by the slope's direction alone** (which side of the Sun's side its fall line runs to,
+  whatever its steepness): the shade lies in faces, the largest a kilometre and more across,
+  whose edges run along ridges and down gullies for hundreds of metres, gently bent;
+- by the mesh's own triangles (the geometric normal), with either rule: planes, but every edge
+  a row of saw teeth 15 m long (a patch is 40 quads across).
+
+So the rule is the second (`airFace` in `render/fromAir.js`; in the light: slopes whose fall
+line is within some 100 degrees of the Sun's side). `from-air-test` holds a flank whose
+steepness goes from 10 to 50 degrees to one face (`--break steep` fails it).
+
+**What is still not a plane**: where a gully is broken ground (the middle of the picture) its
+shade is still a string of patches; and where the cut comes in with distance (1.2 to 3 km from
+the eye) the shade's nearer end fades over that stretch instead of ending at a ridge: seen from
+2 km, a soft arc across the nearest flank. The near ground's own light knows no such faces, so
+the two cannot meet in a line.
+
+**The arc, mended** (`mtn_alone_grey_cut_from_near.jpg`; the owning session's note: let the cut
+come in by a face's size in the picture). The cut now comes in between 200 and 600 m from the
+eye (it was 1.2 to 3 km): from the air a face some hundreds of metres across is a hundred
+pixels and more at every distance between there and 3 km, and under it a face no longer fits
+the picture and the ground keeps its near light. The shade's faces now run to the nearest
+flank and end at ridges. It costs arithmetic on the slopes between 200 m and 1.2 km seen from
+the air (no read; the counts will say). Tried and dropped: asking the face of the patch's
+normal map alone (to keep the near ground's grain out of it): the kilometre-wide face broke
+into streaks; the ground's whole normal, with the far relief in it, is what makes a face.
+
+## 6. Nothing changes at eye height
+
+`shot=ledge`, `sun`, `dusk`, the same two builds as the land's pairs (before: this work taken
+out; after), 528 x 247. Pixels more than 8 levels of 255 apart: `ledge` 2.6 %, `sun` 2.1 %,
+`dusk` 10.5 %, and every one of them a blade of grass
+(`eye_height_dusk_ledge_before_after_difference.jpg`: before, after, the difference x 6; the
+mountain, the far wood, the lake's mist and the sky are black in it). The parts of the pictures
+with no grass in them differ by at most 6 levels (`ledge`), 2 (`sun`), 1 (`dusk`). The blades
+sway in the wind; that two runs of ONE build differ by as much was not run here, so this is read
+off the picture, not measured. On foot every term of this work has weight zero
+(`from-air-test`, check 1).
+
+## 7. The water, before and after (both halves on one head, as the land's)
+
+| view | pair |
+|---|---|
+| the lake of `shot=wood300` from 400 m | `pair_lake400.jpg` |
+| the same lake from 110 m over its middle, away from the Sun (`shot=wood300&north=-4000&alt=600&heading=185&pitch=-12`) | `pair_lake110_away.jpg` |
+| ... toward the Sun (`heading=5&pitch=-15`) | `pair_lake110_toward_sun.jpg` |
+| water from 500 m, toward the Sun (`shot=ledge&lat=-50.46406&lon=50.91133&alt=810&heading=45&pitch=-30&t=4`) | `pair_lake_from_500m_toward_sun.jpg` |
+
+- **The brief's river from 500 m is not in it.** The fourth view was picked as the largest river
+  near the opening place (`scripts/haven-rivers.mjs`: 80 m3/s); for the 5 km I aimed at it lies
+  level at 310 m: a lake it runs through. The other streams there carry 0.2 to 3.6 m3/s; whether
+  one shows from 500 m was not looked at. A river from the air is still to be pictured; its own
+  colour (`riverBody`) is untouched by this work, and it takes the sky and the Sun's path as a
+  lake does.
+- What the pairs show: bands of depth along the shore; ruffled and slick stretches; the lake
+  paling to a far shore that stands dark on it, and a horizon at a level look; the Sun's path.
+- **The glitter's rows.** Its points first stood in rows 13 m apart (the detail tile's
+  repeats); the ripples' channel broke that near by, and from 500 m they are gathered into
+  drifts by a noise of the place. Beyond some 600 m from the eye, where the drifts fade (a pixel
+  over 3 to 8 m), fine rows still show at the far end of the path in the 500 m view.
+- The ruffled stretches are fixed to the water: they do not drift with the wind.
+
+## 8. Counts (`scripts/ground-cost-run.sh --tiers`, 1936 x 906, the ground alone)
+
+Before: the same head with this work taken out. Reads a pixel, all the ground / water pixels:
+
+| view | before | after |
+|---|---|---|
+| the opening view (eye height) | 14.1 / 14.5 | 14.1 / 14.5 (every column the same) |
+| 300 m up | 13.2 / 14.8 | 13.1 / 13.8 |
+| 3 km up | 11.6 / 15.3 | 11.5 / 14.3 |
+| the lake from 400 m (`lake400`, a view added to `ground-cost.mjs`; water 60 % of the ground) | 14.6 / 16.5 | 14.0 / 15.5 |
+
+- **No read added; from the air a pixel of water makes one less** (the old mirror's read of the
+  sky is made only between 20 and 80 m up, where it still has weight; the zenith's light comes
+  from what the vertices carry). The first count found the opposite, one read MORE a pixel of
+  water (16.5 -> 17.5): my `skyLight` for the zenith. Mended in 1a031a5, counted again, and the
+  lake's picture is the same to one level of 255 in every pixel.
+- **Arithmetic added on water from the air**: noises a pixel of water 1.5 -> 4.1 at the lake
+  (the ruffles, the streaks, the glitter's drifts; eight integer hashes each). The streaks and
+  the drifts go with the governor's `water` step (two of the 2.6); the ruffles stay.
+- The land: no read, no noise; the two-tone cut is some twenty operations on slopes from 200 m
+  out, in place of the planes' ramp where it is in ("planes" pixels at 3 km: 80 % -> 35 %).
+- No new texture in any shader (`smoke`: every shader inside a phone's limits). No governor
+  step added; the `water` step's label says what it now also leaves out.
+- Not measured: time. Software WebGL counts a noise dear; what 2.6 noises on a lake cost a phone
+  only its benchmark says (the row "the ground's shading" at a view with water).
+
+## 9. Every behaviour change (all from the air only: nothing on foot or under 20 m)
+
+1. The air's own light is paler and warmer the more the air hides (`look.aloft.pale`, Haven
+   `[2.0, 1.6, 1.2]`): far land, far trees, far cloud and far water are lighter toward the horizon.
+2. Slopes beyond 200 to 600 m are lit in two tones cut where the slope's direction turns from
+   the Sun's side; the planes' ramp and the rock bands fade out there.
+3. On such slopes the land's shadow and a cloud's shadow are no darker than a slope turned from
+   the Sun (0.42 of the light): cloud shadows on mountain sides are weaker than they were.
+4. The land's own snow ends at a line beyond 0.7 to 2.2 km, and lies on steep faces there.
+5. Water: its colour in bands of depth; ruffled stretches and streaks; the sky by the angle one
+   looks at (pale far off, in place of the zenith's blue); the Sun's path as points of light.
+6. The governor's `water` step also leaves out the streaks and the glitter's drifts.
+
+Other files touched: `scripts/ground-cost.mjs` (the view `lake400`), `scripts/all-node-checks.sh`
+and `CLAUDE.md` (the new test), `docs/ARCHITECTURE.md` ("The land and the water from the air").
+`render/lightingGlsl.js` and `render/globals.js` are outside the brief's list: the air's rule
+must sit where the ground, the trees and the grass all ask for their haze.
+
+## 10. Not done, and known
+
+- A river from the air (see 7). The parked water branch's far rivers as ribbons, falls, surf and
+  beach: left parked (hydrology and the patch builder).
+- The plain 6 km off is as it was; under a broad cloud the far plain is still dark (the sky's).
+- The far range from 10 km has less relief than before (its shade lighter).
+- Broken gullies' shade is strings of patches. The far rocks' specks are untouched.
+- The glitter's rows at the far end of the path from 500 m.
+- The dark wedge of raised canopy beside the lake in `shot=air3k` (for the wood helper).
+- No motion test was run (`npm run stability`): the two-tone cut is a threshold on the ground's
+  normal, and whether a face's edge jumps when a patch hands over to its parent in flight has
+  not been looked at. That is the first thing I would check before this ships.
+- The phone has not seen any of it.
+
+Checks on the final code: `./scripts/all-node-checks.sh` (none failed), `npm run smoke --
+--no-bench` (10 checks, run on the tree of 1a031a5), `from-air-test` with each of its five faults
+seen to fail.
+
+LAND-WATER-DONE

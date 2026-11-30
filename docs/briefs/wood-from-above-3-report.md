@@ -247,3 +247,55 @@ stays at 15 of 16); no "OVER" line in any picture run.
   still in the land's shadow, and in shade the two tones and the dark between crowns have
   nothing to act on (they scale the Sun's light). The far firs there are pale blue silhouettes
   in the mist, one tone.
+
+## After DONE: the owning session's list of five (2026-11-29, evening)
+
+Eleven notes from the owning session reached this session in one batch after `WOOD-ABOVE-DONE`
+(the queue was not read between pictures, as the first message asked: this helper's fault). Its
+list, in its order: (1) one answer for the ground under a wood looked down on, near and far,
+with `gladeAt`; (2) the roof closed where far trees are left out; (3) a stand shows as a
+stand; (4) the wood's lightest fifth against its darkest 2 to 1, warm against cool; (5) the
+crowns at the 240 m line. **Only (1) is done here**; (2) to (5) are open, for a fresh session
+(this one's context is nearly used up).
+
+### 1. The ground under a wood, looked down on: one answer (done)
+
+`terrainMaterial.js`, block 1, "THE GROUND UNDER A WOOD, LOOKED DOWN ON" (it replaces "A
+clearing in a wood ... is a glade" and takes the dark between crowns out of the raised
+canopy's branch):
+
+- how closed the wood is: the raised canopy's share, or by the trees' height where none is
+  raised (inside the near trees' reach);
+- **a glade is where the trees' own rule says glade** (`gladeAt`, `life/glade.js`, its GLSL
+  text; 11 sines a pixel, asked only on wooded ground looked down on, 120 m to 6 km off): the
+  meadow's colour in the Sun, as before; and, as before, where the cover map leaves the canopy
+  open;
+- **everywhere else in a closed wood the dark between crowns** (`farGapShade`, from the Sun's
+  light), from where the near shadow map's own tree shadows end (120 to 150 m) out to 2 to
+  3.5 km, by how steeply it is looked down on. From the ground nothing changes by rule (the
+  weights are those of before; not pictured again from `ledge`).
+- `?debug=crowntonesoff` puts the old two answers back.
+
+Pictures (the owning session's view: `shot=ledge&lat=-58.68&lon=26.99&alt=690&heading=150&pitch=-45&t=5`,
+160 m over the wood): `wood160_ground_before.png` (the switch off: a bright lawn under the
+near crowns), `wood160_ground_after.png` (one dark ground under near and far trees, a glade
+lighter at the left edge); `wood300_ground_after.png`.
+
+The number asked for (lightest fifth of the wood's pixels against the darkest, green, of 255;
+a box of the picture's wood):
+
+| picture | lightest fifth | darkest fifth | ratio |
+|---|---|---|---|
+| 160 m, before | 128 / 160 / 132 | 65 / 119 / 76 | 1.35 |
+| 160 m, after | 133 / 165 / 139 | 54 / 110 / 77 | 1.50 |
+| `wood300`, hand-back 3 (older placing) | 106 / 155 / 100 | 49 / 102 / 72 | 1.53 |
+| `wood300`, this head | 116 / 159 / 103 | 58 / 114 / 83 | 1.40 |
+
+So 2 to 1 is not reached: item 4 stands. Not looked into: what flattens the tones between a
+crown alone and the game (the lift of woods seen from the air acts on shade as on light; the
+look's grade; the air).
+
+**Seen and not cured**: with the ground dark under them, the near trees' dark textured domes
+(bottom of the 160 m picture) now stand on ground nearly their own tone, where the far cones
+are pale on it: the line that is left is the crowns' (item 5). Cost: 11 sines a pixel of wooded
+ground looked down on; not counted with `ground-cost --tiers`.

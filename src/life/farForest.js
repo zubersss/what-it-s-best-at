@@ -42,7 +42,7 @@ import { ATLAS_W, ATLAS_H, CROWN_BARE_GLSL } from './treeAtlasLayout.js';
 import { PAINT_LEAF, TREE_WOOD, TREE_THIN, ROSETTE_THIN } from './trees.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
-import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, CROWN_GLSL, CROWN_CARD, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate, SOLID_CROSS_GLSL, FAR_SHARE_GLSL, farShare } from './farTreeForm.js';
+import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, CROWN_GLSL, CROWN_UNLIFT_GLSL, CROWN_CARD, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate, SOLID_CROSS_GLSL, FAR_SHARE_GLSL, farShare } from './farTreeForm.js';
 import { NEAR_SHADOW_FADE } from '../shadows/nearShadow.js';
 
 // Trees one tile may hand the GPU (a fixed pool). A band of ranks of levels 0 to 2 has at
@@ -403,6 +403,7 @@ ${LIGHTING_PARS}
       ${TREE_WOOD}
       ${TREE_THIN}
       ${FAR_GREEN_GLSL}
+      ${CROWN_UNLIFT_GLSL}
       void main() {
 #ifdef FAR_SOLID
         // (a solid crown: nothing cut out, one layer. The crown-top picture gives its foliage's
@@ -516,11 +517,23 @@ ${LIGHTING_PARS}
         // pictures it is drawn right through the crown's top, and a pale trunk in the Sun was a
         // bright line across every birch and aspen of a wood seen from above. (Not at the line
         // where the trees one walks among take over: it comes in over the 200 m beyond.)
-        if (wood) { float under = smoothstep(0.25, 0.6, dot(V, up)) * smoothstep(uFar.z, uFar.z + 200.0, dFar); sun *= 1.0 - 0.92 * under; open *= 1.0 - 0.5 * under; }
+        // (a BARE tree has no crown over its wood: its boughs and twigs are in the Sun, the pale lace
+        // the near trees show. Darkened as trunks under a crown, a bare stand looked down on from
+        // beyond the near trees was a field of black-violet specks, "burnt stumps", beside the
+        // same trees pale inside the line.)
+        if (wood) { float under = smoothstep(0.25, 0.6, dot(V, up)) * smoothstep(uFar.z, uFar.z + 200.0, dFar) * (1.0 - smoothstep(0.35, 0.5, thin)); sun *= 1.0 - 0.92 * under; open *= 1.0 - 0.5 * under; }
         // (in the shade of the wood a crown is never black: light has come down through the
         // leaves above it, green from the passage)
         vec3 glow = wood ? vec3(0.0) : leafC * sun * (0.07 * smoothstep(0.0, 0.25, dot(up, uSunDir))) * vec3(0.9, 1.2, 0.5);
         vec3 sky = skyLight(N, up); sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.55, 0.15))) * vec3(1.06, 1.0, 0.86), 0.7 * farW);
+        // (the shade keeps the leaf's own depth: farTreeForm.js crownUnlift; with the two tones, from the air)
+        // (and low on a crown in a closed wood the neighbours hide part of the sky as they hide the
+        // Sun: by the share of the Sun they leave it, vDome.y, on a solid and on a picture seen from the air)
+#ifdef FAR_SOLID
+        if (!wood && uCrown.x > 0.5) open *= crownUnlift(dFar) * mix(0.6, 1.0, vDome.y);
+#else
+        if (!wood && uCrown.x > 0.5) open *= mix(1.0, crownUnlift(dFar) * mix(0.6, 1.0, vDome.y), vDome.z > 0.0 ? vDome.z : vDome.x);
+#endif
         vec3 col = (albedo * (sun * lit + sky * open + planetShine(N)) + leafC * sun * through * vec3(1.1, 1.25, 0.6) + glow) / PI;
         // The air of a wood is row behind row of trees seen through one another: it belongs
         // to the near forest, and past a kilometre the air itself does that work. Carried all
@@ -628,6 +641,9 @@ ${LIGHTING_PARS}
     const def = this.def, t = this.terrain, tr = this.trees;
     const shown = !!def && this.fraction > 0 && tr.atlasReady && !!t.coverSerial && rig.agl < (def.below ?? 6000);
     this.shown = shown;
+    // (the ground's canopy carries the crowns of the trees not drawn: terrainMaterial.js uRoof; where none are drawn, all of them)
+    const roof = t.shared.uRoof?.value;
+    if (roof) { roof.x = 0; roof.y = 0; roof.z = 0; }
     if (!shown) {
       for (const s of this.pool) { s.mesh.visible = false; s.shadow.visible = false; s.solid.visible = false; }
       this.count = 0; this.held = 0; this.missing = 0; this.shadowTiles = 0;
@@ -639,6 +655,7 @@ ${LIGHTING_PARS}
     // (they begin where the trees one walks among end, and at the eye where none are drawn)
     const inner = tr.reach || 0;
     this.shared.uFar.value.set(full, radius, inner, this.fraction);
+    if (roof) { roof.x = full; roof.y = inner; roof.z = this.fraction; }
     const p = this._p.copy(rig.pos), R = this.world.radius, s0 = this._rel;
     const len = p.length(), lat = Math.asin(p.z / len) * 180 / Math.PI, lon = ((Math.atan2(p.y, p.x) * 180 / Math.PI) + 360) % 360;
     // new land cover or new elevation: every tile is worked out again (the ones that stand
