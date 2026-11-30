@@ -60,12 +60,23 @@ changes behaviour.
   "wallpaper" is the mid layer's cloudlets). A new bookmark `stormSide` (side on from 6 km).
   Next from it: the slate against the sky's blue, the tower's lumps, the anvil's shadow, the
   rain veil; then the march within 900 m and the heaps from 3 km.
-- **Being checked here for the next link** (the frozen build of 48f7534, `$S/dist-j24`, queue
-  `$S/j24.sh`, log `$S/j24/log.txt`): smoke, the wood from 400 and 160 m, the opening view,
-  the country from 1 km, the dawn view, the motion cases `haven_wood_400` and
-  `haven_wood_160`. The join of 2f7d55d (the sky helper's closing work) was pictured before
-  it: nothing broken, the storm and the cloud near the eye as they were (the fresh sky
-  session's brief).
+- 908ff03: **the land helper's closing work merged** (`LAND-WATER-DONE`, 638ea94: the far
+  mountain's shade cut by the slope's direction, in faces with their edges on the ridges,
+  coming in from 200 to 600 m by distance; the water's pairs; counts: no texture read added,
+  a pixel of water from the air one fewer; its report's section 9 lists the behaviour
+  changes, among them cloud shadows on far mountain sides weaker). Its own list of what is
+  not done: no river pictured, **no motion test** (a face's edge may jump at a patch's
+  hand-over), glitter rows at the far end of the Sun's path from 500 m, the plain at 6 km
+  unchanged.
+- **Being checked here for the next link** (the frozen build of f00c338, `$S/dist-j25`, queue
+  `$S/j25.sh`, log `$S/j25/log.txt`; the queue skips what its log says is done, so after a
+  restart of the machine start it again with `nohup setsid`): smoke, the wood from 400 m,
+  the mountain from 2 km, the storm side on, the country from 1 km, the wood from 160 m, the
+  opening view, the motion cases `haven_mtn_flight` (new: the mountain's faces), `haven_wood_400`
+  and `haven_wood_160`, the storm's bookmark, the opening view at the floor. All 48 Node
+  checks pass on f00c338. **If these are clean, f00c338 goes to the link** (with whatever of
+  the helpers' later hand-backs has been checked the same way), and the big benchmark is
+  asked for with it.
 - The first sky helper was told to write what it found about the spires and stop (two
   sessions on the sky would have been five in all; the owner allows four). The land helper's
   mountain faces (its 6f6aeed) wait for its pairs and smoke.
