@@ -364,6 +364,7 @@ export const PARTS_OUT = [
   { id: 'upper-light-pixel', label: "the middle and high cloud's light at every pixel instead of at its vertices (what it adds)", adds: true, has: (app) => !!app.sky?.hasPart('clouds-all'), set: (app, out) => { if (app.sky?.upper) app.sky.upper.lightAtPixel = out; } },
   // (the low heaps beyond 900 m marched in four slices and laid in four layers, as they were, instead of found as a surface in one: sky/heapHull.js; ?debug=heapsmarch)
   { id: 'heaps-march', label: "the heaps beyond 900 m marched as before instead of found as a surface (what it adds)", adds: true, has: (app) => !!app.sky?.hasPart('clouds-all'), set: (app, out) => { if (app.cloudVolume) app.cloudVolume.hull = !out; } },
+  { id: 'storm-old', label: "a storm's tower, anvil and shadow as before the storm's look (what the look costs)", has: (app) => !!app.sky?.hasPart('clouds-all'), set: (app, out) => { if (app.sky) app.sky.stormLook = !out; } },
   // (the ground's two cuts that a switch can put back, docs/briefs/ground-cost-report.md: what the old way adds)
   { id: 'ground-sky-pixel', label: "the sky's light on the ground at every pixel instead of at its vertices (what it adds)", adds: true, set: (app, out) => { app.terrain.shared.uGroundOld.value.x = out ? 1 : 0; } },
   { id: 'ground-both-maps', label: "a patch's own maps read wherever its parent's are (what it adds)", adds: true, set: (app, out) => { app.terrain.shared.uGroundOld.value.y = out ? 1 : 0; } },
