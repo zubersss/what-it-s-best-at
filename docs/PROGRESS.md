@@ -6,6 +6,37 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
+### Powers (milestone 13), begun 2026-11-30 evening (read this first)
+
+The owner's word (2026-11-30, after the link of the morning): "Ok time to work on the power
+aspects of this game starting with 4 powers wind, fire, gravity, sword dao ... each power 4
+distinctive abilities with easy controls ... control how much and what direction ... highly
+destructive specially the latter 2 ... at least 10x stronger then each other with the sword
+dao being supreme ... trees and grass and everything should be affected by the powers even the
+sky and clouds ... you can use ultracode code and as many agents as you need". That ends the
+pause: the work now is the powers. The four helper sessions' old briefs (the wood, the storm,
+foliage) stay where they stopped; none of them was restarted.
+
+- **The design**: `docs/briefs/powers.md` (controls; the scale of the powers, pinned by a test;
+  how the world answers through one record; the sixteen abilities with their numbers; the parts
+  and the rules that bite; the eight parts of phase A and the abilities of phase B).
+- **Mapped first** by eight readers (one workflow): controls, the character, the ground's shape,
+  the ground's shader, trees, grass and rocks, the sky, the frame and effects. Their maps are in
+  the scratchpad (`$S/powers-map/map-*.txt`); what they found is summed up in the design (the
+  ground's fragment shader at 15 of 16 samplers and 15 of 15 varyings, hence the damage map read
+  in vertex shaders; one height function for every reader, hence the deform op last after `sea`;
+  no single cover function in the sky, hence `skyKeep` at eight sites; clouds added as made-up
+  storm cells).
+- **The skeleton** (e4cbb30): the numbers, the record, the damage map's reader, gusts, the
+  powers' lights in the lighting chunk, the aim, the manager with placeholders, stubs; wired into
+  the frame. Build check and all 48 Node checks pass on it.
+- **Phase A** (started 23:40 UTC): eight builders in worktrees, branches `powers-controls`,
+  `powers-hero`, `powers-ground`, `powers-damage`, `powers-trees`, `powers-grass`, `powers-fx`,
+  `powers-sky`, each with a report `docs/briefs/powers-<part>-report.md`. Next: merge them here,
+  the app's wiring (governor steps, cost-test rows, the big benchmark's run), then **phase B**:
+  the sixteen abilities, one builder a power; then pictures (one browser at a time here), a cold
+  review, and the link.
+
 ### Sent 2026-11-30: "a link to everything done so far merged at top quality" (read this first)
 
 The owner paused all work at 01:17 UTC ("Pause all work") and at about 06:50 UTC asked for
