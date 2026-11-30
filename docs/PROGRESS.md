@@ -77,6 +77,13 @@ changes behaviour.
   checks pass on f00c338. **If these are clean, f00c338 goes to the link** (with whatever of
   the helpers' later hand-backs has been checked the same way), and the big benchmark is
   asked for with it.
+- **Not merged: the first sky helper's last commit**, cb00cd8 on `ccr-aa39490a-sky-air`
+  (another cause and cure of the spires: a deep heap's top taken from the coarse reading,
+  `HULL.TOP_REF`; and the tone by a heap's height against its own top: lit tops over lilac
+  flanks). It conflicts with the storm helper's work in `src/sky/cloudVolume.js`: the storm
+  helper (who owns the sky's files now) was asked to merge it on its branch, keep both cures
+  where they are of different causes, check and hand back. The march within 900 m is still
+  open (after the storm).
 - The first sky helper was told to write what it found about the spires and stop (two
   sessions on the sky would have been five in all; the owner allows four). The land helper's
   mountain faces (its 6f6aeed) wait for its pairs and smoke.
