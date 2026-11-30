@@ -6,7 +6,28 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### After the evening's link (2026-11-29, 21:35 UTC) (read this first)
+### PAUSED by the owner (2026-11-30, about 01:45 UTC): "Pause all work"
+
+Nothing is to be started, here or on a helper, until the owner says so. What was stopped and
+how to pick it up when the pause is lifted:
+
+- **The link is unchanged** (main 8836f5f, pull request 48). Nothing was deployed.
+- **This branch** is at its notes commit after 91dfd2e (code = f00c338), clean and pushed.
+- **The candidate's checks** (`$S/j25.sh`, frozen build `$S/dist-j25` of f00c338) were stopped
+  in the first motion case. Done and clean: smoke, the wood from 400 m and 160 m, the mountain
+  from 2 km, the storm side on, the country from 1 km, the opening view. Not done:
+  `haven_mtn_flight`, `haven_wood_400`, `haven_wood_160`, the storm's bookmark, the floor
+  picture. To go on: `nohup setsid $S/j25.sh &` (it skips what its log says is done); if the
+  scratchpad is gone, freeze a build of the head again and run the same list. The pull
+  request's text is drafted in `$S/pr49.md`.
+- **The three helpers were told to stop, push what they have and wait**: wood-roof
+  (`session_01XG1DZ3Wk8jEjXHcLJACVyC`, `ccr-aa39490a-wood-roof`), sky-storm
+  (`session_01XG1DZ46jnWXNf5Cwq5ujPK`, `ccr-aa39490a-sky-storm`), foliage
+  (`session_01XG1DZ4GiZmzncyYFrXGR4Z`, `ccr-aa39490a-foliage`, begun twenty minutes before
+  the pause). Each must be told when the pause is over (or replaced by a fresh session from
+  its brief and report if its machine has been reclaimed). No scheduled task exists.
+
+### After the evening's link (2026-11-29, 21:35 UTC)
 
 - df9b4f3: **the ground under a wood looked down on is one answer near and far** (the first
   wood helper's last work, cc1bb79: `terrainMaterial.js` block 1; a glade where `gladeAt` says
