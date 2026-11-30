@@ -6,28 +6,46 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### PAUSED by the owner (2026-11-30, 01:17 UTC): "Pause all work"
+### Sent 2026-11-30: "a link to everything done so far merged at top quality" (read this first)
 
-Nothing is to be started, here or on a helper, until the owner says so. What was stopped and
-how to pick it up when the pause is lifted:
+The owner paused all work at 01:17 UTC ("Pause all work") and at about 06:50 UTC asked for
+this link. **The helpers are still paused**: the owner asked for a link, not for the work to
+go on. Nothing is to be started on a helper until the owner says so.
 
-- **The link is unchanged** (main 8836f5f, pull request 48). Nothing was deployed.
-- **This branch** is at its notes commit after 91dfd2e (code = f00c338), clean and pushed.
-- **The candidate's checks** (`$S/j25.sh`, frozen build `$S/dist-j25` of f00c338) were stopped
-  in the first motion case. Done and clean: smoke, the wood from 400 m and 160 m, the mountain
-  from 2 km, the storm side on, the country from 1 km, the opening view. Not done:
-  `haven_mtn_flight`, `haven_wood_400`, `haven_wood_160`, the storm's bookmark, the floor
-  picture. To go on: `nohup setsid $S/j25.sh &` (it skips what its log says is done); if the
-  scratchpad is gone, freeze a build of the head again and run the same list. The pull
-  request's text is drafted in `$S/pr49.md`.
-- **The three helpers were told to stop, push what they have and wait**: wood-roof
-  (`session_01XG1DZ3Wk8jEjXHcLJACVyC`, `ccr-aa39490a-wood-roof`), sky-storm
-  (`session_01XG1DZ46jnWXNf5Cwq5ujPK`, `ccr-aa39490a-sky-storm`), foliage
-  (`session_01XG1DZ4GiZmzncyYFrXGR4Z`, `ccr-aa39490a-foliage`, begun twenty minutes before
-  the pause). Each pushed its stopping point (wood-roof eb960e3, sky-storm 895201d, foliage
-  0bc77fa: unfinished work, NOT merged here and not to be merged before it is checked). Each
-  must be told when the pause is over (or replaced by a fresh session from its brief and
-  report if its machine has been reclaimed). No scheduled task exists.
+- **What is on the link**: this branch with every helper's saved work joined (PR #49):
+  wood-roof eb960e3 (the shade of far crowns and canopy keeps the leaf's depth,
+  `farTreeForm.js` `crownUnlift`: the wood's fifths 1.38 to 1.78; less sky low in a closed
+  wood), sky-storm 895201d (the tower a mass with lumps, its shade side slate with an outline,
+  the anvil's shadow in the shade atlas, the low cloud in the storm's shadow, slate rain, the
+  mid cloudlets hidden in front of an anvil), the first sky helper's cb00cd8 (a deep heap's
+  top from the coarse reading, the tone by a heap's height against its own top; its two
+  conflicts in `cloudVolume.js` were one line each: both changes kept), the foliage helper's
+  report (no source). The benchmark's cost test has a row `storm-old`.
+- **The two addresses given to the owner**: the link itself (the governor keeps 30 frames a
+  second, Sharp), and `?scale=1` (a fixed render scale switches the governor off: the phone's
+  full 3088 x 1440 with every feature on, whatever the frame rate: "top quality").
+- **Checked on the joined code** (914c31d, frozen as `$S/dist-j26`): the build check, all 48
+  Node checks, `smoke --no-bench` (every shader compiles, 15 of 16 textures), and pictures:
+  the storm side on and its bookmark (a clean slate anvil, a lumpy tower with a bright rim;
+  the two parts the storm helper had not pictured work), the heaps from 3 km and beside the
+  mountain (no spires left; one small horn), the opening view (kept; it was not "ready" in
+  1 500 s on the slower machine, the picture is whole), then the front, the country from
+  1 km and the wood from 400 m (see the log below this list for what each showed).
+- **Not checked in motion**: the three flying cases stopped by the pause were not run on the
+  joined build (an hour each). The wood helper's own strip at 160 m: tree edges change (0.6
+  to 1.9 % flicker over three stations), nothing pops to the eye, NOT compared with the roof
+  off. This is the first thing owed when work goes on.
+- **The machine was restarted onto a slower host** (up since 06:35 UTC): every picture takes
+  1.4 times as long as last night. It looked like the joined build being 1.7 times heavier;
+  last night's frozen build timed beside it on the same machine is within a tenth
+  (`$S/frame-time.mjs`: seconds a frame at one view with parts switched, one page load).
+- **The helpers' states** (all idle, waiting): wood-roof `session_01XG1DZ3Wk8jEjXHcLJACVyC`
+  (context nearly used up: a fresh session from "What is left" in
+  `docs/briefs/wood-from-above-4-report.md`), sky-storm `session_01XG1DZ46jnWXNf5Cwq5ujPK`
+  (about 60 % used; next: the rain veil's own views, the fair clouds round a storm,
+  `debug=flash` and `debug=floor` at the storm, then the march within 900 m), foliage
+  `session_01XG1DZ4GiZmzncyYFrXGR4Z` (nearly all free; point 1 of its brief sketched off the
+  GPU, no game picture yet). When the pause is lifted each must first merge this branch.
 
 ### After the evening's link (2026-11-29, 21:35 UTC)
 
