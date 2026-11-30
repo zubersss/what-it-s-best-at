@@ -60,6 +60,11 @@ export const UPPER_LOOK = Object.freeze({
   ANVIL_FIND: 5, ANVIL_FIND_THIN: 2,   // halvings that find where a line of sight enters it
   ANVIL_DEEP0: 0.14, ANVIL_DEEP1: 0.55,   // its depth where it is entered (a share of its deepest) between which its underside goes from the rim's tone to its darkest
   ANVIL_SKY: 0.22, ANVIL_SKY_EDGE: 0.5,  // the share of the sky's light its underside keeps: under its deep middle, at its rim
+  // the storm's own tones (SKY_UNIFORMS.uStormLook; the four numbers above are the tones as they were):
+  // an anvil's underside takes no Sun but what comes in under its rim, and little of the sky's light
+  STORM_UNDER: 0.03, STORM_UNDER_EDGE: 0.13,   // its underside against its top: under its deep middle, toward its thin rim
+  STORM_SKY: 0.07, STORM_SKY_EDGE: 0.32,       // the share of the sky's light its underside keeps: the same two places
+  STORM_TOP: 1.3,                               // its sunlit top and side, against the cirrus round it
   ANVIL_EXT: 260,                 // m of anvil that takes 63 % of what is behind it
   ANVIL_LIT0: 0.3, ANVIL_LIT1: 0.85,   // how high in the anvil (0 its underside .. 1 its top) what is seen goes from the underside's grey to the lit top
   HALO: 0.062,                    // how strong the 22-degree halo is
@@ -103,6 +108,7 @@ uniform int uCellCut;          // the storm towers the march draws this frame (0
 in vec3 vSun;
 in vec3 vSky;
 uniform float uUpperOld;
+uniform float uStormLook;      // 1: the storm's own tones (below), 0: an anvil toned as before
 layout(location = 0) out vec4 fragColor;
 
 // the layer's pattern at a point of its own frame (one read)
@@ -210,16 +216,16 @@ void main() {
       // (its underside is not one grey: dark under its deep middle, paler toward its thin edge,
       // where the light comes through the ice)
       float heavy = smoothstep(0.15, 0.8, an) * smoothstep(${glf(U.ANVIL_DEEP0)}, ${glf(U.ANVIL_DEEP1)}, anDeep);
-      float under = mix(${glf(U.ANVIL_UNDER_EDGE)}, ${glf(U.HIGH_UNDER)}, heavy);
+      float under = mix(mix(${glf(U.ANVIL_UNDER_EDGE)}, ${glf(U.STORM_UNDER_EDGE)}, uStormLook), mix(${glf(U.HIGH_UNDER)}, ${glf(U.STORM_UNDER)}, uStormLook), heavy);
       // (and its SIDE: a line of sight that enters it above its base looks at a face turned toward
       // the eye, lit when the Sun is behind the eye. Without, a storm seen from its sunlit side
       // was a pale tower under a dark plate.)
       float side = smoothstep(0.04, 0.3, anH) * clamp(0.25 - 1.2 * dot(normalize(vRel), uSunDir), 0.0, 1.0);
-      shade = mix(shade, mix(under, 1.12, max(smoothstep(${glf(U.ANVIL_LIT0)}, ${glf(U.ANVIL_LIT1)}, anH), side)) * (0.93 + 0.14 * n), smoothstep(0.05, 0.5, an));
+      shade = mix(shade, mix(under, mix(1.12, ${glf(U.STORM_TOP)}, uStormLook), max(smoothstep(${glf(U.ANVIL_LIT0)}, ${glf(U.ANVIL_LIT1)}, anH), side)) * (0.93 + 0.14 * n), smoothstep(0.05, 0.5, an));
       // (and the sky's own light is shut out of it as the Sun's is: lit by the whole sky, its
       // underside was the tone of the cloudlets round it. It is the dark, heavy thing in its sky.)
       anUnder = smoothstep(0.05, 0.5, an) * (1.0 - max(smoothstep(${glf(U.ANVIL_LIT0)}, ${glf(U.ANVIL_LIT1)}, anH), side));
-      skyShade = mix(1.0, mix(${glf(U.ANVIL_SKY_EDGE)}, ${glf(U.ANVIL_SKY)}, heavy), anUnder);
+      skyShade = mix(1.0, mix(mix(${glf(U.ANVIL_SKY_EDGE)}, ${glf(U.STORM_SKY_EDGE)}, uStormLook), mix(${glf(U.ANVIL_SKY)}, ${glf(U.STORM_SKY)}, uStormLook), heavy), anUnder);
     }
   } else {
     // Altocumulus: rows of small rounded cloudlets, each with a lit and a shaded side; thick, it
@@ -295,7 +301,7 @@ void main() {
   if (high) fwd += ${glf(U.HALO)} * (1.0 - smoothstep(0.0, 0.02, abs(cs - 0.927))) * smoothstep(0.1, 0.4, cover);
   vec3 col = vec3(0.9) * (sun * fwd * shade + (uUpperOld > 0.5 ? skyLight(uUpper.z > 0.5 ? -up : up, up) : vSky) * (0.8 * skyShade)) / PI;
   // (its shade is the tower's slate, not the warm grey of the ground's light)
-  col *= mix(vec3(1.0), vec3(${glf(CLOUD_LOOK.CELL_TINT[0])}, ${glf(CLOUD_LOOK.CELL_TINT[1])}, ${glf(CLOUD_LOOK.CELL_TINT[2])}), 0.8 * anUnder);
+  col *= mix(vec3(1.0), mix(vec3(${glf(CLOUD_LOOK.CELL_TINT[0])}, ${glf(CLOUD_LOOK.CELL_TINT[1])}, ${glf(CLOUD_LOOK.CELL_TINT[2])}), vec3(${glf(CLOUD_LOOK.STORM_TINT[0])}, ${glf(CLOUD_LOOK.STORM_TINT[1])}, ${glf(CLOUD_LOOK.STORM_TINT[2])}), uStormLook), mix(0.8, 1.0, uStormLook) * anUnder);
   // (an anvil keeps the share of the air's veil its tower keeps (CLOUD_LOOK.CELL_HAZE): through
   // all of it, 15 km of low air laid one warm beige over its underside whatever its own shade,
   // and it was the tone of the cloudlets round it)
@@ -311,7 +317,7 @@ export class UpperClouds {
       uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
       tCloudNoise: SKY_UNIFORMS.tCloudNoise, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       uSteerInv: { value: SKY_UNIFORMS.uSteerInv.value }, uSteerSpin: { value: SKY_UNIFORMS.uSteerSpin.value }, uSteerRise: { value: SKY_UNIFORMS.uSteerRise.value },
-      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uCellCut: { value: 0 }, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount };
+      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uCellCut: { value: 0 }, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount, uStormLook: SKY_UNIFORMS.uStormLook };
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, CELL_MAX, ANVIL_MAX }, uniforms: this.uniforms,
       vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: true, depthWrite: false, transparent: true,

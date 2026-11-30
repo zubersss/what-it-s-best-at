@@ -99,7 +99,7 @@ export function hullLowJS(maps, noise, u, p, fine = true, reach = 0, t = 0, held
   const share = skyLowShareJS(a, L);
   const qs = skyToLowJS(u.uCloudSteer, p); qs[0] *= k[0]; qs[1] *= k[0]; qs[2] *= k[0];
   const ql = Math.hypot(qs[0], qs[1], qs[2]) || 1;
-  const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share);
+  const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share, k[1] * k[0]);
   const lowN = skyMassLowJS(noise, q), n = skyMassOfJS(skyLowNoise2JS(noise, q, r, u.uCloudRise?.[0] ?? 0), lowN);
   o.reads += 2;
   const nTop = n[0] + (lowN - n[0]) * C.TOP_LOW, g = hullHeapJS(n[0], nTop, L[0], y, fine ? n[1] : 0);
@@ -356,7 +356,7 @@ float hullFar(float n, float nTop, float c, float y, float depth, float sinE) {
 // as hullAt last found it
 float hullG(vec3 q, float r, float y, bool fine) {
   if (y <= 0.0 || y >= 1.0) return -4.0;
-  vec3 qf = skyFormQ(q, normalize(q), gHullShare);
+  vec3 qf = skyFormQ(q, normalize(q), gHullShare, uSkyLow.y * uCloud.z);
   float low = skyMassLow(tCloudNoise, qf);
   vec2 n = skyMassOf(skyLowNoise2(tCloudNoise, qf, r, uCloudRise.x), low);
   float nTop = mix(n.x, low, ${glf(C.TOP_LOW)});

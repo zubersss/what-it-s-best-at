@@ -105,6 +105,8 @@ export function makeSkyUniforms() {
     // the storm cells and anvils in reach, as cellShape.js's CELL_GLSL and ANVIL_GLSL declare them
     // (sky/skySystem.js fills them each frame from the field's cells, nearest first)
     ...makeCellUniforms(),
+    // 1: the storm's own tones (sky/cloudLook.js STORM_*), 0: a cell and its anvil toned as before (?debug=stormold)
+    uStormLook: { value: 1 },
   };
 }
 export const SKY_UNIFORMS = makeSkyUniforms();
@@ -204,9 +206,13 @@ float skySheetAt(float n, float sheet, float y, float share) {
   return smoothstep(0.0, max(${glf(C.SHEET_BASE)} * share, 1e-3), y) * (1.0 - smoothstep(top - max(${glf(C.SHEET_CROWN)} * share, 1e-3), top, y)) * body;
 }
 // Where the noise is read for a place that is part heap and part sheet: the sheet squashes the
-// pattern upright, so its lumps lie flat (one read serves both).
-vec3 skyFormQ(vec3 q, vec3 up, float sheetShare) {
-  return q - up * (dot(q, up) * ${glf(C.SHEET_SQUASH)} * sheetShare);
+// pattern upright, so its lumps lie flat (one read serves both). r0: the world's radius in the
+// pattern's units. THE SQUASH IS OF THE HEIGHT OVER THE SEA, not of the distance from the
+// world's middle: that is some sixty periods of the noise, so where the sheet's share changed by
+// a hundredth from one place to the next the reading jumped four tenths of a period, and beside
+// every deck the heaps were sheared into needles 60 m wide and a kilometre tall (the spires).
+vec3 skyFormQ(vec3 q, vec3 up, float sheetShare, float r0) {
+  return q - up * ((dot(q, up) - r0) * ${glf(C.SHEET_SQUASH)} * sheetShare);
 }`) + glslOnce('SKY_LOW_AT', /* glsl */`
 // The whole of the low layer at one place, from ONE read of the noise (two while the rise crosses
 // its wrap): the heaps and the sheet, with the smaller lobes eating at their edges. q is the place
@@ -263,8 +269,9 @@ export function skyLowAtJS(noise, q, r, a, cover, sheet, share, y, fine) {
   const d = Math.max(skyHeapAtTJS(n[0], n[0] + (low - n[0]) * C.TOP_LOW, skyCarveJS(cover), cover, y), skySheetAtJS(n[0], sheet, y, share));
   return fine ? skyEdgeEatJS(d, n[1]) : d;
 }
-export function skyFormQJS(q, up, share) {
-  const k = (q[0] * up[0] + q[1] * up[1] + q[2] * up[2]) * C.SHEET_SQUASH * share;
+export function skyFormQJS(q, up, share, r0) {
+  if (!Number.isFinite(r0)) throw new Error('skyFormQJS: the world radius in the pattern\'s units is needed');
+  const k = (q[0] * up[0] + q[1] * up[1] + q[2] * up[2] - r0) * C.SHEET_SQUASH * share;
   return [q[0] - up[0] * k, q[1] - up[1] * k, q[2] - up[2] * k];
 }
 
@@ -446,7 +453,7 @@ float skyLowDensity(vec3 p) {
   if (y <= 0.0 || y >= 1.0) return 0.0;
   float share = skyLowShare(a, L);
   vec3 qr = skyToLow(uCloudSteer, p) * uSkyLow.x;
-  return skyLowAt(tCloudNoise, skyFormQ(qr, normalize(qr), share), r, uCloudRise.x, L.x, L.y, share, y, true) * uSkyLow.w;
+  return skyLowAt(tCloudNoise, skyFormQ(qr, normalize(qr), share, uSkyLow.y * uSkyLow.x), r, uCloudRise.x, L.x, L.y, share, y, true) * uSkyLow.w;
 }
 // The cloud-shade atlas at a point p (planet axes, m) for the Sun's direction toSun (unit):
 //   x the raw shade of the low cloud along the ray toward the Sun (0 none .. 1 full: readers
@@ -513,7 +520,7 @@ export function skyLowDensityJS(maps, noise, u, p) {
   const share = skyLowShareJS(a, L);
   const qs = skyToLowJS(u.uCloudSteer, p); qs[0] *= k[0]; qs[1] *= k[0]; qs[2] *= k[0];
   const ql = Math.hypot(qs[0], qs[1], qs[2]) || 1;
-  const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share);
+  const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share, k[1] * k[0]);
   return skyLowAtJS(noise, q, r, u.uCloudRise?.[0] ?? 0, L[0], L[1], share, y, true) * k[3];
 }
 // (opts.upOnly: a test's fault put back - the ray followed upward only, scripts/sky-review-test.mjs;

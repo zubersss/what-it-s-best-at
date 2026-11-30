@@ -19,6 +19,16 @@ export const CLOUD_LOOK = Object.freeze({
   CELL_LUMP: 0.5, CELL_LUMP_K: 0.9,   // a broader reading of the noise (this many times the noise's own scale) that moves the hull in bulges, and how much
   CELL_TURN: 0.5, CELL_TURN_LUMP: 1.4,   // how soft the turn from a tower's lit side to its shade is (in the cosine to the Sun), and how far the bulges move it
   CELL_NOISE: 0.55,         // the share of the cell's own noise that eats at its hull
+  // THE STORM'S OWN TONES (docs/briefs/storm-look.md; SKY_UNIFORMS.uStormLook 1, ?debug=stormold puts the tones above back):
+  // a cell and its anvil are not fair cloud. Dark by how much cloud stands OVER the place looked at.
+  STORM_LIT: 1.3,           // its sunlit side against a heap's: the brightest white in the frame
+  STORM_SHADE: 0.5,         // the tower's own shade side, against its lit side (before the depth's slate)
+  STORM_FLOOR: 0.035,       // the light the base of a tower keeps of the Sun
+  STORM_TINT: [0.4, 0.5, 1.0],   // the slate-indigo of a storm's shade (tower and anvil)
+  STORM_SKY: 0.07,          // the share of the sky's light under the whole depth of a storm ...
+  STORM_OVER0: 150, STORM_OVER1: 2200,   // ... m of the cell's own cloud straight overhead between which the sky's light is shut out
+  STORM_DEEP: 1800,         // m of chord toward the Sun over which a tower is as dark as it gets (CELL_DEEP before)
+  STORM_GROUND: 0.25,       // the share of the ground's light that comes up under a storm (GROUND_HALF before)
   CELL_HAZE: 0.3,           // the share of the air's veil a tower far off keeps (40 km and farther; all of it within half the reach)
   ROUND: 0.18, ROUND_K: 0.22,   // the light that comes round into a cloud from its sides, and how deep it reaches
   FLOOR_DECK: 0.3,              // the least light a deck's base keeps (coloured shade, never black)
