@@ -37,6 +37,16 @@ Venus, Ceres, Io, Europa, Enceladus, Titan, Triton, Pluto, Charon, and Earth in 
 detail), every other planet and large moon in the sky at its true place for the date.
 They are no longer where the work goes. Keep everything that works.
 
+**Since 2026-11-30, powers** (the owner: "time to work on the power aspects of this game
+starting with 4 powers wind, fire, gravity, sword dao ... each power 4 distinctive abilities
+with easy controls i want to control how much and what direction ... highly destructive
+specially the latter 2 being the most powerful at least 10x stronger then each other with
+the sword dao being supreme ... trees and grass and everything should be affected by the
+powers even the sky and clouds"). The flier is a swordsman with four powers, each ten times
+the one before from gravity on, and the world answers them: woods felled, burnt and cut, the
+ground cratered and cleft, water thrown up, clouds punched, cut and swirled. Milestone 13 in
+`docs/ROADMAP.md`; the design and its rules in `docs/briefs/powers.md`.
+
 ## Ownership
 
 Claude is the owner and long-term maintainer of this codebase, and its design is Claude's

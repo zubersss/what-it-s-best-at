@@ -33,6 +33,7 @@ uniform vec3 uMistAt;               // its middle, from the camera
 uniform vec4 uWeather;              // x: the Sun through the cloud overhead (1: clear), y: sky light left under it, z: how wet the ground is,
                                     // w: rain in the air (how much of the view a metre of it hides; 0: dry)
 uniform vec3 uFlash;                // lightning's light from the whole sky
+uniform vec4 uPowerLight[4];        // the powers' two lights: (place - camera, reach), (colour x power, 0) (globals.js, powers/lights.js)
 uniform vec3 uShineDir;             // toward the brightest sky body
 uniform vec3 uShineE;               // its irradiance at the ground (planetshine)
 uniform vec3 uHomeShine;            // sunlight the home world's day side sends up to something high above it
@@ -100,6 +101,20 @@ vec3 skyLight(vec3 N, vec3 up, vec3 thereRaw) {
   return E * uSunIrradiance * uWeather.y + uFlash;
 }
 vec3 skyLight(vec3 N, vec3 up) { return skyLight(N, up, uSkyGainMix > 0.0 ? skyThere(up) : vec3(0.0)); }
+// The powers' lights (a fire, a blast, the sword's light) on a surface at rel (camera-relative)
+// with normal N: irradiance to add to the Sun's and the sky's before the albedo (powers/lights.js).
+// Half of it wraps round to the dark side, so foliage and smoke catch it too.
+vec3 powerLight(vec3 rel, vec3 N) {
+  vec3 E = vec3(0.0);
+  for (int i = 0; i < 2; i++) {
+    vec4 a = uPowerLight[2 * i], c = uPowerLight[2 * i + 1];
+    if (a.w <= 0.0) continue;
+    vec3 d = a.xyz - rel;
+    float r2 = dot(d, d), k = 1.0 / (1.0 + r2 / (a.w * a.w));
+    E += c.rgb * k * (0.5 + 0.5 * dot(N, d * inversesqrt(max(r2, 1e-4))));
+  }
+  return E;
+}
 
 // The painted look's light and colour. paintLit: sunlight on a surface in two tones with a
 // soft edge between them, in place of the plain cosine (x: the cosine of the Sun's angle

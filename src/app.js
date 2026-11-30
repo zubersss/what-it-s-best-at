@@ -58,6 +58,7 @@ import { Hero } from './hero/hero.js';
 import { HeroSculpt } from './hero/heroSculpt.js';
 import { HeroRigMesh } from './hero/heroRigMesh.js';
 import { Dust } from './fx/dust.js';
+import { Powers } from './powers/powers.js';
 import { createHeightSource, loadRasters } from './terrain/height/heightSource.js';
 import { Terrain } from './terrain/terrain.js';
 
@@ -66,7 +67,7 @@ const C_LIGHT = 299792458;
 // resolution levels 0, 4, 8 and 12 (0.88 to those powers).
 const CANVAS_STEPS = [1, 0.5997, 0.3596, 0.2157];
 // What the camera reads while a full-screen panel is open: nothing is pressed.
-const NO_INPUT = { dx: 0, dy: 0, wheel: 0, moveX: 0, moveY: 0, down: () => false, hit: () => false };
+const NO_INPUT = { dx: 0, dy: 0, wheel: 0, moveX: 0, moveY: 0, aimX: 0, aimY: 0, down: () => false, hit: () => false, up: () => false };
 
 function fmtDistance(m) {
   if (!Number.isFinite(m)) return '-';
@@ -362,6 +363,9 @@ export class App {
     // rocks and lander in front of a lingering cloud still hide it)
     this.dustScene = new THREE.Scene();
     this.dustScene.add(this.dust.points);
+    // The powers (powers/powers.js, docs/briefs/powers.md): what the flier can do to the world, and
+    // the world's record of it. Its transparent effects are drawn after the weather (frame, step 6).
+    this.powers = new Powers(this);
     for (const m of this.hero.casters) this.nearShadow.addCaster(m, this.hero.depthMaterial, () => this.hero.group.visible && !this.hero.sculpt && !this.hero.rigMesh);
     // The owner's sculpt for the figure (hero/heroSculpt.js). Without the file, or on a
     // device that cannot make its shaders (asked in updateHero once they have been used),
@@ -443,6 +447,7 @@ export class App {
     this.stopTransfer();                  // a bookmark is a jump somewhere else: the trip is over
     if (this.carry) this.carry.w = 0;     // (and so is being carried along with another body)
     this.dust?.clear();
+    this.powers?.clearEffects();          // (what was done to the world stays; what was in flight ends)
     const sc = this.world.scene, s = sc.start, b = sc.bookmarks[name] || {};
     const p = this.params;
     this.rig.setLatLon(p.lat ?? b.lat ?? s.lat, p.lon ?? b.lon ?? s.lon, b.eye ?? s.eye, p.heading ?? b.heading ?? s.heading, p.pitch ?? b.pitch ?? s.pitch);
@@ -862,7 +867,7 @@ export class App {
     const r = this.renderer, cam = this.rig.camera, prev = r.getRenderTarget();
     try {
       r.setRenderTarget(this.post.scene);
-      for (const sc of [this.farScene, this.nearScene, this.weatherScene, this.heroScene, this.dustScene]) if (sc) r.compile(sc, cam);
+      for (const sc of [this.farScene, this.nearScene, this.weatherScene, this.heroScene, this.dustScene, this.powers?.scene]) if (sc) r.compile(sc, cam);
       if (this.pollen?.mesh) r.compile(this.pollen.mesh, cam);          // (drawn as a scene of its own)
       this.nearShadow?.precompile?.(r);
       this.sky?.precompile?.(r);          // (the weather field's blend: first drawn when its first snapshot arrives)
@@ -1181,6 +1186,7 @@ export class App {
     turn(rig.velocity);
     rig.lookAlong(turn(f)); rig.keepUp(turn(u));          // no jump of the horizon: see CameraRig.roll
     if (rig.auto?.dir) turn(rig.auto.dir).normalize();
+    this.powers?.turnAxes(turn);
     for (const v of [hero.prevVel, hero.lag, hero.facing]) turn(v);
     for (const a of [hero.robe.pos, hero.robe.prev]) {
       for (let i = 0; i < a.length; i += 3) { turn(tmp.set(a[i], a[i + 1], a[i + 2])); a[i] = tmp.x; a[i + 1] = tmp.y; a[i + 2] = tmp.z; }
@@ -1293,6 +1299,7 @@ export class App {
       this.farRocks.setWorld(w); this.addRockCasters();
       this.trees.setWorld(w); this.farForest.setWorld(w); this.look.setWorld(w); this.grass.setWorld(w);
       this.dust.setWorld(w);
+      this.powers.setWorld(w, data.hs);
       this.placeLander(w, data.hs);
       this.bodies.setWorld(w);
       this.post.setExposureSettings(w.scene.exposure);
@@ -1466,6 +1473,8 @@ export class App {
     this.lander.update(rig, eph.sunDir, sunHalf, this.terrain.workers);
     prof.mark(3);
     this.updateHero(dt, sunHalf);
+    // (the powers: input, aim from the hand, casts, the world's record; before any pass is drawn)
+    this.powers.update(dt, input, rig);
     this.updateOccluders();                         // (also with the character hidden: the lander and rocks)
     prof.mark(4);
 
@@ -1582,6 +1591,8 @@ export class App {
       this.pollen.material.depthTest = false; renderer.render(this.pollen.mesh, rig.camera); this.pollen.material.depthTest = true;
       rig.finalize(aspect, near, far);
     }
+    // (the powers' effects: fire, smoke, crescents, swords, the singularity; with the terrain's depth)
+    this.powers.drawWorld({ renderer, rig, aspect, near, far });
     if (this.hero.group.visible) {
       // Near the ground the hero shares the terrain's depth buffer (rocks can hide it);
       // higher up the terrain's near plane has moved past it, so it gets its own slice.
@@ -1589,6 +1600,7 @@ export class App {
         renderer.render(this.dustScene, rig.camera);        // still the terrain's depth
         renderer.clearDepth(); rig.finalize(aspect, 0.2, 400);
         renderer.render(this.heroScene, rig.camera);
+        this.powers.drawEye({ renderer, rig, aspect, near, far, slice: true });      // (effects nearer the eye than the terrain's near plane)
       } else {
         renderer.render(this.heroScene, rig.camera);
         renderer.render(this.dustScene, rig.camera);
@@ -1599,6 +1611,7 @@ export class App {
 
     // 7. Post
     post.render(dt);
+    this.powers.endFrame(rig);              // (the view's shake taken back out: flight reads rig.forward)
     if (this.photoWanted) { this.photoWanted = false; this.savePhoto(); }
     governor.endFrame();
     if (bench && this.benchmark.cost) this.benchmark.cost.frameDone(frameStart);
@@ -1635,7 +1648,7 @@ export class App {
     }
 
     if (this.shotMode) {
-      const ready = this.frameCount > 6 && post.stableReads >= 3 && this.terrain.idle && !this.trees.busy && !this.farForest.busy && !this.farRocks.busy && !this.grass.busy && !this.sky.busy && !this.rocks.needVis && !this.rocks.pendingVis && !this.lander.pending && !this.atmosphere.airBusy && !this.bodies.pending && (!this.hero.group.visible || rig.agl >= 20000 || this.heroVisKnown === true);
+      const ready = this.frameCount > 6 && post.stableReads >= 3 && this.terrain.idle && !this.trees.busy && !this.farForest.busy && !this.farRocks.busy && !this.grass.busy && !this.sky.busy && !this.rocks.needVis && !this.rocks.pendingVis && !this.lander.pending && !this.atmosphere.airBusy && !this.bodies.pending && !this.powers.busy && (!this.hero.group.visible || rig.agl >= 20000 || this.heroVisKnown === true);
       window.__shotReady = ready;
       window.__stats = { weather: this.weather.own ? `wind ${this.weather.windSpeed.toFixed(0)} m/s, rain ${this.weather.rain.toFixed(1)} mm/h, snow ${this.weather.snow.toFixed(1)}, ${this.weather.temp.toFixed(0)} C, sun ${this.weather.sunShade.toFixed(2)}, sky ${this.weather.skyShade.toFixed(2)}, top ${Math.round(this.weather.top)} m` : '', trees: `${this.trees.count} (${Math.round(this.trees.triangles / 1000)}k triangles)${this.trees.names ? ': ' + this.trees.names : ''}`, farTrees: `${this.farForest.count} standing (${this.farForest.held} handed to the GPU)`, farRocks: (() => { const f = this.farRocks, c = (ready || this.frameCount % 30 === 0) ? (f.lastTally = f.tally(rig.camera)) : (f.lastTally || f.tally(rig.camera)); return `${c.rocks} in view of ${c.all} all round, in ${c.tiles} tiles (${c.calls} draw calls, ${Math.round(c.triangles / 1000)}k triangles; ${c.handed} handed to the GPU${f.dropped ? ', ' + f.dropped + ' tiles dropped' : ''})`; })(), water: this.terrain.tiles.rings.map((r) => r.info ? `z${r.zoom}: ${r.info.rivers} rivers, ${Math.round(r.info.flow)} m3/s${r.info.inflow ? '' : ' (no inflow)'}` : null).filter(Boolean).join('; '), stale: this.terrain.staleData, tilesBusy: this.terrain.tiles.busy, refreshQ: this.terrain.readyRefresh.length, rings: this.terrain.ringSerial, tileFails: this.terrain.tiles.failures, busyW: this.terrain.workers.busy, calls: this.stats.calls, triangles: this.stats.triangles, chunks: this.terrain.drawList.length, loaded: this.terrain.loadedCount, visited: this.terrain.visited, wanted: this.terrain.wanted.length, lodScale: +this.terrain.lodScale.toFixed(3), avgBuildMs: +(this.terrain.buildMs / Math.max(1, this.terrain.built)).toFixed(1), exposure: +post.exposure.toPrecision(4), surface: [+(post.surfaceCover ?? 0).toFixed(3), +(post.surfaceBright ?? 0).toPrecision(3)], frame: this.frameCount, wait: `${post.stableReads >= 3 ? '' : 'exposure '}${this.terrain.idle ? '' : 'terrain '}${this.rocks.needVis || this.rocks.pendingVis ? 'rocks ' : ''}${this.lander.pending ? 'lander ' : ''}${this.atmosphere.airBusy ? 'air-shadow ' : ''}${this.sky.waiting}`, sky: this.sky.stats(rig) };
     }
@@ -1688,6 +1701,7 @@ export class App {
     // picture is uploaded there)
     if (hero.rigMesh) {
       hero.rigMesh.update();
+      hero.updateHands?.(rig.pos);          // (the hands' places in the world, for the powers: hero.hands)
       if (this.rigChecked !== true && (this.rigFrames = (this.rigFrames || 0) + 1) > 20) {
         const ok = hero.rigMesh.drawable(this.renderer);
         if (ok === false) { const r = hero.dropRig(); this.nearShadow.removeCaster(r.shadowMesh); console.warn('the rigged character cannot be drawn on this device: the sculpt is used'); }
