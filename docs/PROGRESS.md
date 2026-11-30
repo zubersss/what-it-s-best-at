@@ -14,8 +14,11 @@ go on. Nothing is to be started on a helper until the owner says so.
 
 - **The link is at main 91ffab7** (pull request 49, merged 09:51 UTC, the deploy succeeded at
   09:52; it carries this branch's 5425af0). After the link, on the same frozen build
-  (`$S/dist-j27`, queue `$S/j27.sh`, log `$S/j27/log.txt`): the storm side on, the wood from
-  400 and 160 m, the mist, the Crown and the floor picture, as a check of what was sent.
+  (`$S/dist-j27`), as a check of what was sent: the storm side on, the wood from 400 and
+  160 m, the mist, the Crown and the floor picture. **All six are whole and show no new
+  fault** (`docs/shots/join-2026-11-30/*_dbc811c.png`, done 11:21 UTC); the known ones show
+  as listed (the tower's foot ends on a level line where the heaps' layer begins; the mist
+  is a mottled sheet; the fair clouds overhead are many alike flecks).
 - **What is on the link**: this branch with every helper's saved work joined (PR #49):
   wood-roof eb960e3 (the shade of far crowns and canopy keeps the leaf's depth,
   `farTreeForm.js` `crownUnlift`: the wood's fifths 1.38 to 1.78; less sky low in a closed
@@ -48,9 +51,8 @@ go on. Nothing is to be started on a helper until the owner says so.
   white heaps stand in a storm's shadow as before. Then, on the frozen build of dbc811c
   (`$S/dist-j27`): smoke passes, all 48 Node checks pass, the front is its warm overcast again
   (`front_small_dbc811c.png`), the country from 1 km as before (`air1k_dbc811c.png`: the heap
-  overhead is still the soft slab). Not pictured on this build: the wood from 400 and 160 m
-  (the wood helper's own pictures of the same wood code stand for them:
-  `docs/shots/wood-roof/wood300_4_on.png`), the mist, the Crown, the floor.
+  overhead is still the soft slab). The wood from 400 and 160 m, the mist, the Crown and
+  the floor were pictured on this build after the link went out (above).
 - **Not checked in motion**: the three flying cases stopped by the pause were not run on the
   joined build (an hour each). The wood helper's own strip at 160 m: tree edges change (0.6
   to 1.9 % flicker over three stations), nothing pops to the eye, NOT compared with the roof
