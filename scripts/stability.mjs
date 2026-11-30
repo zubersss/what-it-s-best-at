@@ -125,6 +125,9 @@ const MOVES = [
   // (the wood from 400 m, docs/briefs/wood-from-above-3.md: level flight over it 400 m up (the height of the view the critic judged, turned to look over the wood), 0.25 m a frame:
   // the far crowns' two tones, their neighbours' shadow and the dark between them must lie still as the eye passes over)
   { id: 'haven_wood_400', world: 'haven', shot: 'wood300', query: 'heading=150', step: { fwd: 0.25 }, stride: 200, slow: true },
+  // (a far mountain's two tones cut by the slope's direction, render/fromAir.js: flying at the
+  // big mountain from 2 km, no face's edge may jump when a patch hands over to a finer one)
+  { id: 'haven_mtn_flight', world: 'haven', shot: 'ledge', query: 'alt=3500&heading=250&pitch=-6&t=4', step: { fwd: 2 }, stride: 200, slow: true },
   // (the wood from 160 m, docs/briefs/wood-from-above-4.md: the canopy stands aside for the far trees that are drawn, by the angle it is
   // looked down at and the distance: level flight 160 m over the wood, nothing may pop where the canopy sinks or where the roof's crowns come in)
   { id: 'haven_wood_160', world: 'haven', shot: 'ledge', query: 'lat=-58.68&lon=26.99&alt=690&heading=150&pitch=-30&t=5', step: { fwd: 0.5 }, stride: 200, slow: true },
