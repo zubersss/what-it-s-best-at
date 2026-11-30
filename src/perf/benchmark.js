@@ -15,11 +15,21 @@ import { GROUPS, SAVING_GROUPS, costConfigs, baselineAt, framesFor } from './cos
 const LAP = 180, STOP = 12, FLIGHT = 60;
 // The routes: the first world's five views, a flight, the second world's five views.
 // (haven: the made world of milestone 12, where the game now opens)
-const ROUTES = { run: ['mars', 'moon'], soak: ['mars', 'moon'], earth: ['earth', 'moon'], haven: ['haven', 'moon'], havenair: ['haven', 'moon'] };
+const ROUTES = { run: ['mars', 'moon'], soak: ['mars', 'moon'], earth: ['earth', 'moon'], haven: ['haven', 'moon'], havenair: ['haven', 'moon'], havenpowers: ['haven', 'moon'] };
 // (a route whose stops on its first world are not the world's first five views but a list of
 // its own in the world's file: Haven from the air, scene.airStops)
 const STOPS = { havenair: 'airStops' };
-const KIND_NAMES = { earth: 'Earth benchmark', haven: 'Haven benchmark', havenair: 'Haven from the air benchmark' };
+const KIND_NAMES = { earth: 'Earth benchmark', haven: 'Haven benchmark', havenair: 'Haven from the air benchmark', havenpowers: 'Haven powers benchmark' };
+// The powers route (havenpowers): Haven's five stops with every one of the sixteen abilities cast
+// at the reticle in turn ([second of the stop, power, ability's slot 0..3, charge, held s]); what
+// they do to the land stays for the stops after. (docs/briefs/powers.md; the owner's big benchmark, G)
+const POWER_CASTS = [
+  [[1, 'wind', 0, 1, 0], [3.5, 'wind', 1, 1, 0], [6, 'wind', 2, 1, 0], [9, 'wind', 3, 1, 0]],
+  [[1, 'fire', 0, 1, 0], [3, 'fire', 1, 1, 2.5], [6.5, 'fire', 2, 1, 0], [9.5, 'fire', 3, 1, 0]],
+  [[1, 'gravity', 0, 1, 0], [3, 'gravity', 1, 1, 0], [6, 'gravity', 1, 1, 0], [8, 'gravity', 2, 1, 0]],
+  [[1, 'gravity', 3, 1, 0], [5, 'sword', 0, 1, 0], [8.5, 'sword', 1, 1, 0]],
+  [[1, 'sword', 2, 1, 0], [6, 'sword', 3, 1, 0]],
+];
 
 export class Benchmark {
   constructor(app) {
@@ -146,6 +156,11 @@ export class Benchmark {
     if (this.busy) return;
     const dt = Math.min(dtMs, 100) / 1000;
     if (phase !== 5) {
+      // (the powers route: this stop's casts, each once when its second comes)
+      if (this.kind === 'havenpowers' && phase < 5) for (const c of POWER_CASTS[phase] || []) {
+        const key = phase * 100 + c[0] * 10;
+        if (u >= c[0] && !(this.cast || (this.cast = new Set())).has(key)) { this.cast.add(key); app.powers?.benchCast?.(c[1], c[2], c[3], c[4]); }
+      }
       // hold 4 s, look around 4 s, fly forward 4 s
       if (u >= 4 && u < 8) rig.heading = (rig.heading + 15 * dt + 360) % 360;
       this.key('KeyW', u >= 8);

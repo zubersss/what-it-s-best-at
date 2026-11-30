@@ -946,3 +946,10 @@ finished benchmark leaves its text in `window.__benchResult`.
   Before blaming a build for being slow, time an older frozen build beside it on the machine
   as it is now (seconds a frame at one view, parts switched in one page load); and give
   pictures a longer limit after a restart.
+- A helper's isolated worktree is a whole checkout (some 0.9 GB with the pictures and the map
+  data), and those of earlier workflows stay behind (`.claude/worktrees/`, detached, merged long
+  ago): thirteen of them had spent the session's disk, and four builders of eight failed to start
+  with "unable to write file" while the other four ran on. Before fanning out builders in
+  worktrees, `df -h /` and remove the merged, clean ones (`git worktree remove --force`), and the
+  scratchpad's old frozen builds; start them a few seconds apart and check each journal says
+  "started".
