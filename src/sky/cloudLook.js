@@ -34,6 +34,12 @@ export const CLOUD_LOOK = Object.freeze({
   STORM_BULGE_K: 0.3, STORM_BULGE0: 0.25, STORM_BULGE: 1.0, STORM_BULGE_FINE: 0.15, STORM_BULGE_SOFT: 0.1,
   STORM_BULGE_LOOK: 600, STORM_BULGE_TURN: 5.0,   // m toward the Sun the bulges are asked again for which side of one a place is on, and how far that moves the turn
   STORM_TURN: 0.2,          // how soft the turn from the lit side to the shade is (CELL_TURN before): a clean line
+  // THE LOW CLOUD IN A STORM'S SHADOW IS OFF (0) until it has been pictured at a low Sun: built last
+  // by the storm helper and never pictured, it turned a front's whole overcast slate with a bright
+  // hard-edged block in it in the evening (shot=front: two anvils far off toward a low Sun, a chord
+  // of tens of kilometres through each looked at three times, and for the march asked once a ray at
+  // its middle). 1 puts it back (sky/cloudVolume.js, stormSunLeft); docs/briefs/storm-look-report.md.
+  STORM_CAST: 0,
   STORM_CAST_CELL: 550, STORM_CAST_ANVIL: 420, STORM_CAST_SKY: 0.55,   // the low cloud in a storm's shadow: m of tower and of anvil toward the Sun that take nearly all of it (the shade atlas's own two lengths), and the sky's light left under them
   STORM_DEEP: 1800,         // m of chord toward the Sun over which a tower is as dark as it gets (CELL_DEEP before)
   STORM_RAIN: 0.22,         // the share of the sky's light a storm cell's rain shows (SHAFT_GREY under open sky): it falls in the storm's own shadow, darker than what stands behind it

@@ -703,7 +703,7 @@ void main() {
     vec3 wq = marchPattern(gCamQ, gDirQ, 450.0);
     gWisp = 0.55 + 0.6 * skyTex3(tCloudNoise, wq * 6.0).g + 0.3 * skyTex3(tCloudNoise, wq * 15.0 + 0.4).g;
   }
-  gStormSun = uStormLook > 0.0 && uCellCount + uAnvilCount > 0 ? mix(1.0, stormSunLeft(mid, uSunDir), uStormLook) : 1.0;
+  gStormSun = ${K.STORM_CAST ? 'uStormLook > 0.0 && uCellCount + uAnvilCount > 0 ? mix(1.0, stormSunLeft(mid, uSunDir), uStormLook) : 1.0' : '1.0'};          // (CLOUD_LOOK.STORM_CAST: off until pictured at a low Sun)
   gT = 1.0; gC = vec3(0.0); gTMean = 0.0; gWSum = 0.0;
   gFace = -1e3; gEntryY = -1.0; gClearT = mA;
   // the country the rain falls onto (one read a ray; its foot turns to mist over it)
@@ -1047,7 +1047,7 @@ void main() {
   vec3 sunTint;
   cloudTones(1.0, inSun, y, y, depth, share, cover, max(dot(up, uSunDir), 0.0), 0.012 * uDense, true, lit, sunTint, glow, skyK);
   // (a heap in a storm's shadow: at its own place, so the shadow's edge lies on the heaps where it lies on the land)
-  if (uStormLook > 0.0 && uCellCount + uAnvilCount > 0) { float left = mix(1.0, stormSunLeft(p, uSunDir), uStormLook); lit *= left; glow *= left; skyK *= mix(${glf(K.STORM_CAST_SKY)}, 1.0, left); }
+  ${K.STORM_CAST ? `if (uStormLook > 0.0 && uCellCount + uAnvilCount > 0) { float left = mix(1.0, stormSunLeft(p, uSunDir), uStormLook); lit *= left; glow *= left; skyK *= mix(${glf(K.STORM_CAST_SKY)}, 1.0, left); }` : ''}
   vec3 light = cloudLightOf(vSun, vSky, vSkyDown, cloudPhase(dot(dir, uSunDir)), lit, sunTint, glow, skyK, y, 1.0);
   for (int b = 0; b < BOLTS; b++) {
     if (uBolt[b].w <= 0.0) continue;
