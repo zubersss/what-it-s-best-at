@@ -12,6 +12,10 @@ The owner paused all work at 01:17 UTC ("Pause all work") and at about 06:50 UTC
 this link. **The helpers are still paused**: the owner asked for a link, not for the work to
 go on. Nothing is to be started on a helper until the owner says so.
 
+- **The link is at main 91ffab7** (pull request 49, merged 09:51 UTC, the deploy succeeded at
+  09:52; it carries this branch's 5425af0). After the link, on the same frozen build
+  (`$S/dist-j27`, queue `$S/j27.sh`, log `$S/j27/log.txt`): the storm side on, the wood from
+  400 and 160 m, the mist, the Crown and the floor picture, as a check of what was sent.
 - **What is on the link**: this branch with every helper's saved work joined (PR #49):
   wood-roof eb960e3 (the shade of far crowns and canopy keeps the leaf's depth,
   `farTreeForm.js` `crownUnlift`: the wood's fifths 1.38 to 1.78; less sky low in a closed
