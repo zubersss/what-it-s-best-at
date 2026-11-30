@@ -62,9 +62,10 @@ export const UPPER_LOOK = Object.freeze({
   ANVIL_SKY: 0.22, ANVIL_SKY_EDGE: 0.5,  // the share of the sky's light its underside keeps: under its deep middle, at its rim
   // the storm's own tones (SKY_UNIFORMS.uStormLook; the four numbers above are the tones as they were):
   // an anvil's underside takes no Sun but what comes in under its rim, and little of the sky's light
-  STORM_UNDER: 0.03, STORM_UNDER_EDGE: 0.13,   // its underside against its top: under its deep middle, toward its thin rim
-  STORM_SKY: 0.07, STORM_SKY_EDGE: 0.32,       // the share of the sky's light its underside keeps: the same two places
-  STORM_TOP: 1.3,                               // its sunlit top and side, against the cirrus round it
+  STORM_UNDER: 0.03, STORM_UNDER_EDGE: 0.09,   // its underside against its top: under its deep middle, toward its thin rim
+  STORM_SKY: 0.07, STORM_SKY_EDGE: 0.22,       // the share of the sky's light its underside keeps: the same two places
+  STORM_TINT: [0.5, 0.57, 1.0],                 // the slate-indigo its underside is turned to (the tower's own is CLOUD_LOOK.STORM_TINT: seen through less sky)
+  STORM_TOP: 1.45,                               // its sunlit top and side, against the cirrus round it
   ANVIL_EXT: 260,                 // m of anvil that takes 63 % of what is behind it
   ANVIL_LIT0: 0.3, ANVIL_LIT1: 0.85,   // how high in the anvil (0 its underside .. 1 its top) what is seen goes from the underside's grey to the lit top
   HALO: 0.062,                    // how strong the 22-degree halo is
@@ -280,7 +281,13 @@ void main() {
     for (int k2 = 0; k2 < ANVIL_MAX; k2++) {
       if (k2 >= uAnvilCount) break;
       vec2 ch = anvilChord(k2, uCamPlanetPos, ray);
-      if (ch.y > ch.x && ch.x > dist) left *= anvilSeen(k2, uCamPlanetPos, ray).z;
+      if (ch.y > ch.x && ch.x > dist) {
+        vec4 sn = anvilSeen(k2, uCamPlanetPos, ray);
+        // (the storm's look: wherever there is anvil behind them at all, not by how much of it the
+        // line of sight goes through. Against the dark underside a cloudlet a third there was a
+        // pale blotch, and the underside was mottled with them out to its thin rim.)
+        left *= mix(sn.z, min(sn.z, 1.0 - smoothstep(0.02, 0.25, sn.x)), uStormLook);
+      }
     }
     // (all of it, not the tower's share: a fifth of a sunlit cloudlet left on a slate underside
     // was still a cream blotch)
@@ -301,7 +308,7 @@ void main() {
   if (high) fwd += ${glf(U.HALO)} * (1.0 - smoothstep(0.0, 0.02, abs(cs - 0.927))) * smoothstep(0.1, 0.4, cover);
   vec3 col = vec3(0.9) * (sun * fwd * shade + (uUpperOld > 0.5 ? skyLight(uUpper.z > 0.5 ? -up : up, up) : vSky) * (0.8 * skyShade)) / PI;
   // (its shade is the tower's slate, not the warm grey of the ground's light)
-  col *= mix(vec3(1.0), mix(vec3(${glf(CLOUD_LOOK.CELL_TINT[0])}, ${glf(CLOUD_LOOK.CELL_TINT[1])}, ${glf(CLOUD_LOOK.CELL_TINT[2])}), vec3(${glf(CLOUD_LOOK.STORM_TINT[0])}, ${glf(CLOUD_LOOK.STORM_TINT[1])}, ${glf(CLOUD_LOOK.STORM_TINT[2])}), uStormLook), mix(0.8, 1.0, uStormLook) * anUnder);
+  col *= mix(vec3(1.0), mix(vec3(${glf(CLOUD_LOOK.CELL_TINT[0])}, ${glf(CLOUD_LOOK.CELL_TINT[1])}, ${glf(CLOUD_LOOK.CELL_TINT[2])}), vec3(${U.STORM_TINT.map(glf).join(', ')}), uStormLook), mix(0.8, 1.0, uStormLook) * anUnder);
   // (an anvil keeps the share of the air's veil its tower keeps (CLOUD_LOOK.CELL_HAZE): through
   // all of it, 15 km of low air laid one warm beige over its underside whatever its own shade,
   // and it was the tone of the cloudlets round it)

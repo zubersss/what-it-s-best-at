@@ -13,7 +13,8 @@ and 20 km off (`lat=-49.25&lon=30.28&alt=6000&heading=208&pitch=-2&fov=50` on `s
 
 The cell by the model's own list at that hour (the weather's clock 1 905 300 s): 30 km from the
 bookmark, radius 4.4 km, base 3 411 m, top 10 314 m, mature (stage 1.76, strength 1), 39.5 mm/h
-in a core 2.6 km in radius. Four anvils of 9.4 to 10 km radius at 9 500 m lie over it.
+in a core 2.6 km in radius. One anvil lies over it: 9.6 km in radius at 9 500 m, drawn out 10 km
+to the north-east (I first wrote four: the other three of the list stand over other cells).
 
 1. **The anvil's underside is drawn by the high shell (`upperClouds.js`), and it is pale
    because it is given a fifth of the Sun's direct light whatever stands over it.** With the
@@ -27,7 +28,7 @@ in a core 2.6 km in radius. Four anvils of 9.4 to 10 km radius at 9 500 m lie ov
    From the bookmark the tower is 13 degrees wide and stands 11 degrees over the eye's level;
    the picture has it so (170 of 1 100 pixels wide, its top where the numbers put it). Its base
    is 1.9 degrees UNDER the eye's level and behind the near ridge: only the base and what is
-   under it are hidden. The disc is four anvils of 10 km radius spread toward the traveller, 37
+   under it are hidden. The disc is its anvil, 10 km in radius and drawn out 10 km toward the traveller, 37
    degrees wide and more: three times the tower, as the model says. What makes it a "stalk" is
    its form and tone, not its size: side on (`why_side_now.jpg`) it is one smooth egg with a
    soft straight turn from light to shade, no bulges in its outline, its lower third dissolved
@@ -119,3 +120,82 @@ From the bookmark (`tones_storm_before.jpg`, `tones_storm_after.jpg`): the anvil
 shade side 92 / 106 / 125 -> 79 / 98 / 118, the sky behind 41 / 74 / 117 -> 46 / 80 / 123. The
 mid layer's cloudlets in front of the dark underside show as paler blotches on it now (they are
 thinned there, not gone): for the next round with the anvil's tone.
+
+## Second hand-back (2026-11-30): the tower's lumps, the anvil's shadow, the rain's tone
+
+All behind the same switch (`uStormLook`; `?debug=stormold`). Three views of the same storm,
+each pair one page load: the bookmark; **side on from the south-west**, 6 km up and 22 km off
+(`lat=-56.79&lon=20.5&alt=6000&heading=45&pitch=-4&fov=55` on `shot=storm`: the Sun on the left,
+the anvil drawn out behind the tower, its shadow to the right; this is the view I would make the
+second bookmark, not the one of the first hand-back, which stood under the anvil's edge); and
+**from 12 km over the far end of its shadow**, looking back at it
+(`lat=-56.46&lon=32.36&alt=12000&heading=315&pitch=-35&fov=60`).
+
+- **The tower is a mass with lumps** (point 2; `cloudCellDensity` in `cloudVolume.js`, numbers
+  `CLOUD_LOOK.STORM_BULGE*`). Why it was an egg: the noise moved its hull in and out by some
+  150 m on a radius of 4.4 km. A third, broader reading of the cell's own noise (bulges some
+  three kilometres across, travelling and boiling with the cell as the other two do) now says
+  how far in from the cell's hull the cloud begins, anywhere in its edge band: turrets out to
+  the hull, bays up to a kilometre deep between them. **The cell's hull is as it was**
+  (`cellShape.js` untouched: chords, shadow, rain, the model's own use; `sky-cell-test` holds):
+  the cloud is never outside it, so a cell is the same cloud from every side and distance and
+  keeps its life. Each bulge has its own lit side (less of the bulges' cloud 600 m toward the
+  Sun than here is a face turned to it) and the turn between the two tones is cut narrow
+  (`STORM_TURN` 0.2 where 0.5). It is still the march (not found as a surface): its edge is as
+  soft as the far slices' small picture makes it. One more read of the noise at a step inside
+  a cell, and one more for the bulge's side.
+- **A new tool: `node scripts/tower-sketch.mjs`** draws a tower alone with these bulges in
+  under a second from any side (`--set STORM_BULGE=0.8,..` tries numbers without editing): the
+  bulges were chosen on it (four settings on a sheet) before any picture of the game. Its first
+  form in the game, tuned blind, was a ragged stalk with holes (`lumps_v1_ragged.jpg`).
+- **The tower's shade side is slate with an outline.** Shut out of the sky's light by the cloud
+  over it, the side turned from the Sun was black, and through 20 km of air black is the sky's
+  own blue: no outline. A place in the tower's outer skin clear of its base has the open sky
+  beside it whatever stands over it (`STORM_SIDE_IN`), and keeps 0.17 of the Sun that comes
+  round (`STORM_SIDE_LIT`); the base keeps 0.035 and the sky's 0.07. The tower's slate and the
+  anvil's are two numbers now (`CLOUD_LOOK.STORM_TINT`, `UPPER_LOOK.STORM_TINT`).
+- **The anvil casts its shadow** (point 4; `cloudShade.js` `shadeAnvils`: a reject by the
+  anvil's ball, then 4 looks through its slab along the Sun's ray, 2 under the governor's
+  `clouds`; 420 m of anvil takes nearly all the Sun). In every window of the atlas, the world's
+  included, so at any distance. Replayed in Node at the storm's hour: the Sun is 24 degrees up
+  in the north-west, and the anvil's shadow lies 5 to 25 km east and south-east of the cell,
+  beside the tower's own (which was there before).
+- **The low cloud stands in the storm's shadow** (`stormSunLeft` in `cloudVolume.js`: every
+  tower's chord toward the Sun and three looks through every anvil; for a heap of the surface
+  at its own place, for the march once a ray; nothing where there is no storm). Seen from
+  above, white heaps stood all over the storm's shadow on the land. **Not yet pictured** (built
+  after this round's pictures were started; `smoke` compiles it).
+- **A storm cell's rain is slate** (point 3, its tone only: `STORM_RAIN` 0.22 of the sky's light
+  where 0.7, turned to the tower's slate): from the south-west the strip of it over the
+  mountains is 0.81 of the land without it, where it was the land's own tone. This cell stands
+  over ground 2.3 km high with its base at 3.4: there is one kilometre of rain under it and
+  most of that is behind mountains from every side. The veil's own picture (from the ground at
+  its edge, and from the air under a cell over low ground) is next.
+
+Pictures: `lumps_sw_before.jpg` / `lumps_sw_after.jpg`, `lumps_storm_before.jpg` /
+`lumps_storm_after.jpg`, `lumps_above_before.jpg` / `lumps_above_after.jpg`.
+
+**For the owner's files** (not mine to change):
+- `src/perf/benchmark.js`, a row beside `heaps-march`:
+  `{ id: 'storm-old', label: "a storm's tower, anvil and shadow as before the storm's look (what the look costs)", has: (app) => !!app.sky?.hasPart('clouds-all'), set: (app, out) => { if (app.sky) app.sky.stormLook = !out; } },`
+- The governor: nothing new to register. The tower's extra reads ride on `cloud-steps` (fewer
+  steps), the anvil's looks in the shade on `clouds` (2 for 4), and at the floor the storm keeps
+  its tones (they are numbers, not passes).
+- `src/worlds/haven.js`: a second bookmark, e.g.
+  `stormSide: { label: 'The storm, side on', lat: -56.79, lon: 20.5, alt: 6000, heading: 45, pitch: -4, fov: 55, timeOffsetHours: 8.25 },`
+
+### PAUSED (2026-11-30, about 01:20 UTC, the owner's pause): where this stopped
+
+Work in progress, committed as it stood. **Pictured** (builds that held it): the tones, the
+tower's lumps, the anvil's shadow on the land, the rain's tone (`lumps_sw_*`, `lumps_storm_*`,
+`lumps_above_after.jpg`; the "before" of the view from above was being taken when the run was
+stopped: `shadow_above_v1.jpg` is the same view one build earlier). **Built but not pictured and
+NOT smoke-tested** (the shaders have not been compiled by a browser): the low cloud in the
+storm's shadow (`stormSunLeft`), and the mid cloudlets hidden wherever an anvil is behind them
+(the pale blotches on the underside in `lumps_storm_after.jpg`). The Node checks I ran on them
+pass (`cloud-volume-test`, `heap-hull-test`, `sky-system-test`, `sky-review-test`);
+`all-node-checks.sh` and `npm run smoke -- --no-bench` were NOT run on this head, and the
+owning branch was not merged in again. First things when the pause ends: build, smoke, the
+three pairs again on that build, then the rain veil's own views, the fair clouds round a
+storm (the mid layer), `debug=flash` and `debug=floor` at the storm, the four views that keep
+their look.
