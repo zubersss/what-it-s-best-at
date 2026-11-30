@@ -223,6 +223,9 @@ export default {
       wood300: { label: 'The wood from 400 m', lat: -58.68, lon: 26.99, alt: 900, heading: 185, pitch: -35, fov: 60, timeOffsetHours: 4 },
       air1k: { label: 'The opening country from 1 km', lat: -48.54992, lon: 49.05567, alt: 2513, heading: 200, pitch: -8, fov: 60, timeOffsetHours: 4.1 },
       air3k: { label: 'Among the heaps, 3 km up', lat: -48.54992, lon: 49.05567, alt: 4500, heading: 30, pitch: -12, fov: 60, timeOffsetHours: 4 },
+      // the afternoon's storm side on from 6 km up, some 20 km off (the ground falls 0.8 km under
+      // the eye's level at that distance on this world: the tower stands whole in the frame)
+      stormSide: { label: 'The storm from the air', lat: -49.25, lon: 30.28, alt: 6000, heading: 208, pitch: -2, fov: 50, timeOffsetHours: 8.25 },
     },
   },
   places: [
