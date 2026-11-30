@@ -13,7 +13,7 @@ import { SKY_UNIFORMS } from '../sky/skyGlsl.js';
 import { SHADE_READ_GLSL, SHADE_WET_GLSL, CLOUD_SHADE_UNIFORMS, CLOUD_WET_UNIFORMS } from '../sky/cloudShade.js';
 import { GRASS_GLSL, FLOWERS_GLSL, GRASS_GROUND, KINDS } from '../life/grassRules.js';
 import { PAINT_LEAF } from '../life/trees.js';
-import { FAR_GREEN_GLSL, CROWN_GLSL, ROOF_GLSL, FAR_SHARE_GLSL, SHARE_EASE, CROWN_AIR0, CROWN_AIR1 } from '../life/farTreeForm.js';
+import { FAR_GREEN_GLSL, CROWN_GLSL, CROWN_UNLIFT_GLSL, ROOF_GLSL, FAR_SHARE_GLSL, SHARE_EASE, CROWN_AIR0, CROWN_AIR1 } from '../life/farTreeForm.js';
 import { gladeGlsl } from '../life/glade.js';
 import { FAR_GROUND } from './farGround.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
@@ -471,6 +471,7 @@ float farCrownTilt(bool stand) { return stand ? 0.2 : 0.3; }
 // Arithmetic only.
 uniform float uCrownTones;      // 1: this, 0: the canopy between the far trees as lit as their crowns, as before (?debug=crowntonesoff)
 ${CROWN_GLSL}
+${CROWN_UNLIFT_GLSL}
 ${gladeGlsl()}
 // THE ROOF: where far trees are left out (beyond the far forest's full density), the canopy
 // carries their crowns (life/farTreeForm.js, ROOF_GLSL: what it is and what cured the "bubble
@@ -956,11 +957,13 @@ void main() {
         }
         left = mix(mix(left, roofSunMean(su), roofCover(gone)), own, pixR);
       }
-      shadow *= mix(1.0, left, kGap); ao *= mix(1.0, 0.85, kGap * (1.0 - left));          // (and a little less of the sky: a gap is a hollow)
+      shadow *= mix(1.0, left, kGap); ao *= mix(1.0, uRoof.w > 0.5 && uRoof.w < 1.5 ? 0.65 : 0.85, kGap * (1.0 - left));          // (and a little less of the sky: a gap is a hollow)
       // (and what lies in that shade is the wood's under-storey, dark and cool: the floor's
       // own litter, an olive brown, was lighter and warmer in the sky's light than the shade
       // side of the trees standing on it. Where the roof is on, only: uRoof.w)
       if (uRoof.w > 0.5 && uRoof.w < 1.5) albedo *= mix(vec3(1.0), vec3(0.55, 0.74, 0.72), kGap * (1.0 - left) * (1.0 - shellOut));
+      // (and the canopy in that shade keeps the leaf's own depth, as the far crowns' shade sides do: farTreeForm.js crownUnlift)
+      if (uRoof.w > 0.5 && uRoof.w < 1.5) albedo *= mix(1.0, crownUnlift(dist), kGap * (1.0 - left) * shellOut);
     }
     // (the glade's colour: where the rule says glade; and, as before, where the land's cover
     // map leaves the canopy open beyond the near trees. Only where the canopy is open or a
