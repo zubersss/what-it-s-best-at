@@ -102,6 +102,20 @@ changes behaviour.
   reached. No paid overage is to be used without the owner's word; the owner is to be told.
 - **Next link** (task): the roof, the near cloud and the storm, the mountain's faces, the
   water's pairs; then the big benchmark is asked for.
+- 2026-11-30, 01:10 UTC: the candidate's six views are in and clean on the frozen build of
+  f00c338 (`$S/j25`: smoke passes, 15 of 16 textures; the wood from 400 and 160 m a wood with
+  crowns standing on a dark floor, glades in the meadow's colour; the storm side on a slate
+  anvil over a white tower; the opening view kept; from 1 km the heap overhead is still the
+  grey slab). The three motion cases, the storm's bookmark and the floor picture are running.
+- **A fourth helper has the critic's fifth gap** (the land helper is done, so four sessions in
+  all): `session_01XG1DZ4GiZmzncyYFrXGR4Z` on `ccr-aa39490a-foliage`, from
+  `docs/briefs/foliage-phone-density.md`: trees 60 to 240 m off are whole-tree pictures of
+  256 x 512 texels drawn up to twice their size on the phone, the crowns' insides a blur
+  beside the cut foliage nearer than 60 m. Asked, cheapest first: the picture's own tone cut
+  into the look's bands with an edge a pixel wide (no read added), leaf-scale grain with a
+  cut edge, a sharper picture, and only then near meshes further out. Its files: `trees.js`
+  and the atlas. The wood-roof helper's context is a quarter used (243k of 1M): it keeps
+  points 3 and 5 of its brief itself.
 
 ### Sent 2026-11-29 (evening): the second link of the day
 
