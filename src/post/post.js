@@ -119,6 +119,42 @@ void main() {
   fragColor = vec4(s * (0.075 * uShaft.z * exp(-far * 2.4)), 1.0);
 }`;
 
+// What the powers ask of the last pass (docs/briefs/powers.md, part G), written every frame by
+// powers/fx.js (or through PostPipeline.lens/flash/shimmer) before the picture is finished, and let
+// go by render() once it has been used: a value that nobody writes again is gone the next frame.
+export const POST_FX = {
+  lens: { u: 0.5, v: 0.5, radius: 0, strength: 0 },        // radius: the black core's (share of the picture's height); strength: the bend (0.5: light passing at the core's edge is bent by half its radius)
+  shimmer: { u: 0.5, v: 0.5, radius: 0, strength: 0 },     // strength: how far the picture shakes (share of its height: 0.002 is heat over a fire)
+  flash: [0, 0, 0],                                         // white light over the whole picture, in the picture's own units after the exposure (1: a bright grey)
+  on: true,                                                 // the governor's step: off = no lens and no shimmer (the flash stays)
+};
+
+// The bend and the shimmer as functions of the picture's coordinates (testable in Node:
+// scripts/fx-test.mjs runs this very text). aspect: the picture's width over its height.
+export const POST_FX_GLSL = /* glsl */`
+// A thin lens of the singularity's mass: a ray seen at r from its middle comes from r - E^2 / r (E^2:
+// the bend times the core's radius squared), from the other side of the hole when that is less than
+// nought. So the black core grows a shadow round it and the land round that is drawn out into a ring.
+// Inside the core nothing moves (the core is black), and far out the bend fades away.
+vec2 lensUv(vec2 uv, vec4 lens, float aspect) {
+  vec2 d = (uv - lens.xy) * vec2(aspect, 1.0);
+  float r = length(d), R = lens.z;
+  if (r <= R || r < 1e-5) return uv;
+  float fade = 1.0 - smoothstep(4.0 * R, 9.0 * R, r);
+  float rs = r - lens.w * R * R / r * fade;
+  return lens.xy + d / r * rs / vec2(aspect, 1.0);
+}
+// The air over a fire: the picture shaken a little, more near the middle of the heat, by ripples that
+// rise with the hot air.
+vec2 shimmerUv(vec2 uv, vec4 sh, float aspect, float time) {
+  vec2 d = (uv - sh.xy) * vec2(aspect, 1.0);
+  float k = 1.0 - smoothstep(0.35 * sh.z, sh.z, length(d));
+  if (k <= 0.0) return uv;
+  float a = sin(uv.y * 173.0 - time * 7.1 + sin(uv.x * 61.0) * 2.0), b = sin(uv.x * 151.0 + time * 5.3 + sin(uv.y * 47.0 - time) * 2.0);
+  return uv + vec2(a, b) * (sh.w * k);
+}
+`;
+
 const COMPOSITE_FRAG = /* glsl */`
 uniform sampler2D tScene;
 uniform sampler2D tBloom;
@@ -133,8 +169,12 @@ uniform vec3 uGradeShade;   // tint of the dark half of the picture
 uniform vec3 uGradeLight;   // tint of the light half
 uniform sampler2D tShaft;   // the Sun's beams, on a small picture of their own
 uniform vec4 uShaft;        // xy: the Sun on screen (0..1), z: strength of its beams (0: none), w: the picture's width over its height
+uniform vec4 uLens;         // the powers' singularity (POST_FX): xy its middle on screen (0..1), z its black core's radius (a share of the picture's height), w how strongly it bends the light round it (0: none)
+uniform vec4 uShimmer;      // heat over a fire: xy its middle on screen, z its radius (a share of the picture's height), w how far it shakes the picture (a share of the height; 0: none)
+uniform vec4 uFlashFx;      // rgb a white flash over the whole picture (the picture's own units, after the exposure; 0: none), w the effects' clock (s)
 in vec2 vUv;
 out vec4 outColor;
+${POST_FX_GLSL}
 
 // AgX (Troy Sobotka), minimal fit after Benjamin Wrensch. Input: linear Rec.709, exposed.
 vec3 agxContrast(vec3 x) {
@@ -158,9 +198,15 @@ vec3 agx(vec3 v) {
 }
 
 void main() {
-  vec3 scene = texture(tScene, min(vUv * uUvScale, uUvMax)).rgb;
-  vec3 bloom = texture(tBloom, vUv).rgb * uBloomNorm;
+  // (the powers: the light bent round a singularity, and the air shaking over a fire; nothing when both are off)
+  vec2 uv = vUv;
+  if (uLens.w > 0.0) uv = lensUv(uv, uLens, uShaft.w);
+  if (uShimmer.w > 0.0) uv = shimmerUv(uv, uShimmer, uShaft.w, uFlashFx.w);
+  vec3 scene = texture(tScene, min(uv * uUvScale, uUvMax)).rgb;
+  vec3 bloom = texture(tBloom, uv).rgb * uBloomNorm;
   vec3 c = mix(scene, bloom, uBloom);
+  // (a blinding flash: white light over everything, before the tone map)
+  if (uFlashFx.r + uFlashFx.g + uFlashFx.b > 0.0) c += uFlashFx.rgb;
   // (the Sun's beams, worked out on a small picture of their own: SHAFT_FRAG)
   if (uShaft.z > 0.0) c += texture(tShaft, vUv).rgb;
   c = agx(c);
@@ -242,7 +288,9 @@ export class PostPipeline {
       uBloom: { value: CONFIG.BLOOM_STRENGTH }, uBloomNorm: { value: 0.2 }, uNoiseSize: { value: BLUE_NOISE_SIZE },
       tShaft: { value: null }, uShaft: { value: new THREE.Vector4(0.5, 0.5, 0, 1) },
       uGrade: { value: new THREE.Vector4(1, 1, 0, 0) }, uGradeShade: { value: new THREE.Vector3(1, 1, 1) }, uGradeLight: { value: new THREE.Vector3(1, 1, 1) },
+      uLens: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uShimmer: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uFlashFx: { value: new THREE.Vector4(0, 0, 0, 0) },
     });
+    this.fxTime = 0;                   // the shimmer's clock (held still in screenshot mode)
   }
 
   setExposureSettings(s) {
@@ -360,8 +408,27 @@ export class PostPipeline {
     }
     cm.tShaft.value = this.shaftTarget.texture;
     cm.uShaft.value.set(this.sunUv[0], this.sunUv[1], beams, this.viewW / this.viewH);
+    this._powerFx(cm, dt);
     renderPass(r, this.compositeMat, null);
   }
+
+  // The powers' lens, shimmer and flash into the last pass (POST_FX), then let go: whoever wants
+  // them next frame writes them again.
+  _powerFx(cm, dt) {
+    const P = POST_FX, on = P.on !== false;
+    if (!this.instant) this.fxTime = (this.fxTime + Math.max(0, dt || 0)) % 600;
+    const L = P.lens, S = P.shimmer, F = P.flash;
+    cm.uLens.value.set(L.u, L.v, L.radius, on && L.radius > 0 ? Math.max(0, L.strength) : 0);
+    cm.uShimmer.value.set(S.u, S.v, S.radius, on && S.radius > 0 ? Math.max(0, S.strength) : 0);
+    cm.uFlashFx.value.set(Math.max(0, F[0]), Math.max(0, F[1]), Math.max(0, F[2]), this.fxTime);
+    L.strength = 0; S.strength = 0; F[0] = F[1] = F[2] = 0;
+  }
+
+  // The same as calls (docs/briefs/powers.md: post.lens): each holds for the next picture only.
+  // uv: [u, v] on screen (0..1 from the bottom left); radius: a share of the picture's height.
+  lens({ uv, radius, strength = 0.5 }) { const L = POST_FX.lens; if (!(strength > L.strength)) return; L.u = uv[0]; L.v = uv[1]; L.radius = radius; L.strength = strength; }
+  shimmer({ uv, radius, strength = 0.002 }) { const S = POST_FX.shimmer; if (!(strength > S.strength)) return; S.u = uv[0]; S.v = uv[1]; S.radius = radius; S.strength = strength; }
+  flash({ colour = [1, 1, 1], amount = 1 }) { const F = POST_FX.flash; for (let i = 0; i < 3; i++) F[i] += colour[i] * amount; }
 
   // Where the Sun's disc is on screen, for the meter: (u, v) in 0..1 from the bottom left,
   // its angular radius over the vertical field of view; visible = false when it is not in
