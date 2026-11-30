@@ -265,7 +265,7 @@ node scripts/sky-above.mjs [--t 4] [--span 120] [--stub fair] [--out file.png]  
 node scripts/sky-probe.mjs --distdir <build> [--shot ledge] --query "alt=2500&heading=243&t=8.25" --out dir/name [--try "upper=__app.sky.partOut('cloud-upper',true);;flat=__app.sky.setSaving('cloud-far',true)"] [--size 440x206]   # one view of the real game loaded once, then pictured again with a switch tried each time (seconds a switch, where a page load is minutes): for telling WHICH part of the sky draws or hides a thing
 node scripts/sky-turns-test.mjs [--break always]   # what the sky draws every frame whatever is on screen: the shade map's windows only when their lattice has stepped, the Sun has moved or the clouds have drifted (a renderer that keeps count; no browser, seconds)
 node scripts/heap-sketch.mjs [--t 4] [--alt 4500 --heading 30 --pitch -12] [--sun 40,20] [--out f.png] [--check]   # the low heaps from a place in the air drawn AS A SURFACE (sky/heapHull.js: where a line of sight enters the cloud, its tone there, the edge cut clean), without a browser in 2 s, with the steps and texture reads a line took; --check: against a march in 10 m steps
-node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak]   # that surface's rule (4 s): the shader's text against its JS twin, no heap stepped over, a place on a heap the same tone from two eyes, the march's bounds never inside a heap (from every texel of the field), whole step counts, the rain's streaks down the local vertical
+node scripts/heap-hull-test.mjs [--break looks|steps|eye|streak]   # that surface's rule (4 s): the shader's text against its JS twin, no heap stepped over, a place on a heap the same tone from two eyes, the march's bounds never inside a heap (from every texel of the field), whole step counts, the rain's streaks down the local vertical, a heap behind a deck veiled by it, a slice of the sheets laid where its cloud stands (--break veil|bent|jump|rings|twice)
 node scripts/heap-count.mjs --distdir <build> [--query "world=haven&shot=air3k"]   # what a line of sight through the low cloud costs, counted by the shader itself in the real game: the heaps as a surface against marched as before (cloudVolume.hull = false; ?debug=heapsmarch), steps and texture reads a line, sheets laid (7 minutes)
 node scripts/sky-steer-test.mjs · node scripts/sky-format-test.mjs · node scripts/sky-cell-test.mjs   # each cloud layer's wind (closed form against a frame-by-frame sum), the weather field's snapshot format (JS and GLSL decoders), a storm cell's shape (JS against its GLSL) (no browser)
 ./scripts/all-node-checks.sh   # every check that needs no browser, one line each (five minutes; exit 1 if any fails): run it before a push
@@ -905,6 +905,18 @@ finished benchmark leaves its text in `window.__benchResult`.
   (`docs/briefs/trees-motion-review.md`), after a day of pictures and two motion runs that
   had shown none of them; and make the checks ask the shader's own text
   (`scripts/lib/treesInNode.mjs`), not a copy of it by hand.
+- Two things drawn for one place must agree on where the ground is: beyond 240 m the ground
+  was raised to 0.72 of the trees' height as the wood's canopy, and the far trees stood on
+  the real ground under it. From above a 20 m spire was its top 5 m, a point on a sheet, and
+  a shorter tree was not there at all: "pimples on a lawn" through four rounds of work on
+  the trees' light. A probe at the phone's density, with the solids drawn over the pictures,
+  showed it in one run. When a thing looks too small, ask what hides the rest of it.
+- A helper on a long run reads the notes sent to it only when its turn ends: eleven notes
+  sent to the wood helper over three hours (corrections, a new list, a changed rule) reached
+  it as one batch after it had declared its brief done. A note that must be read during a run
+  is sent with `priority: "next"` (it joins the running turn); anything that is a job goes
+  into the repository as a brief, which also lets a fresh session take over when the
+  helper's context is used up (ask a helper for its context's state at each hand-back).
 - A wood is where its trees stand before it is how they are lit: three rounds on "the wood
   from above" worked on the crowns' light while every site of a wood was filled and the kinds
   were mixed tree by tree (an even rug by rule). Draw the thing from straight above by kind

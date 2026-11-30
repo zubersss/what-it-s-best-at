@@ -81,14 +81,22 @@ its colour still baked into the small picture and smoothed: two tones and no wea
   marched ray first steps into a heap, the place it entered is found by the same halvings and
   asked the same question, so a heap does not change its two tones as it comes within 900 m.
 - **The surface is the heaps' alone. Decks, storm cells and rain are marched as they were**, in
-  the three slices behind the surface's (900 m, 2.4 km and 6 km to the reach, where four were),
-  each laid as a sheet at its distance with the part of the surface that lies in its distances
-  laid after it; with no deck, cell or rain within reach those three are empty and the surface is
-  laid once. Two forms were tried and thrown out, both caught by the front's view (one of the
-  four that must keep their look): (a) the rain of the whole stretch laid as one sheet at 900 m:
-  rain from behind a ridge veiled the ridge; (b) a deck found as a surface: a plate with ruler
-  edges, since a sheet's outline is the weather field's (1.5 km a texel) and not the noise's. The
-  part of a heap that stands inside a deck is the deck's to show (the surface is not laid there).
+  the three slices behind the surface's (900 m, 3 km and 7.5 km to the reach, a third again the
+  steps in each, where four were), each laid as a sheet at its distance with the part of the
+  surface that lies in its distances laid after it; with no deck, cell or rain within reach they
+  are empty and the surface is laid once. A ray of those slices asks the field first whether
+  any sheet lies on it (a look every 1.5 km, the field's own texel) and is not marched if none
+  does: most rays cross the layer and meet no sheet. **Four forms were tried and thrown out, all
+  caught by the front's view** (one of the four that must keep their look): (a) the rain of the
+  whole stretch laid as one sheet at 900 m: rain from behind a ridge veiled the ridge; (b) a
+  deck found as a surface: a plate with ruler edges, since a sheet's outline is the weather
+  field's (1.5 km a texel) and not the noise's; (c) two slices for the three: a slice is laid
+  where it begins, and one from 4 km to the reach put a front's rain over every mountain in it
+  (the three had the same fault, smaller: the section on the front's view below);
+  (d) the march's steps all put inside the sheet the looks had found: a thin deck was then as
+  solid as its rule says, and a front's low decks, which the march's long steps have always half
+  stepped over, hid the mountains. The part of a heap that stands inside a deck is the deck's to
+  show (the surface is not laid there).
 - No new pass and no new target: the surface's tile goes through the pass that smooths the
   marched slices, at half its reach (a flat top seen edge on was cut as a stair without it).
 - The governor: `cloud-steps` thins the surface's search (30 steps for 48) as it thins the
@@ -135,10 +143,168 @@ seen with (`LAYER_TWICE`). **The review's Part 2 did not have this one.**
   from the first step in it, `cloudEntry`), not at each step's own height: a march's steps land
   at a different depth in every pixel, and lit by that the top showed the weave five times as
   strongly as the grey slab had. **So that view glows now; it is still the march: soft-edged,
-  with a faint wool left in it.** A deck cannot be the surface (above).
+  with a faint wool left in it.** A deck cannot be the surface, nor be marched more finely
+  without changing every deck there is (above: (b) and (d)).
 - **A heap's underside has a light rim** (`HULL.RIM`): a flat base is the darkest tone, and from
   1 km a deck's edge overhead was one flat plate. Where the hull is low in the heap and near the
   heap's own outline the tone is lifted: lobes of the Sun's tone round a dark middle.
+
+### The front's view: a slice of the sheets is laid where its cloud stands
+
+`shot=front` is the one view that does NOT keep its picture to the pixel, and I think it should
+not: `keep_front_before.png` (the march as it was), `keep_front_flat.png` (the surface, the
+sheets laid as before), `keep_front_after.png` (now).
+
+- **What was seen.** With the surface on, a dark flat-topped mass stood where the old picture
+  had sky beside a pointed peak, and a veil with a ruler's edge lay over the far mountains.
+- **Three guesses, each mended, none the cause** (the mends stand, each is right in itself and
+  has its check): a heap behind a deck of its own slice drawn over the deck (the search now adds
+  up the sheet it passes on its way to the hull and the heap keeps what that leaves:
+  `--break veil`); the clean cut's summary counting the surface's tile by the ramp it holds and
+  not by what is drawn of it; the tone of a heap's base under a deck.
+- **What told**: the small picture's own numbers, read slice by slice at the mass in both forms
+  in one page load. The same cloud, the same colour, solid in both. The difference was WHERE its
+  sheet was laid, and the picture that was wrong was the old one: **the dark mass is a ridge**,
+  2.4 to 3 km off. The cloud behind it begins 2.7 km and more from the eye; the old march's slice
+  from 2.4 to 5 km was laid flat at 2.4 km, over the ridge. A slice is one picture laid at one
+  distance: all its cloud over all the ground beyond where it begins. Four slices hid one ridge
+  that way; three (a slice was given to the surface) hid none of that one and put a deck and its
+  rain 12 km off over the mountains 8 km off instead (the veil with the ruler's edge).
+- **The cure** (`sheetStand`, sky/heapHull.js; `SHEET_BENT_VERT`, cloudVolume.js): each of the
+  three slices is laid as a sheet BENT to where its cloud stands. At each corner of a grid over
+  the view (65 x 33) the field is asked along the line of sight, eight looks through the slice:
+  each look takes of the line of sight what the deck's body there (and the rain under a base)
+  hides, and the sheet stands at the mean place of what is seen: a solid deck where it begins, a
+  veil at its middle; then the nearest storm cell's chord, as the far slices have it. Nothing in
+  the rule switches, so the distance moves smoothly with the eye (its first form took the first
+  look whose sum passed a mark and jumped three looks' lengths in five metres of flight where a
+  near veil thinned; a check holds it now: `--break jump`). So a ridge in front of a deck hides it and a deck in front of a ridge is over it, to a
+  look's length (260 m to 1 km), where it was to a slice's (2 to 8.5 km). Work at the grid's
+  corners only (some 2 100 corners a sheet, up to 16 reads of the field's maps each, three sheets
+  and only while a deck, cell or rain is within reach); the pixels do what they did, and the
+  sheet keeps its early depth test. `__app.cloudVolume.bent = false` lays them flat as before.
+- **What it changes elsewhere**: any view with ground standing inside a deck's slice. Mountain
+  tops over a deck seen from the air were under the deck wherever the deck's slice began nearer
+  than they stood. The storm, the mist and the opening hour are pictured again below.
+
+### The pictures (`docs/shots/heaps-air/`, all at 880x412, dsf 1.25; each pair one page load)
+
+| view | before | after |
+|---|---|---|
+| `shot=air3k` (noon, among the heaps) | `air3k_before.png` | `air3k_after.png` |
+| `shot=ledge&alt=4513` (the opening hour) | `open3k_before.png` | `open3k_after.png` |
+| `shot=air1k` (a heap's base overhead) | `air1k_before.png` | `air1k_after.png` |
+| `shot=storm` (must keep its look) | `keep_storm_before.png` | `keep_storm_after.png` |
+| `shot=mist` (must keep its look) | `keep_mist_before.png` | `keep_mist_after.png` |
+| `shot=front` (changed, see above; `keep_front_flat.png`: the sheets laid flat) | `keep_front_before.png` | `keep_front_after.png` |
+| `shot=ledge` (must keep its look) | `keep_ledge_before.png` | `keep_ledge_after.png` |
+| `shot=air3k&debug=floor` | `air3k_floor_before.png` | `air3k_floor_after.png` |
+
+The "after" pictures (and the "before" of the views that must keep their look) are of the last
+build of this work, 0b1faca, before the owner's branch was merged in again (trees and woods; no
+file of the sky's).
+The three "before" pictures of the first rows are of the march untouched (builds made before
+any tone was changed); the "before" of the others is the same page with
+`__app.cloudVolume.hull = false`.
+
+- **The noon view**: two tones with a clean line, bulges in the outline, no weave.
+- **The opening hour**: the deck glows cream against the blue, its shade side cool; still the
+  march's soft edge and a faint wool, the mist on the lakes as it was.
+- **From 1 km**: the base overhead is lilac with lobes of light at its rim, where it was one
+  soft cotton slab; the heaps beyond are cut clean.
+- **Storm, mist, ledge**: as they were (the tower and its anvil to the pixel, the low
+  heaps before the tower are the surface's; the mist on its lake and the opening view pixel for
+  pixel but for the wind in the grass). Taken again after the sheets were bent.
+- **Front**: the ridges stand in front of the deck and its rain, layer behind layer (above).
+- **With every saving on, the surface is not in the picture**: the governor's last cloud step
+  (`cloud-volume`) hands the layer's own cloud to the far shell, as before, and the far shell
+  under `cloud-far` draws its heaps as flat shapes at one height, as before. So the floor's
+  pictures are the same before and after. **A proposal, not done (the governor is not mine to
+  change)**: the surface is one tile and some 60 reads a line; the last cloud step could keep it
+  and drop only the march of the first 900 m and of the sheets. A phone at its floor would then
+  have heaps with form instead of plates.
+
+### By count (`scripts/heap-count.mjs`: the march compiled to count, in the real game at `shot=air3k`)
+
+| at `shot=air3k`, a line of sight on average | steps | texture reads | passes over the main picture |
+|---|---|---|---|
+| the march as it was (every ray twice) | about 76 | about 189 | 6 |
+| the march, its double steps mended | 38.2 | 94.3 | 6 |
+| **the heaps as a surface** | 33.7 | 106.2 | 8 here (3 to 8 by the weather, below) |
+
+The surface reads an eighth more than the mended march and 44 % less than the march as it was.
+
+- The surface's own tile: 19 steps and 60 reads a line of sight on average (29 % of the lines
+  end on cloud), where the three slices of the march it replaces made 7 steps each and 47 reads
+  between them once mended (and twice that before).
+- **Passes over the main picture: NOT yet "no more" in wet weather, and I say so plainly.** The
+  march lays 6 sheets whatever the weather. The surface lays its own, the two slices of the
+  first 900 m, and for each of the three slices behind it that a deck, a storm cell or rain can
+  stand in, that slice's sheet and the part of the surface in its distances after it: **3 on a
+  fair day, 4 to 7 with one or two such slices, 8 with all three.** The noon view has all three
+  (light rain falls from a deck within 5 km of the eye): 8 against 6. The two more are passes
+  that read the small picture and throw the pixel away, no shading; whether they cost anything
+  is the phone's to say (the benchmark's row `heaps-march`). If they do, the cure is known and
+  not done: lay the three sheets first and the surface once, each of its pixels reading the
+  sheets that stand in front of it and laying `F*ha + (1 - Fa)*h` over what is there (F the
+  sheets in front, h the heap): exact, 6 passes, three more reads a pixel of heap.
+- **A slice of the sheets that no sheet can stand in is neither marched nor laid** (the texels of
+  the field's maps within reach, each by the nearest and farthest its slab can be from the eye:
+  `hullBoundsJS`'s rings; all three count while a storm cell or rain is within reach), and the
+  part of the surface that lay in its distances is laid with the next slice's. Before this the
+  count failed its own rule at the noon view: one faint sheet somewhere within reach had all
+  three slices and three parts of the surface laid. Three things were counting for all three
+  slices and now count only for those they can reach: a faint sheet anywhere within reach, a
+  raining storm cell anywhere within 200 km, a deck's rain anywhere within reach. And standing
+  still the place was asked once, before the field's snapshots had arrived, and never again:
+  the march's bounds were the 25 looks' and not the texels' in every picture taken from a
+  bookmark (asked again now until the snapshots are at hand).
+- What it does NOT show: the phone. The benchmark's cost test has the row `heaps-march` for
+  that; the first form of this work would have read more than the mended march and this count
+  is what said so, three times, until it did not.
+
+### In motion (`scripts/stability.mjs`, three frames a step apart at each station)
+
+- **Into a heap** (`haven_heap_into`, new: a heap's face on the line of flight; five stations
+  550 m apart, from 2 km outside it to out through its far side; `into_a_heap_five_stations.png`):
+
+  | station | pixels that change | flicker | largest change |
+  |---|---|---|---|
+  | 0, outside: the surface | 0.51 % | 0.006 % | 92/255 |
+  | 1, its face filling the lower view: the march of the first 900 m | 0.18 % | 0 % | 79/255 |
+  | 2, entering it | 0 % | 0 % | 14/255 |
+  | 3, inside | 0 % | 0 % | 3/255 |
+  | 4, out through it, heaps ahead | 1.29 % | 0.048 % | 110/255 |
+
+  Nothing pops where the surface gives way to the march: the face keeps its tone (the march
+  takes the hull's), and only its edge goes from cut to soft.
+- **Level flight among the heaps** (`haven_heaps_air`, 2 m a frame at 4.5 km): 0.17, 0.18 and
+  0.26 % of the pixels change from frame to frame and 0.002, 0.004 and 0.006 % flicker: no
+  crawl on a heap's face.
+- **Not looked at in motion: a deck being flown along, and the bent sheets.** A bent sheet's
+  corners are asked afresh every frame from the field (smooth over 1.5 km), so its distance moves
+  smoothly with the eye; where it could show is a ridge's skyline against a deck a look's length
+  behind it. I have no strip of it: the front's view from the ground takes this machine twenty
+  minutes a frame. A walk along that view on the phone would say.
+
+### What is not done, and what I would do next
+
+- **Earth's two rules** (the review's last finding): needs the owner session's word on which
+  side gives way, and pictures of Earth (no tile mirror on this machine).
+- **The floor** (above): the last cloud step could keep the surface.
+- **The first 900 m are still the march**, with its varied starts: the weave is still there on
+  a cloud one is about to fly into. The same cure as the decks' (all the steps inside the cloud,
+  between the entry found by halvings and a set depth behind it) would take most of it out.
+- **A deck's top has one tone**: lit all over, as the middle cloud above it is. Shade in the
+  hollows of its rolled top under a low Sun would need a shorter look toward the Sun than a
+  heap's 220 m.
+- **The far shell beyond the reach** draws a deep deck as a shell at one height: where a deck
+  4 km deep crosses the reach its upper part ends on a circle 16 km round the traveller (seen in
+  the front's view from the air, not from the ground). It did so before; the bounds from every
+  texel (the march no longer cut flat) make it plainer.
+- Near storm towers (within the reach) are marched as they were, two slices for four with half
+  again the steps: I have no picture of a tower 5 to 12 km off that tells anything (the one I
+  took stood inside a cloud).
 
 ### Checks
 
@@ -148,7 +314,14 @@ seen with (`LAYER_TWICE`). **The review's Part 2 did not have this one.**
   drawn; **a place on a heap seen from two eyes some hundreds of metres apart is the same tone**
   (`--break eye`: a tone that takes the line of sight into account, fails); the bounds; whole
   steps; the streaks.
+- The same script: **a slice whose cloud begins well inside it is laid there** (91 such stretches
+  under the front: 6 over two looks too near, none too far; `--break bent`, laid flat: all 91),
+  the bent sheet's GLSL against its twin, and **a heap behind a deck is veiled by it**
+  (`--break veil`); a bent sheet's distance moves smoothly with the eye (`--break jump`); a slice
+  the rings call empty holds no sheet (`--break rings`).
 - `scripts/heap-sketch.mjs`: the surface from any place in 2 seconds, with the steps and reads a
   line took (`--check`: against a march in 10 m steps).
+- On the last build: `./scripts/all-node-checks.sh` none failed; `npm run smoke -- --no-bench`
+  passed (60 shaders, the most textures in one 15 of 16); `scripts/heap-count.mjs` within its count.
 - `cloud-volume-test` and `fog-sheet-test` were run by nothing: both are in
   `all-node-checks.sh` now.

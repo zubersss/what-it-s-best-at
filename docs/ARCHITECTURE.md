@@ -861,7 +861,12 @@ as Earth is; what differs is where the maps come from.
   own middle mesh drawn from straight above into the trees' picture (`treeAtlasGen.js`,
   `addCrownTops`: eight of them, the sprays cut out, lighter the higher in the crown; a
   closed crown's middle filled with its own foliage drawn in and turned, lower and darker).
-  They were three discs drawn by rule, and read from the air as lily pads. Sheets:
+  They were three discs drawn by rule, and read from the air as lily pads. **A bare tree's
+  crown top is the bare picture of its kind** (two more cells, `CROWN_BARE`: the broadleaf's
+  and the blossom tree's limbs and twigs from above, with a third of their leaf places kept as
+  the twigs' fine ends, a lace over the whole crown; `CROWN_BARE_GLSL` moves a crown top's
+  corners to it, near and far): the leafy picture with every leaf thrown away was nothing,
+  and a leafless grove from above a clearing strewn with sticks. Sheets:
   `node scripts/tree-preview.mjs --solid [--down 35]`. Beyond the radius a tree is thrown
   out of the picture, the far forest's to draw. Bark is a rule on each tube's own
   coordinates, filtered to its mean where a furrow is smaller than a pixel; the shadow
