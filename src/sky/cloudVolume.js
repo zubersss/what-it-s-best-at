@@ -66,7 +66,7 @@ import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { G } from '../render/globals.js';
 import { FAIR_GLSL, SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, SKY_UNIFORMS, CLOUD_RULE } from './skyGlsl.js';
-import { CELL_GLSL, CELL_MAX } from '../weather/sky/cellShape.js';
+import { CELL_GLSL, ANVIL_GLSL, CELL_MAX, ANVIL_MAX } from '../weather/sky/cellShape.js';
 import { makeSkyAt, FIELD_GLSL } from '../weather/sky/format.js';
 import { CLOUD_LOOK, CLOUD_TONE_GLSL, SHAFT_STREAK_GLSL } from './cloudLook.js';
 import { HULL, HULL_GLSL, hullBoundsJS, SHEET_STAND_GLSL } from './heapHull.js';
@@ -90,6 +90,31 @@ void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0
 const SLICE_GLSL = /* glsl */`
 vec2 cloudTile(float s) { return vec2(floor(s / float(ROWS)), mod(s, float(ROWS))); }
 int cloudSliceAt(vec2 cellf) { return min(int(cellf.y), ROWS - 1) + ROWS * min(int(cellf.x), COLS - 1); }`;
+
+// THE LOW CLOUD IN A STORM'S SHADOW (the storm's look). A heap under an anvil, or behind a tower
+// from the Sun, was lit as a heap in the open: seen from above, white heaps stood all over the
+// storm's shadow on the land. The share of the Sun a place of the LAYER'S cloud keeps: every
+// tower's exact chord toward the Sun and a few looks through every anvil's slab (the shade
+// atlas's own two rules, sky/cloudShade.js shadeCells and shadeAnvils; never asked for a
+// tower's own cloud, which has its own depth).
+const STORM_SHADOW_GLSL = /* glsl */`
+${CELL_GLSL}
+${ANVIL_GLSL}
+float stormSunLeft(vec3 P, vec3 toSun) {
+  float tau = 0.0;
+  for (int k = 0; k < CELL_MAX; k++) {
+    if (k >= uCellCount) break;
+    tau += cellLight(k, P, toSun) / ${glf(K.STORM_CAST_CELL)};
+  }
+  for (int k = 0; k < ${ANVIL_MAX}; k++) {
+    if (k >= uAnvilCount) break;
+    vec2 ch = anvilChord(k, P, toSun);
+    if (ch.y <= ch.x) continue;
+    float ds = (ch.y - ch.x) / 3.0;
+    for (int i = 0; i < 3; i++) tau += anvilDensity(k, P + toSun * (ch.x + (float(i) + 0.5) * ds)) * ds / ${glf(K.STORM_CAST_ANVIL)};
+  }
+  return exp(-tau);
+}`;
 
 const MARCH = /* glsl */`
 ${LIGHTING_PARS}
@@ -118,6 +143,7 @@ layout(location = 0) out vec4 fragColor;
 ${SKY_FIELD_GLSL}
 ${FAIR_GLSL}
 ${CELL_GLSL}
+${STORM_SHADOW_GLSL}
 ${SLICE_GLSL}
 ${HULL_GLSL}
 ${CLOUD_TONE_GLSL}
@@ -166,6 +192,7 @@ vec3 gCamQ, gDirQ, gSunQ;      // the ray in the low layer's own axes
 vec3 gDir;                     // the ray
 float gSigma;                  // how fast full cloud takes light out, per metre
 float gSteps;                  // how many steps this ray took (the read count is against it)
+float gStormSun;               // the share of the Sun the storm's towers and anvils leave the layer's cloud on this ray (stormSunLeft at its middle)
 
 // The light of one step: lit (the share of the Sun that reaches it), skyK (the share of the
 // sky's light, which a deep cloud shuts out as well), y (its height in its cloud), tint (its own
@@ -211,6 +238,7 @@ void cloudFindCells(vec3 o, vec3 dir, float t0, float t1) {
     else if (gCells == 1 || c.x < gCellT[1].x) { gCellK[1] = k; gCellT[1] = c; gCells = 2; }
   }
 }
+vec3 gCellQ; float gCellB;      // (the storm's look) where the cell's noise was last read, and its broad reading there (the bulges)
 float gCellN;       // the cell's own noise where it was last asked (cloudCellDensity): the light takes its bulges from it
 // how solid the cell k is at p, its hull eroded by its own noise, boiling in its own moving frame
 float cloudCellDensity(int k, vec3 p) {
@@ -227,7 +255,18 @@ float cloudCellDensity(int k, vec3 p) {
   float m = skyTex3(tCloudNoise, q * ${glf(K.CELL_LUMP_K)} + vec3(0.37, 0.11, 0.73)).r;
   gCellN = 0.55 * n.x + 0.45 * m;
   float eat = clamp(${glf(K.CELL_NOISE)} * (1.0 - n.x) + ${glf(K.CELL_LUMP)} * (1.0 - 2.0 * m) + 0.12 * (1.0 - n.y), 0.02, 0.93);
-  return clamp((e - eat * (1.0 - e)) / max(1.0 - eat, 0.2), 0.0, 1.0);
+  float was = clamp((e - eat * (1.0 - e)) / max(1.0 - eat, 0.2), 0.0, 1.0);
+  if (uStormLook <= 0.0) return was;
+  // THE TOWER AS A MASS WITH LUMPS (the storm's look). Eaten as above, its hull moved in and out
+  // by some 150 m on a radius of four kilometres: a smooth egg from any distance. A third,
+  // broader reading of the noise (bulges half the tower's radius across) says how far in from
+  // the cell's own hull the cloud begins, anywhere in its edge band: turrets standing out to the
+  // hull, bays between them a kilometre deep, over the column and the dome alike. The cell's
+  // hull (its chords, its shadow, its rain) is as it was: the cloud is never outside it.
+  gCellQ = q;
+  gCellB = skyTex3(tCloudNoise, q * ${glf(K.STORM_BULGE_K)} + vec3(0.61, 0.29, 0.47)).r;
+  float thr = clamp(${glf(K.STORM_BULGE0)} + ${glf(K.STORM_BULGE)} * (0.5 - gCellB) + ${glf(K.STORM_BULGE_FINE)} * (0.5 - m) + 0.1 * (0.5 - n.x), 0.03, 0.9);
+  return mix(was, smoothstep(thr, thr + ${glf(K.STORM_BULGE_SOFT)}, e), uStormLook);
 }
 // Which way the tower's own surface faces at p, against the Sun (1: turned to it, -1: away):
 // the outward direction of its hull there (the column's, its dome's; its flat base faces down).
@@ -249,7 +288,15 @@ void cloudCellAdd(int k, vec3 p, float d, float dt, float t, float y) {
   // tenth: the whole sunward half is the Sun's tone, the half turned away the tower's slate.
   // (the turn from the lit side to the shade is soft and follows the bulges: on the smooth hull
   // alone it was a straight line down the middle of the tower)
-  chord *= 1.0 - 0.9 * smoothstep(-${glf(K.CELL_TURN)}, ${glf(K.CELL_TURN)}, cloudCellFacing(k, p) + 0.1 + ${glf(K.CELL_TURN_LUMP)} * (gCellN - 0.5));
+  float facing = cloudCellFacing(k, p) + 0.1 + ${glf(K.CELL_TURN_LUMP)} * (gCellN - 0.5), turn = ${glf(K.CELL_TURN)};
+  if (uStormLook > 0.0) {
+    // (each bulge has its own lit side: less of the bulges' cloud a little way toward the Sun
+    // than here is a face turned to it. And the line between the two tones is cut clean.)
+    float b2 = skyTex3(tCloudNoise, (gCellQ + normalize(cellLocalDir(k, uSunDir)) * (${glf(K.STORM_BULGE_LOOK)} * uCloud.z)) * ${glf(K.STORM_BULGE_K)} + vec3(0.61, 0.29, 0.47)).r;
+    facing += uStormLook * ${glf(K.STORM_BULGE_TURN)} * (gCellB - b2);
+    turn = mix(turn, ${glf(K.STORM_TURN)}, uStormLook);
+  }
+  chord *= 1.0 - 0.9 * smoothstep(-turn, turn, facing);
   // the painter's two tones for the tower's own cauliflower (a short chord toward the Sun is a
   // face turned to it), and under them the slate that comes with the depth of the whole tower
   float face = 1.0 - smoothstep(${glf(K.CELL_FACE0)}, ${glf(K.CELL_FACE1)}, chord);
@@ -267,9 +314,15 @@ void cloudCellAdd(int k, vec3 p, float d, float dt, float t, float y) {
     // the Sun strikes is whiter than a heap's: the brightest thing in the frame.
     float over = cellLight(k, p, normalize(p));
     float roof = smoothstep(${glf(K.STORM_OVER0)}, ${glf(K.STORM_OVER1)}, over);
-    skyK = mix(skyK, mix(1.0, ${glf(K.STORM_SKY)}, max(dark, roof)), uStormLook);
+    // (but not on its SIDES: a place in the tower's outer skin, clear of its base, has the open sky
+    // beside it whatever stands over it. Shut out there too, the side turned from the Sun was
+    // black, and through 20 km of air black is the sky's own blue: the tower had no outline.)
+    float side = (1.0 - smoothstep(0.05, ${glf(K.STORM_SIDE_IN)}, cellDensity(k, p))) * smoothstep(100.0, 800.0, cellLocal(k, p).z);
+    skyK = mix(skyK, mix(1.0, ${glf(K.STORM_SKY)}, roof * (1.0 - side)), uStormLook);
     groundK = mix(groundK, ${glf(K.STORM_GROUND)}, uStormLook);
     lit *= mix(1.0, ${glf(K.STORM_LIT)}, uStormLook * face);
+    // (and the Sun's light goes round into a side as it does into a heap's: the tower's shade side is slate, its base nearly black)
+    lit = max(lit, ${glf(K.STORM_SIDE_LIT)} * side * uStormLook);
   }
   cloudAdd(d * ${glf(K.CELL_DENSE)}, dt, lit, vec3(1.0), 1.0, skyK, y, tint, groundK, p, t);
 }
@@ -311,18 +364,21 @@ void cloudShafts(float t0, float t1, float country) {
     float h = length(p) - uSkyLow.y;
     float base = mix(ba, bb, f), fieldRain = mix(ra, rb, f);
     // the field's rain, under its own base; virga where that base stands high over the land
-    float rate = 0.0;
+    float rate = 0.0, ofCell = 0.0;
     if (h < base) rate = fieldRain * (1.0 - smoothstep(0.35, 1.0, (base - country) / ${glf(K.VIRGA)}) * (1.0 - smoothstep(2.0, 6.0, fieldRain)));
     for (int c = 0; c < 2; c++) {
       if (c >= gShafts) break;
-      rate = max(rate, cellRain(gShaftK[c], p));
+      float cr = cellRain(gShaftK[c], p);
+      if (cr > rate) { rate = cr; ofCell = 1.0; }
     }
     if (rate <= 0.02) continue;
     // (a misty foot over the country, and nothing within 600 m of the eye: there D's streaks are)
     float foot = smoothstep(0.0, ${glf(K.SHAFT_MIST)}, h - country);
     float tau = ${glf(K.SHAFT_K)} * pow(rate, ${glf(K.SHAFT_P)}) * dt * mix(0.45, 1.0, foot) * streak;
     float a = (1.0 - exp(-tau)) * smoothstep(${glf(K.SHAFT_NEAR)} * 0.3, ${glf(K.SHAFT_NEAR)}, t);
-    gC += gT * a * grey;
+    // (a storm cell's rain falls in the storm's own shadow: slate, darker than the land behind it.
+    // Lit as rain under an open sky it was the tone of what stood behind it, and not seen.)
+    gC += gT * a * grey * mix(vec3(1.0), vec3(${glf(K.STORM_TINT[0])}, ${glf(K.STORM_TINT[1])}, ${glf(K.STORM_TINT[2])}) * ${glf(K.STORM_RAIN / K.SHAFT_GREY)}, ofCell * uStormLook);
     gTMean += t * gT * a; gWSum += gT * a;
     gT *= 1.0 - a;
   }
@@ -368,6 +424,7 @@ void cloudPaint(float d, float dt, float inSun, float wisp, float y, float depth
   float lit, glow, skyK;
   vec3 sunTint;
   cloudTones(d, inSun, y, gEntryY >= 0.0 ? gEntryY : y, depth, share, cover, gMu0, gSigma, uSkyLow.w > 0.5, lit, sunTint, glow, skyK);
+  lit *= gStormSun; glow *= gStormSun; skyK *= mix(${glf(K.STORM_CAST_SKY)}, 1.0, gStormSun);
   // (no field: the storm patches the world's weather gave, as before)
   vec3 tint = vec3(1.0);
   if (uSkyLow.w < 0.5 && uStorm > 0.02 && y < 0.6) {
@@ -644,6 +701,7 @@ void main() {
     vec3 wq = marchPattern(gCamQ, gDirQ, 450.0);
     gWisp = 0.55 + 0.6 * skyTex3(tCloudNoise, wq * 6.0).g + 0.3 * skyTex3(tCloudNoise, wq * 15.0 + 0.4).g;
   }
+  gStormSun = uStormLook > 0.0 && uCellCount + uAnvilCount > 0 ? mix(1.0, stormSunLeft(mid, uSunDir), uStormLook) : 1.0;
   gT = 1.0; gC = vec3(0.0); gTMean = 0.0; gWSum = 0.0;
   gFace = -1e3; gEntryY = -1.0; gClearT = mA;
   // the country the rain falls onto (one read a ray; its foot turns to mist over it)
@@ -944,11 +1002,13 @@ uniform float uDense;
 uniform vec4 uHull;             // y a pixel of the small picture (radians)
 uniform vec2 uWin;              // the distances from the eye between which this pass lays the surface (it is laid in three, between the slices of the sheets, the storm cells and the rain, while there are any)
 uniform vec4 uBolt[BOLTS];
+uniform float uStormLook;
 in vec2 vUv;
 in vec3 vSun, vSky, vSkyDown;
 layout(location = 0) out vec4 fragColor;
 ${SLICE_GLSL}
 ${CLOUD_TONE_GLSL}
+${STORM_SHADOW_GLSL}
 void main() {
   vec2 cells = vec2(float(COLS), float(ROWS)), cell = cloudTile(uSlice);
   vec2 uv = clamp(vUv, 0.5 * uPixel * cells, 1.0 - 0.5 * uPixel * cells);
@@ -983,6 +1043,8 @@ void main() {
   float lit, glow, skyK;
   vec3 sunTint;
   cloudTones(1.0, inSun, y, y, depth, share, cover, max(dot(up, uSunDir), 0.0), 0.012 * uDense, true, lit, sunTint, glow, skyK);
+  // (a heap in a storm's shadow: at its own place, so the shadow's edge lies on the heaps where it lies on the land)
+  if (uStormLook > 0.0 && uCellCount + uAnvilCount > 0) { float left = mix(1.0, stormSunLeft(p, uSunDir), uStormLook); lit *= left; glow *= left; skyK *= mix(${glf(K.STORM_CAST_SKY)}, 1.0, left); }
   vec3 light = cloudLightOf(vSun, vSky, vSkyDown, cloudPhase(dot(dir, uSunDir)), lit, sunTint, glow, skyK, y, 1.0);
   for (int b = 0; b < BOLTS; b++) {
     if (uBolt[b].w <= 0.0) continue;
@@ -1023,7 +1085,7 @@ export class CloudVolume {
       uCamRight: { value: new THREE.Vector3() }, uCamUp: { value: new THREE.Vector3() }, uCamFwd: { value: new THREE.Vector3() },
       uProj: { value: new THREE.Vector4() }, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
-      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uStormLook: SKY_UNIFORMS.uStormLook,
+      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount, uStormLook: SKY_UNIFORMS.uStormLook,
       uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uShaft: { value: new THREE.Vector4(1, 0, 0, 0) }, uShaftTop: { value: 0 }, uLayerOn: { value: 1 }, uHull: { value: new THREE.Vector4(0, 0.01, HULL.STEPS, 0) }, uCellZ: { value: new Float32Array(CELL_Z.length + 1) },
     };
     const defs = { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, HAZE_UV: 1, SLICES, COLS, ROWS, NEAR_SLICES, BOLTS, CELL_MAX, HULL_SLICE, CELL_SLICES: CELL_Z.length };
@@ -1069,7 +1131,7 @@ export class CloudVolume {
     });
     // the surface, laid: a grid over the view (the light at its corners), each pixel at its own depth
     this.hullMat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, COLS, ROWS, SLICES, BOLTS, NEAR_SLICES, HULL_SLICE },
+      glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, COLS, ROWS, SLICES, BOLTS, NEAR_SLICES, HULL_SLICE, CELL_MAX },
       uniforms: { ...this.uniforms, tCloudPass: { value: null }, uSlice: { value: HULL_SLICE }, uPixel: { value: new THREE.Vector2() }, uUsed: { value: new THREE.Vector2(1, 1) }, uWin: { value: new THREE.Vector2(0, 1e9) } },
       vertexShader: HULL_LAY_VERT, fragmentShader: HULL_LAY, depthTest: true, depthFunc: THREE.LessEqualDepth, depthWrite: false, transparent: true,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,

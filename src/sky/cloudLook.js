@@ -21,13 +21,22 @@ export const CLOUD_LOOK = Object.freeze({
   CELL_NOISE: 0.55,         // the share of the cell's own noise that eats at its hull
   // THE STORM'S OWN TONES (docs/briefs/storm-look.md; SKY_UNIFORMS.uStormLook 1, ?debug=stormold puts the tones above back):
   // a cell and its anvil are not fair cloud. Dark by how much cloud stands OVER the place looked at.
-  STORM_LIT: 1.3,           // its sunlit side against a heap's: the brightest white in the frame
+  STORM_LIT: 1.5,           // its sunlit side against a heap's: the brightest white in the frame
   STORM_SHADE: 0.5,         // the tower's own shade side, against its lit side (before the depth's slate)
   STORM_FLOOR: 0.035,       // the light the base of a tower keeps of the Sun
-  STORM_TINT: [0.4, 0.5, 1.0],   // the slate-indigo of a storm's shade (tower and anvil)
+  STORM_TINT: [0.7, 0.72, 0.95],   // the slate-indigo of a storm's shade (tower and anvil)
   STORM_SKY: 0.07,          // the share of the sky's light under the whole depth of a storm ...
   STORM_OVER0: 150, STORM_OVER1: 2200,   // ... m of the cell's own cloud straight overhead between which the sky's light is shut out
+  STORM_SIDE_LIT: 0.17,     // the share of the Sun's light that comes round into the tower's shade SIDE (its base keeps STORM_FLOOR)
+  STORM_SIDE_IN: 0.7,       // how far into the tower's edge band (0 its hull .. 1 its heart) the open sky beside it still lights its side
+  // the tower as a mass with lumps: a broad reading of the cell's noise (STORM_BULGE_K times the noise's own scale: bulges some three kilometres across)
+  // says how far in from the cell's hull the cloud begins, in its edge band (0 the hull .. 1 its heart)
+  STORM_BULGE_K: 0.3, STORM_BULGE0: 0.25, STORM_BULGE: 1.0, STORM_BULGE_FINE: 0.15, STORM_BULGE_SOFT: 0.1,
+  STORM_BULGE_LOOK: 600, STORM_BULGE_TURN: 5.0,   // m toward the Sun the bulges are asked again for which side of one a place is on, and how far that moves the turn
+  STORM_TURN: 0.2,          // how soft the turn from the lit side to the shade is (CELL_TURN before): a clean line
+  STORM_CAST_CELL: 550, STORM_CAST_ANVIL: 420, STORM_CAST_SKY: 0.55,   // the low cloud in a storm's shadow: m of tower and of anvil toward the Sun that take nearly all of it (the shade atlas's own two lengths), and the sky's light left under them
   STORM_DEEP: 1800,         // m of chord toward the Sun over which a tower is as dark as it gets (CELL_DEEP before)
+  STORM_RAIN: 0.22,         // the share of the sky's light a storm cell's rain shows (SHAFT_GREY under open sky): it falls in the storm's own shadow, darker than what stands behind it
   STORM_GROUND: 0.25,       // the share of the ground's light that comes up under a storm (GROUND_HALF before)
   CELL_HAZE: 0.3,           // the share of the air's veil a tower far off keeps (40 km and farther; all of it within half the reach)
   ROUND: 0.18, ROUND_K: 0.22,   // the light that comes round into a cloud from its sides, and how deep it reaches
@@ -111,3 +120,11 @@ export const STREAK_ACROSS = 15.3, STREAK_DOWN = 1.7;
 export const shaftStreakQJS = (upQ, rn, hn, fall) => { const k = rn * STREAK_ACROSS + hn * STREAK_DOWN - fall; return [upQ[0] * k, upQ[1] * k, upQ[2] * k]; };
 export const SHAFT_STREAK_GLSL = /* glsl */`
 vec3 shaftStreakQ(vec3 upQ, float rn, float hn, float fall) { return upQ * (rn * ${glf(STREAK_ACROSS)} + hn * ${glf(STREAK_DOWN)} - fall); }`;
+
+// THE TOWER'S BULGES in JS (the march's cloudCellDensity under the storm's look, sky/cloudVolume.js,
+// is the same lines in GLSL: change both; scripts/tower-sketch.mjs draws from this one).
+// e: the cell's own solidity at the place (cellShape.js cellDensity: 0 at its hull .. 1 in its
+// heart); b, m, nx: the broad, the middle and the fine reading of the cell's noise there.
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const stormBulgeThrJS = (b, m, nx) => Math.min(0.9, Math.max(0.03, K.STORM_BULGE0 + K.STORM_BULGE * (0.5 - b) + K.STORM_BULGE_FINE * (0.5 - m) + 0.1 * (0.5 - nx)));
+export const stormBulgeJS = (e, b, m, nx) => { const thr = stormBulgeThrJS(b, m, nx); return sstep(thr, thr + K.STORM_BULGE_SOFT, e); };

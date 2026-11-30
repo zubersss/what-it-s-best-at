@@ -57,7 +57,7 @@ import { localFrame } from '../core/ephemeris.js';
 import { makePassMaterial, fullscreenGeometry } from '../render/fullscreen.js';
 import { glslOnce, FIELD_GLSL } from '../weather/sky/format.js';
 import { HEAP_GLSL, SKY_FIELD_GLSL, SKY_V0, SKY_UNIFORMS } from './skyGlsl.js';
-import { CELL_GLSL, CELL_VEC4 } from '../weather/sky/cellShape.js';
+import { CELL_GLSL, ANVIL_GLSL, CELL_VEC4, ANVIL_MAX } from '../weather/sky/cellShape.js';
 
 // The atlas's numbers (the GLSL below and the JS twins are made from them; change them here).
 export const SHADE = Object.freeze({
@@ -78,6 +78,7 @@ export const SHADE = Object.freeze({
   WORLD_SAMPLES: 2,                 // and the world window's
   STRIPS: 16,                       // the world window's rows are redrawn this many frames apart
   RATE_WHOLE: 60,                   // above this many seconds of game time a second it is drawn whole
+  ANVIL_LEN: 420, ANVIL_LOOKS: 4, ANVIL_LOOKS_THIN: 2,   // m of a storm's anvil that takes nearly all the Sun; looks through it along the Sun's ray (thinned: the governor's 'clouds')
   CELL_LEN: 550,                    // m of a storm's tower that takes nearly all the Sun
   FOG_K: 0.004,                     // 1/m: how much of the Sun a metre of fog takes
   PROBE: 3,                         // texels read back for the figure and the things near it
@@ -441,6 +442,8 @@ ${SHADE_FRAME_GLSL}
 ${SKY_FIELD_GLSL}
 ${HEAP_GLSL}
 ${CELL_GLSL}
+${ANVIL_GLSL}
+uniform float uStormLook;      // 1: an anvil casts its shadow (0: as before, only the field's high cover)
 uniform sampler2D tClouds;     // the day's cloud map (the rule as the game draws it)
 uniform vec4 uCloud;           // x how dark the shadow is, y the cloud layer's radius (m), z the map's longitude shift (turns)
 uniform vec4 uCloudHeap;       // x 1 - the layer's cover, y the fair-weather cover, w 1: shade by the heaps
@@ -463,6 +466,25 @@ float shadeCells(vec3 P, vec3 toSun, float mu) {
   }
   return take;
 }
+// The share of the Sun the anvils take along the ray: an anvil is a kilometre and more of ice
+// 20 km wide, the darkest thing in its sky, and it reached the land only as the field's high
+// cover (seven tenths of the Sun left at most, no edge). A reject by its ball first (anvilChord),
+// then a few looks through its slab.
+float shadeAnvils(vec3 P, vec3 toSun) {
+  float len = 0.0;
+  int looks = uShadeLayer.y > 0.5 ? ${S.ANVIL_LOOKS} : ${S.ANVIL_LOOKS_THIN};
+  for (int k = 0; k < ${ANVIL_MAX}; k++) {
+    if (k >= uAnvilCount) break;
+    vec2 ch = anvilChord(k, P, toSun);
+    if (ch.y <= ch.x) continue;
+    float ds = (ch.y - ch.x) / float(looks);
+    for (int i = 0; i < ${S.ANVIL_LOOKS}; i++) {
+      if (i >= looks) break;
+      len += anvilDensity(k, P + toSun * (ch.x + (float(i) + 0.5) * ds)) * ds;
+    }
+  }
+  return 1.0 - exp(-len / ${glf(S.ANVIL_LEN)});
+}
 vec4 shadeChannels(vec3 P, vec3 toSun) {
   float r = length(P);
   vec3 up = P / r;
@@ -479,6 +501,7 @@ vec4 shadeChannels(vec3 P, vec3 toSun) {
     float fogTop = wxFogTop(c), deep = max(fogTop - wxCountry(c), 0.0);
     float soft = deep > 0.0 ? 1.0 - exp(-SHADE_FOG_K * deep / mu) : 0.0;
     if (uCellCount > 0) soft = 1.0 - (1.0 - soft) * (1.0 - shadeCells(P, toSun, mu));
+    if (uAnvilCount > 0 && uStormLook > 0.0) soft = 1.0 - (1.0 - soft) * (1.0 - uStormLook * shadeAnvils(P, toSun));
     s.x = max(s.x, shadeRaw(soft * SHADE_SHADOW));
     if (deep > 0.0) s.w = max(s.w, clamp(fogTop / SHADE_TOP_M, 0.0, 1.0));
     return s;
@@ -587,7 +610,7 @@ export class CloudShade {
       tClouds: sh.tClouds, uCloud: sh.uCloud, uCloudHeap: sh.uCloudHeap, uCloudVol: sh.uCloudVol,
       tCloudNoise: sh.tCloudNoise, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC, uSkyLow: SKY_UNIFORMS.uSkyLow,
-      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount,
+      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount, uStormLook: SKY_UNIFORMS.uStormLook,
       uShadeDraw: { value: new THREE.Vector4() },
       uShadeLayer: { value: new THREE.Vector4() },
     };
