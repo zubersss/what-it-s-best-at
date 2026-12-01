@@ -20,6 +20,10 @@ self.onmessage = (ev) => {
     } else if (m.type === 'ring') {
       // (no reply: jobs sent after this message are built with the new ring)
       hs.setRing(m.slot, m.raster ? { ...m.raster, data: new Int16Array(m.raster.buffer) } : null);
+    } else if (m.type === 'deform') {
+      // (no reply, as 'ring': the powers' deformations, the whole list or one more; every job
+      // sent after this message is built with it: terrain/height/deform.js, Terrain.deform)
+      if (m.list) hs.setDeforms(m.list); else if (m.rec) hs.addDeform(m.rec);
     } else if (m.type === 'cover') {
       hs.setCover(m.cover ? { ...m.cover, cls: new Uint8Array(m.cover.cls), tall: new Uint8Array(m.cover.tall), closed: new Uint8Array(m.cover.closed) } : null);
     } else if (m.type === 'trees') {

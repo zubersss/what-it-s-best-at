@@ -10,10 +10,17 @@ import { makeDetailTexture, makeStrataTexture } from './surfaceTextures.js';
 import { FACES, dirToFace } from './cubeSphere.js';
 import { RIVER_STRIDE } from './height/dem.js';
 import { TileRings, mosaicBox } from './tiles/tileRings.js';
+import { compileDeform, distanceTo, reachAt, reachUpTo, resolveDeform, plainDeform, floorOf } from './height/deform.js';
 
 const _focus = new THREE.Vector3(), _vel = new THREE.Vector3();
 const _rel = new THREE.Vector3(), _sphere = new THREE.Sphere(), _m = new THREE.Matrix4(), _p = new THREE.Matrix4();
 const FADE_MS = 600;       // how long a new chunk takes to settle from its parent's look into its own
+// The powers' deformations (height/deform.js; Terrain.deform): the patches a deformation touches
+// are built again and land together, when the whole set is ready or after DEFORM_WAIT_MS, at most
+// DEFORM_BURST in a frame (Terrain.deformBurst: the governor may take fewer); the log of changes
+// answers deformedSince for DEFORM_LOG of them.
+const DEFORM_WAIT_MS = 1500, DEFORM_BURST = 48, DEFORM_LOG = 256;
+const STALE_SUN = Object.freeze([]);       // a patch's baked shadow is out of date (not baked for any Sun)
 
 export class Terrain {
   constructor(world, rasters, hs, renderer) {
@@ -39,6 +46,12 @@ export class Terrain {
     // whose ground must be built again from the better data.
     this.ringSerial = 0; this.regions = []; this.lost = 0; this.ringBoxes = []; this.readyRefresh = []; this.staleData = 0;
     this.ringTex = null;
+    // The powers' deformations: a serial bumped at each change, a log of where they changed the
+    // ground (deformedSince), the deepest floor any of them made (the horizon cull), and the
+    // patches built again for them (_refreshDeforms).
+    this.deformSerial = 0; this.deformLog = []; this.deformLost = 0; this.deepest = world.terrain.minAltitude;
+    this.readyDeform = []; this.deformInFlight = 0; this.deformPending = 0; this.deformWaiting = 0; this._deformWaitAt = 0;
+    this.deformBurst = DEFORM_BURST;               // (lowered by the governor: a set lands over more frames, a frame takes in fewer)
     this.tiles = new TileRings({ onElevation: (slot, raster) => this.setRing(slot, raster), onPicture: (name, pic) => this.setRingPicture(name, pic) });
     this.lodScale = 1;
     this.maxChunks = CONFIG.MAX_RENDER_CHUNKS;     // lowered by the governor's terrain steps
@@ -53,6 +66,7 @@ export class Terrain {
     this.loadAlbedoMap(world);
     this.loadReliefMap(world);
     this.tiles.setWorld(world); this.worldAt = performance.now(); this.ringAt = [];
+    this._tellDeforms(hs);
   }
 
   _initMessage(world, rasters) {
@@ -91,6 +105,12 @@ export class Terrain {
     this.tiles.setWorld(world); this.worldAt = performance.now(); this.ringAt = [];
     this.lodScale = 1; this.idleFrames = 0;
     this.workers.reinit(this._initMessage(world, rasters));
+    // (the deformations of the world being left are its own: the log starts again, and whatever
+    // asked before this is out of date; the new world's are handed over by the powers, setDeforms)
+    this.deformLog.length = 0; this.deformLost = this.deformSerial; this.readyDeform.length = 0;
+    this.deformInFlight = 0; this.deformPending = 0; this.deformWaiting = 0; this._deformWaitAt = 0;
+    this._tellDeforms(hs);
+    this._deepestOf();
   }
 
   // The world's global brightness / colour map (surface.albedoMap), if it has one. Only
@@ -228,7 +248,13 @@ export class Terrain {
     // (All uploads happen here, at the start of a frame's work and before any of its
     // drawing: never in the middle of a render pass. See chunkPool.js.)
     if (this.readyShadows.length) {
-      for (const r of this.readyShadows) if (r.node.slot >= 0 && !r.node.dead) { this.pool.uploadShadow(r.node.slot, r.shadow); r.node.shadowSun = r.sun; this.rebakes = (this.rebakes || 0) + 1; }
+      for (const r of this.readyShadows) {
+        const n = r.node;
+        // (a shadow baked before a deformation that the patch has since been built again for is older than what it has)
+        if (n.slot < 0 || n.dead || (r.ask || 0) < (n.deformBuilt || 0)) continue;
+        this.pool.uploadShadow(n.slot, r.shadow); this.rebakes = (this.rebakes || 0) + 1;
+        n.shadowSun = (n.shadowDirty || 0) > (r.ask || 0) ? STALE_SUN : r.sun;
+      }
       this.readyShadows.length = 0;
     }
     if (this.ready.length && !(this.pace === 2 && this.frame % 2)) {
@@ -242,6 +268,17 @@ export class Terrain {
     if (this.readyRefresh.length && (this.readyRefresh.length >= 12 || this.now - (this._burstAt || 0) > 500)) {
       this._burstAt = this.now;
       for (let k = 0; k < 16 && this.readyRefresh.length; k++) this._uploadRefresh(this.readyRefresh.shift());
+    }
+    // Ground built again for a power's deformation lands as one set (a patch built again beside
+    // one not yet, across a crater's wall 100 m high, would be a hole in the ground): once nothing
+    // of the set is still on its way, or after DEFORM_WAIT_MS, nearest first.
+    if (this.readyDeform?.length) {
+      if (!this._deformWaitAt) this._deformWaitAt = this.now;
+      if ((!(this.deformWaiting > 0) && !(this.deformInFlight > 0)) || this.now - this._deformWaitAt > DEFORM_WAIT_MS) {
+        this.readyDeform.sort((a, b) => a.node.dist - b.node.dist);
+        for (let k = 0, n = this.deformBurst || DEFORM_BURST; k < n && this.readyDeform.length; k++) this._uploadDeform(this.readyDeform.shift());
+        if (!this.readyDeform.length) this._deformWaitAt = 0;
+      }
     }
     this._setSun(sunDir, sunHalf);
     const cam = this._cam.copy(rig.pos), R = this.radius;
@@ -259,7 +296,8 @@ export class Terrain {
     this._focus = focus;
     if (focus) { const fl = focus.length(); this._focusDir[0] = focus.x / fl; this._focusDir[1] = focus.y / fl; this._focusDir[2] = focus.z / fl; this._focusAlt = fl - R; }
     this.tiles.update(cam, this._camAlt, vel, this.dest);
-    const Ro = R + this.world.terrain.minAltitude;
+    // (the lowest the ground can be: the world's lowest, or the deepest floor a power has dug)
+    const Ro = R + Math.min(this.world.terrain.minAltitude, this.deepest ?? Infinity);
     this._Ro2 = Ro * Ro;
     this._horizonCam = Math.sqrt(Math.max(0, camLen * camLen - this._Ro2));
 
@@ -314,11 +352,12 @@ export class Terrain {
     this.farDistance = far;
 
     this.stalled = false;
+    this._refreshDeforms();
     this._dispatch();
     this._refresh();
     this._rebakeShadows();
     // Idle = nothing left to build, or nothing more can be built (pool exhausted).
-    this.idleFrames = (this.workers.busy === 0 && this.ready.length === 0 && this.readyRefresh.length === 0 && this.staleData === 0 && this.staleShadows === 0 && this.readyShadows.length === 0 && this.fading === 0 && (this.wanted.length === 0 || this.stalled)) ? this.idleFrames + 1 : 0;
+    this.idleFrames = (this.workers.busy === 0 && this.ready.length === 0 && this.readyRefresh.length === 0 && this.staleData === 0 && this.staleShadows === 0 && this.readyShadows.length === 0 && this.fading === 0 && !(this.deformPending > 0) && !(this.readyDeform?.length) && (this.wanted.length === 0 || this.stalled)) ? this.idleFrames + 1 : 0;
     if (this.frame % 240 === 0) for (const root of this.roots) this._prune(root);
   }
 
@@ -423,7 +462,7 @@ export class Terrain {
       const slot = this._reserveSlot();
       if (slot < 0) { if (node.prio < 400 || node.prio >= 1000) this.stalled = true; break; }          // (ground built ahead of need does not count as running out)
       node.loading = true; node.reserved = slot;
-      node.shadowSun = this._bakeSun; node.serial = this.ringSerial; node.box = null;
+      node.shadowSun = this._bakeSun; node.serial = this.ringSerial; node.box = null; node.deformAsk = this.deformSerial || 0;
       const epoch = this.epoch;
       this.workers.run({ type: 'chunk', face: node.face, level: node.level, ix: node.ix, iy: node.iy, sun: this._bakeSun, sunHalf: this._sunHalf })
         .then((res) => { if (epoch === this.epoch) this._onChunk(node, res); })
@@ -448,9 +487,9 @@ export class Terrain {
         this.staleShadows++;
         if (!this.workers.idle) continue;
         node.shadowBusy = true;
-        const want = sun, epoch = this.epoch, n = node;
+        const want = sun, epoch = this.epoch, n = node, ask = this.deformSerial || 0;
         this.workers.run({ type: 'shadow', face: n.face, level: n.level, ix: n.ix, iy: n.iy, sun: want, sunHalf: this._sunHalf })
-          .then((res) => { n.shadowBusy = false; if (epoch === this.epoch && n.slot >= 0 && !n.dead) this.readyShadows.push({ node: n, shadow: res.shadow, sun: want }); })
+          .then((res) => { n.shadowBusy = false; if (epoch === this.epoch && n.slot >= 0 && !n.dead) this.readyShadows.push({ node: n, shadow: res.shadow, sun: want, ask }); })
           .catch((e) => { n.shadowBusy = false; console.error(e); });
       }
     }
@@ -531,6 +570,194 @@ export class Terrain {
     u.uRingColour.value.set(pic.tx / n - 0.5, Math.PI * (1 - 2 * pic.ty / n), n / tiles, 1);
   }
 
+  // --- the powers' deformations (height/deform.js; docs/briefs/powers.md, section 6.C) ------------
+  // One more deformation (a record of powers/scars.js, as Scars.deform returned it): where water
+  // floods it and how deep it goes are worked out once, here, from the ground as it is now
+  // (written into the record: rec.flood, rec.low), then the page's height function takes it (the
+  // walker, the aim, everything placed on the ground ask it at once) and every worker is told
+  // before any job sent after this. The patches it touches are built again (nearest first, the set
+  // landing together), and the land's shadow is baked again down-Sun of it. Returns the record.
+  deform(rec) {
+    if (!rec || !this.hs?.addDeform) return rec;
+    resolveDeform(this.hs, rec, this.world);
+    const gone = this.hs.addDeform(rec);                 // (beyond the pool the oldest springs back)
+    const msg = { type: 'deform', rec: plainDeform(rec) };
+    this.workers.tell(() => [msg]);
+    this._deformChanged(gone ? [rec, gone] : [rec]);
+    return rec;
+  }
+
+  // The whole list at once (a world's record handed back after a hand-over, or cleared): every
+  // patch that one of the old or the new list touches is built again.
+  setDeforms(list) {
+    list = list || [];
+    if (!this.hs?.setDeforms) return;
+    const old = this.hs.deforms;
+    // (the same records in the same order: nothing to do; after a hand-over setWorld has told the workers)
+    if (old.length === list.length && old.every((r, i) => r === list[i])) { this._deepestOf(); return; }
+    for (const r of list) if (r.flood === undefined || r.low === undefined) resolveDeform(this.hs, r, this.world);
+    this.hs.setDeforms(list);
+    this.workers.tell(() => [{ type: 'deform', list: list.map(plainDeform) }]);
+    const keep = new Set(list), changed = [...old.filter((r) => !keep.has(r)), ...list.filter((r) => !old.includes(r))];
+    if (changed.length) this._deformChanged(changed);
+    else this._deepestOf();
+  }
+
+  // Has a deformation newer than `serial` (a value of this.deformSerial read before) changed the
+  // ground within `radius` metres of `centre` ([x, y, z] or a Vector3, planet metres)? For what is
+  // placed on the ground (trees, rocks, grass): placed again there, and only there.
+  deformedSince(serial, centre, radius = 0) {
+    if (!(this.deformSerial > serial)) return false;
+    if (!(serial >= this.deformLost)) return true;           // (older than what the log remembers)
+    const x = centre.x ?? centre[0], y = centre.y ?? centre[1], z = centre.z ?? centre[2], l = Math.hypot(x, y, z) || 1;
+    for (let i = this.deformLog.length - 1; i >= 0; i--) {
+      const e = this.deformLog[i];
+      if (e.serial <= serial) break;
+      if (e.all || distanceTo(e.it, x / l, y / l, z / l) < radius + e.reach) return true;
+    }
+    return false;
+  }
+
+  // Ground on screen still waiting to be built again for a deformation (screenshot mode waits on it).
+  get deformBusy() { return this.deformPending > 0 || this.readyDeform.length > 0 || this.deformInFlight > 0; }
+
+  // The page's list to every worker (a new world, or workers just made: they start with none).
+  _tellDeforms(hs) {
+    const list = hs?.deforms || [];
+    if (list.length) this.workers.tell(() => [{ type: 'deform', list: list.map(plainDeform) }]);
+  }
+
+  // The deepest floor any deformation has made (for the horizon cull), never under the world's floor.
+  _deepestOf() {
+    let d = this.world.terrain.minAltitude;
+    for (const r of this.hs?.deforms || []) if (typeof r.low === 'number' && r.low < d) d = r.low;
+    this.deepest = Math.max(d, floorOf(this.world));
+  }
+
+  // These records have changed the ground: the log, the patches to build again, the shadows.
+  _deformChanged(recs) {
+    const R = this.radius, floor = floorOf(this.world), its = [];
+    for (const r of recs) { const it = compileDeform(r, R, floor); if (it) its.push(it); }
+    if (!its.length) return;
+    const serial = ++this.deformSerial;
+    if (its.length > 64) this.deformLog.push({ serial, all: true });
+    // (how far it changed the ground for what is placed on it: at any detail up to 64 m, the trees' and the rocks' and the grass's)
+    else for (const it of its) this.deformLog.push({ serial, it, reach: Math.max(reachAt(it, 0) * 1.2, reachUpTo(it, 64)) + 2 });
+    while (this.deformLog.length > DEFORM_LOG) this.deformLost = this.deformLog.shift().serial;
+    const sun = this._bakeSun, slots = this.pool.slots;
+    for (let i = 0; i < slots.length; i++) {
+      const n = slots[i].node;
+      if (!n || n.dead) continue;
+      let touched = false, shade = false;
+      for (const it of its) {
+        if (this._touches(it, n)) { touched = true; break; }
+        if (!shade && sun && this._downSun(it, n, sun)) shade = true;
+      }
+      // (built again: its own shadow comes with it; drawn, it counts as waiting at once)
+      if (touched) { n.deformStale = serial; if (n.drawnAt >= this.frame - 2) this.deformPending++; }
+      // (only its shadow: the land between it and the Sun has changed)
+      else if (shade) { n.shadowDirty = serial; n.shadowSun = STALE_SUN; }
+    }
+    this._deepestOf();
+  }
+
+  // Does a deformation change the ground of this patch (at the patch's own detail)?
+  _touches(it, n) {
+    const reach = reachAt(it, 2 * n.edge / CONFIG.NORMAL_RES);
+    if (reach <= 0) return false;
+    const c = n.center, l = c.length() || 1;
+    return distanceTo(it, c.x / l, c.y / l, c.z / l) < reach + n.radius + 0.05 * n.edge + 2;
+  }
+
+  // Can the change throw a shadow on this patch, or take one away from it? It lies between the
+  // patch and the Sun, no further than a ray from the lowest ground there can be rises to the
+  // changed ground's height (the land may fall away down-Sun: a patch far below sees the change
+  // as a high wall), within the shadow rays' range.
+  _downSun(it, n, sun) {
+    const R = this.radius, seg = it.mx !== undefined, rec = it.rec;
+    const cx = seg ? it.mx : it.qx, cy = seg ? it.my : it.qy, cz = seg ? it.mz : it.qz, cl = Math.hypot(cx, cy, cz);
+    const ux = cx / cl, uy = cy / cl, uz = cz / cl, mu = sun[0] * ux + sun[1] * uy + sun[2] * uz;
+    if (mu < -0.05) return false;                                     // (night there: all shadow anyway)
+    const range = this.world.terrain.shadowRange ?? 150000;
+    const len = (p) => (p ? Math.hypot(p[0] ?? p.x, p[1] ?? p.y, p[2] ?? p.z) - R : 0);
+    const high = (seg ? Math.max(len(rec.a), len(rec.b)) : len(rec.at)) + (it.raise || 0);
+    const drop = Math.max(0, high - Math.min(this.world.terrain.minAltitude, this.deepest ?? Infinity)) + it.dz + 50;
+    const tanE = mu / Math.sqrt(Math.max(1e-6, 1 - mu * mu)), L = Math.min(range, drop / Math.max(0.02, tanE));
+    let hx = sun[0] - ux * mu, hy = sun[1] - uy * mu, hz = sun[2] - uz * mu; const hl = Math.hypot(hx, hy, hz);
+    if (hl < 1e-6) return false;                                      // (the Sun straight overhead: shadows fall under things)
+    hx /= hl; hy /= hl; hz /= hl;
+    const c = n.center, l = c.length() || 1, k = R / l;
+    const rx = c.x * k - ux * R, ry = c.y * k - uy * R, rz = c.z * k - uz * R;
+    const along = -(rx * hx + ry * hy + rz * hz);
+    const sx = uy * hz - uz * hy, sy = uz * hx - ux * hz, sz = ux * hy - uy * hx, across = Math.abs(rx * sx + ry * sy + rz * sz);
+    // (how far it reaches as the rays see it: at the patch's own detail near by, at the rays' coarser one far off)
+    const reach = Math.max(reachAt(it, 2 * n.edge / CONFIG.NORMAL_RES), reachAt(it, 0.12 * Math.max(0, along))) + (seg ? it.half : 0) + n.radius;
+    return along > -reach && along < L + reach && across < reach;
+  }
+
+  // A patch just built or built again: did a deformation reach the workers after it was asked for?
+  // Then it is built again (it touches the patch), or its shadow baked again (it lies up-Sun).
+  _deformCheck(n) {
+    const b = n.deformBuilt || 0;
+    if (!(this.deformSerial > b)) return;
+    if (b < (this.deformLost || 0)) { n.deformStale = this.deformSerial; return; }
+    const sun = this._bakeSun;
+    for (let i = this.deformLog.length - 1; i >= 0; i--) {
+      const e = this.deformLog[i];
+      if (e.serial <= b) break;
+      if (e.all || this._touches(e.it, n)) { n.deformStale = this.deformSerial; return; }
+      if (sun && this._downSun(e.it, n, sun)) { n.shadowDirty = Math.max(n.shadowDirty || 0, e.serial); n.shadowSun = STALE_SUN; }
+    }
+  }
+
+  // Builds again, nearest first, the patches on screen (and the parents they blend into) that a
+  // deformation has touched since they were built. Before any other job: a crater at the
+  // traveller's feet is the most visible change there is. Loaded patches not on screen wait until
+  // they are drawn; patches not loaded are built right when they are asked for.
+  _refreshDeforms() {
+    this.deformPending = 0; this.deformWaiting = 0;
+    if (!this.deformSerial) return;
+    const slots = this.pool.slots, list = this._defList || (this._defList = []);
+    list.length = 0;
+    for (let i = 0; i < slots.length; i++) {
+      const n = slots[i].node;
+      if (!n || n.dead || !(n.deformStale > (n.deformBuilt || 0)) || !(n.drawnAt >= this.frame - 2)) continue;
+      this.deformPending++;
+      // (not while a build of it is on its way, nor when one for the latest change waits to land)
+      if (!n.refreshBusy && !(n.deformAsked >= n.deformStale)) list.push(n);
+    }
+    if (!list.length) return;
+    list.sort((a, b) => a.dist - b.dist);
+    let k = 0;
+    for (; k < list.length && this.workers.idle; k++) {
+      const node = list[k], epoch = this.epoch, sun = this._bakeSun, ask = this.deformSerial;
+      const job = this.workers.run({ type: 'chunk', face: node.face, level: node.level, ix: node.ix, iy: node.iy, sun, sunHalf: this._sunHalf });
+      if (!job) break;
+      // (it sees every map ring told to the workers so far, as well: up to date for those too)
+      node.refreshBusy = true; node.serial = this.ringSerial; node.deformAsked = ask; this.deformInFlight++;
+      job.then((res) => {
+        node.refreshBusy = false;
+        if (epoch !== this.epoch) return;
+        this.deformInFlight--;
+        if (node.slot >= 0 && !node.dead) this.readyDeform.push({ node, res, sun, ask }); else node.deformAsked = 0;
+      }).catch((e) => { node.refreshBusy = false; node.deformAsked = 0; if (epoch === this.epoch) this.deformInFlight--; console.error(e); });
+    }
+    this.deformWaiting = list.length - k;
+  }
+
+  // A patch built again for a deformation takes its old place.
+  _uploadDeform(r) {
+    const node = r.node, res = r.res;
+    if (node.slot < 0 || node.dead || r.ask < (node.deformBuilt || 0)) return;
+    this.pool.upload(node.slot, res);
+    this.uploads++;
+    node.center.set(res.center[0], res.center[1], res.center[2]);
+    node.radius = res.radius; node.minH = res.minH; node.maxH = res.maxH;
+    node.shadowSun = (node.shadowDirty || 0) > r.ask ? STALE_SUN : r.sun; node.box = null;
+    node.deformBuilt = r.ask; this._deformCheck(node);
+    this.buildMs += res.ms; this.built++;
+  }
+
   // Does ground built at `node.serial` lie where a later ring changed the heights?
   _stale(node) {
     const ser = node.serial || 0;
@@ -597,12 +824,12 @@ export class Terrain {
       }
       first = false;
       if (!best || hold || !this.workers.idle) return;
-      const node = best, epoch = this.epoch, serial = this.ringSerial, sun = this._bakeSun;
+      const node = best, epoch = this.epoch, serial = this.ringSerial, sun = this._bakeSun, ask = this.deformSerial || 0;
       // (it counts as up to date from now on: its new build is on the way, and asking again
       // while that waits to be uploaded built the same ground over and over)
       node.refreshBusy = true; node.serial = serial; this.staleData--;
       this.workers.run({ type: 'chunk', face: node.face, level: node.level, ix: node.ix, iy: node.iy, sun, sunHalf: this._sunHalf })
-        .then((res) => { node.refreshBusy = false; if (epoch === this.epoch && node.slot >= 0 && !node.dead) this.readyRefresh.push({ node, res, serial, sun }); })
+        .then((res) => { node.refreshBusy = false; if (epoch === this.epoch && node.slot >= 0 && !node.dead) this.readyRefresh.push({ node, res, serial, sun, ask }); })
         .catch((e) => { node.refreshBusy = false; console.error(e); });
     }
   }
@@ -613,12 +840,14 @@ export class Terrain {
   // Ground built again from better maps takes its old place.
   _uploadRefresh(r) {
     const node = r.node, res = r.res;
-    if (node.slot < 0 || node.dead) return;
+    // (built before a deformation the patch has since been built again for: older than what it has)
+    if (node.slot < 0 || node.dead || (r.ask || 0) < (node.deformBuilt || 0)) return;
     this.pool.upload(node.slot, res);
     this.uploads++;
     node.center.set(res.center[0], res.center[1], res.center[2]);
     node.radius = res.radius; node.minH = res.minH; node.maxH = res.maxH;
-    node.shadowSun = r.sun; node.box = null;
+    node.shadowSun = (node.shadowDirty || 0) > (r.ask || 0) ? STALE_SUN : r.sun; node.box = null;
+    node.deformBuilt = r.ask || 0; this._deformCheck(node);
     this.buildMs += res.ms; this.built++;
   }
 
@@ -638,6 +867,8 @@ export class Terrain {
     const frac = (x) => ((x % DETAIL_PERIOD) + DETAIL_PERIOD) % DETAIL_PERIOD;
     s.detail[0] = frac(node.a0 * K); s.detail[1] = frac(node.b0 * K); s.detail[2] = node.size * K;
     s.morphX = 1e15; s.fade = 0;
+    // (a deformation told to the workers after this patch was asked for is not in it)
+    node.deformBuilt = node.deformAsk || 0; this._deformCheck(node);
     this.buildMs += res.ms; this.built++;
   }
 

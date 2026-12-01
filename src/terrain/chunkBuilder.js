@@ -106,7 +106,10 @@ export class ChunkBuilder {
     const dir = this.dir;
     let minH = Infinity, maxH = -Infinity;
     faceToDir(face, a0 + size / 2, b0 + size / 2, dir);
-    hs.prepare(dir[0], dir[1], dir[2], edge * 0.76);
+    // (a power has changed the ground's shape here, on a patch of this detail: see the skirts; the
+    // samples reach 0.716 of the edge from the middle, Terrain._touches asks at least as far)
+    hs.prepare(dir[0], dir[1], dir[2], edge * 0.76, minWL);
+    const deformed = (hs.deformsPrepared || 0) > 0 && !!hs.deformedNear?.(dir[0], dir[1], dir[2], edge * 0.72, minWL);
     for (let j = 0; j < M; j++) {
       const b = b0 + (j - 1) / NR * size;
       for (let i = 0; i < M; i++) {
@@ -167,8 +170,19 @@ export class ChunkBuilder {
       verts[v * 4 + 3] = hv[v]; morph[v] = level > 0 ? hp[v] - hv[v] : 0;
       const d2 = x * x + y * y + z * z; if (d2 > radius2) radius2 = d2;
     }
-    // Skirts hang below the four edges to hide LOD seams.
-    const skirt = edge * 0.1 + 1;
+    // Skirts hang below the four edges to hide LOD seams. Where a power has changed the ground's
+    // shape (a crater's wall, a canyon 1 km deep), a coarser neighbour can lie far below this
+    // patch's edge (it has the wall where this one has its foot, or no wall at all while it is
+    // being built again): there they hang as far again as the heights along the edges range.
+    let skirt = edge * 0.1 + 1;
+    if (deformed) {
+      let lo = Infinity, hi = -Infinity;
+      for (let k = 0; k < V; k++) {
+        const a = hv[k], b = hv[G * V + k], c = hv[k * V], d = hv[k * V + G];
+        lo = Math.min(lo, a, b, c, d); hi = Math.max(hi, a, b, c, d);
+      }
+      skirt += hi - lo;
+    }
     let o = V * V;
     for (let e = 0; e < 4; e++) for (let k = 0; k < V; k++, o++) {
       const i = e === 0 || e === 1 ? k : e === 2 ? 0 : G, j = e === 0 ? 0 : e === 1 ? G : k;
