@@ -160,8 +160,13 @@ const START = dirOf(haven.scene.start.lat, haven.scene.start.lon);
   for (let k = -3; k <= 3; k++) { const v = d(off(u0, k * 20, 7)); if (v <= -6 + 1e-9 && v >= -10 - 1e-9) onLine++; if (d(off(u0, k * 20 + 10, 10)) === 0) between++; }
   const it = compileDeform({ kind: 'lattice', at: pt(u0, g0), radius: 200, spacing: 20, width: 4, depth: 10, angle: 0 }, R, floorOf(haven));
   check('B7 a lattice: its gashes 6 to 10 m deep on its lines, nothing between them, its mean what it says', onLine === 7 && between === 7 && Math.abs(sum / n + 10 * it.mean) < 10 * it.mean * 0.1, `${onLine}/7 on a line, ${between}/7 between, mean ${(sum / n).toFixed(3)} against ${(-10 * it.mean).toFixed(3)}`);
+  // a lattice of wide gashes (Myriad Swords at full charge: 14 m every 30 m) is whole at full detail
+  hs.setDeforms([{ kind: 'lattice', at: pt(u0, g0), radius: 400, spacing: 30, width: 14, depth: 40, angle: 0, flood: null, low: 0 }]);
+  let wOn = 0, wOff = 0;
+  for (let k = -3; k <= 3; k++) { const v = d(off(u0, k * 30, 15)); if (v <= -24 + 1e-6 && v >= -40 - 1e-6) wOn++; if (d(off(u0, k * 30 + 15, 15)) === 0) wOff++; }
+  check('B7b a lattice of wide gashes (14 m every 30 m): whole at full detail, nothing between its gashes', wOn === 7 && wOff === 7, `${wOn}/7 on a line, ${wOff}/7 between`);
   // the floor
-  const deep = { kind: 'crater', at: pt(u0, g0), radius: 500, depth: 3000, rim: 0 };
+  const deep ={ kind: 'crater', at: pt(u0, g0), radius: 500, depth: 3000, rim: 0 };
   resolveDeform(hs, deep, haven); hs.setDeforms([deep]);
   check(`B8 the floor: a crater 3 km deep on ground ${g0.toFixed(0)} m up stops at ${floorOf(haven)} m (FLOOR_MIN ${FLOOR_MIN}), and says so (low)`, Math.abs(hs.height(...u0, 0.5) - floorOf(haven)) < 1e-9 && floorOf(haven) === FLOOR_MIN && deep.low === floorOf(haven) && hs.waterDepth === 0, `${hs.height(...u0, 0.5).toFixed(2)} m, low ${deep.low}, water ${hs.waterDepth}`);
   lap('B');

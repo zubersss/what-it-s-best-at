@@ -327,7 +327,9 @@ export function bedAfter(it, x, y, z, px, py, pz, bed, mw, out) {
       const X = dx * it.e1x + dy * it.e1y + dz * it.e1z, Y = dx * it.e2x + dy * it.e2y + dz * it.e2z, r = Math.hypot(X, Y);
       if (r >= it.Rr) return bed;
       const band = Math.min(it.Rr, Math.max(1.5 * it.sp, 0.08 * it.Rr, 0.6 * mw)), wd = 1 - smoothstep(it.Rr - band, it.Rr, r);
-      const we = it.w > 0.75 * mw ? it.w : 0.75 * mw, t = smoothstep(0.35, 0.7, we / it.sp), M = it.D * it.mean;
+      // (handed over to the mean as the widening brings the gashes together: from their own width
+      // or 0.35 of the spacing, whichever is wider, so a lattice is whole at full detail)
+      const we = it.w > 0.75 * mw ? it.w : 0.75 * mw, t0 = Math.max(0.35, it.w / it.sp), t = smoothstep(t0, t0 + 0.3, we / it.sp), M = it.D * it.mean;
       let dig = M, dv = M * dss(it.Rr - band, it.Rr, r);
       if (t < 1) {
         const hw = we / 2, wall = WALL * hw, De = it.D * it.w / we;

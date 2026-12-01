@@ -10,7 +10,7 @@ import { makeDetailTexture, makeStrataTexture } from './surfaceTextures.js';
 import { FACES, dirToFace } from './cubeSphere.js';
 import { RIVER_STRIDE } from './height/dem.js';
 import { TileRings, mosaicBox } from './tiles/tileRings.js';
-import { compileDeform, distanceTo, reachAt, resolveDeform, plainDeform, floorOf } from './height/deform.js';
+import { compileDeform, distanceTo, reachAt, reachUpTo, resolveDeform, plainDeform, floorOf } from './height/deform.js';
 
 const _focus = new THREE.Vector3(), _vel = new THREE.Vector3();
 const _rel = new THREE.Vector3(), _sphere = new THREE.Sphere(), _m = new THREE.Matrix4(), _p = new THREE.Matrix4();
@@ -641,7 +641,8 @@ export class Terrain {
     if (!its.length) return;
     const serial = ++this.deformSerial;
     if (its.length > 64) this.deformLog.push({ serial, all: true });
-    else for (const it of its) this.deformLog.push({ serial, it, reach: Math.max(reachAt(it, 0) * 1.2, reachAt(it, 32)) + 2 });
+    // (how far it changed the ground for what is placed on it: at any detail up to 64 m, the trees' and the rocks' and the grass's)
+    else for (const it of its) this.deformLog.push({ serial, it, reach: Math.max(reachAt(it, 0) * 1.2, reachUpTo(it, 64)) + 2 });
     while (this.deformLog.length > DEFORM_LOG) this.deformLost = this.deformLog.shift().serial;
     const sun = this._bakeSun, slots = this.pool.slots;
     for (let i = 0; i < slots.length; i++) {
