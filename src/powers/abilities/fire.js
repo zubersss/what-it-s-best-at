@@ -278,10 +278,11 @@ class Inferno extends Ability {
     ctx.particles.burst({ kind: 'ember', at, radius: 0.3 * r, upward: 15, spread: 15, count: Math.round(150 + 300 * k), life: [2, 6], birth: 3 });
     // the mushroom as two clouds, a stem and a cap s.plume high over the ground; the hole 2 r wide, a glow on the clouds
     const h0 = len(at) - ctx.R;
-    ctx.sky?.cell?.({ at, radius: 0.06 * r + 60, base: h0 + 0.3 * r, top: h0 + 0.75 * s.plume, tint: [0.42, 0.38, 0.34], life: 300, grow: 6 });   // (a stem 540 m wide from the ground was a dark wall before the eye)
+    // (a blast at a tap has no stem: a tube 2 km tall over a blast 60 m round was a pillar of light)
+    if (r >= 150) ctx.sky?.cell?.({ at, radius: 0.06 * r + 60, base: h0 + 0.3 * r, top: h0 + 0.75 * s.plume, tint: [0.42, 0.38, 0.34], life: 300, grow: 6 });   // (a stem 540 m wide from the ground was a dark wall before the eye)
     ctx.sky?.cell?.({ at, radius: 0.6 * r + 600, base: h0 + 0.6 * s.plume, top: h0 + s.plume, tint: [0.35, 0.31, 0.28], life: 300, grow: 8 });
     ctx.sky?.hole?.({ at, radius: 0.5 * s.cloudHoleK * r, life: 300, grow: 8 });
-    ctx.sky?.glow?.({ at: along(at, up, 600), radius: 2500, strength: 1.5, colour: [1, 0.55, 0.2], life: 6 });
+    ctx.sky?.glow?.({ at: along(at, up, 600), radius: 2500, strength: 0.4 + 1.1 * k, colour: [1, 0.55, 0.2], life: 6 });
     ctx.fx.shimmer?.({ at: along(at, up, 0.2 * r), radius: 0.25 * r, strength: 0.0008, life: 10 });     // (over the fireball only: across the whole view it wobbled the picture and the figure)
     sound(ctx, 'explosion', 1 + k, at);
     sound(ctx, 'rumble', 0.5 + 0.5 * k, at);
