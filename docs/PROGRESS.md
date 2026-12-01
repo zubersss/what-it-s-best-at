@@ -36,6 +36,22 @@ foliage) stay where they stopped; none of them was restarted.
   the app's wiring (governor steps, cost-test rows, the big benchmark's run), then **phase B**:
   the sixteen abilities, one builder a power; then pictures (one browser at a time here), a cold
   review, and the link.
+- **Merged so far** (2026-12-01 00:40 UTC): parts E trees (429f1ca), D the damage map, the
+  ground's marks and the water (5dbd78d), G effects and things thrown (40ba8de), A controls and the
+  manager (27b4830), C the ground's shape (a594c94), B the character (2e6b425); each wired into the
+  app as its report asked; the governor's five powers steps (family `powers`), the cost-test row
+  and group, the benchmark's powers route (`bench=havenpowers`, big benchmark run G). Two fixes
+  made at the join: a thrown tree's make answers -1 when full (the bodies took it for a slot) and
+  a whole uprooted tree was handed over as "cut at 0 m" (kept standing). Still building: H the sky,
+  F grass, leaves and rocks.
+- **Phase B on machines of their own** (the owner: "You can use different session if it makes your
+  work less complicated"): the three paused helper sessions of the old work were closed (their
+  branches hold everything: wood-roof eb960e3, sky-storm 895201d, foliage 0bc77fa) and three new
+  ones started from docs/briefs/powers-abilities.md: wind and fire `session_01XG1DZ6HcgucvhEQpwoVy5m`
+  (`ccr-aa39490a-powers-windfire`), gravity `session_01XG1DZ5bSDaT7CbrgMDTZ34`
+  (`ccr-aa39490a-powers-gravity`), the sword `session_01XG1DZ7MwBSsB8A66aNdhNo`
+  (`ccr-aa39490a-powers-sword`). Each builds its abilities, tests them in Node and pictures them
+  on its own machine.
 
 ### Sent 2026-11-30: "a link to everything done so far merged at top quality" (read this first)
 
