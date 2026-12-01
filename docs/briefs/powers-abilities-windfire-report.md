@@ -30,8 +30,8 @@ from `s`, randomness only from `ctx.random()`, time only from `dt`. `src/powers/
   40 thrown in any 6 s); a funnel cloud (`sky.cell`, funnel) over it moving with it, a hole in the
   clouds where it ends; the tornado loop sound; it fades over 2 s.
 - *Cyclone*: `lean` out (amount 1, disc r, growing over 2 s), `press` out (heals 40 s), the eye
-  (half the inner third) torn bare (`gone`); a lit wall of dust (`fx.ring`, dust) and a thin jade
-  line racing out; dust thrown up along the front ten times a second; the trees of the inner third
+  (half the inner third) torn bare (`gone`) as the front reaches it; a lit wall of dust (`fx.ring`, dust)
+  racing out; dust thrown up along the front ten times a second (bigger and denser at full charge); the trees of the inner third
   thrown outward as the front reaches them (at most 40); a clear eye in the clouds 3 r wide (life
   300 s); rings on water; a faint jade flash; gust sound; shake by distance.
 
@@ -69,6 +69,8 @@ from `s`, randomness only from `ctx.random()`, time only from `dt`. `src/powers/
 ## Behaviour changes
 
 - The eight wind and fire abilities replace their placeholders.
+- The inferno at a small charge (r under 150 m) has no mushroom stem; its glow on the clouds grows
+  with the charge (0.4 to 1.5).
 - Screenshot casts happen when the scene is in, not at frame 2 (all powers' pictures).
 
 ## Tests
@@ -84,21 +86,40 @@ from `s`, randomness only from `ctx.random()`, time only from `dt`. `src/powers/
 ## Pictures (`docs/shots/powers/wind/`, `.../fire/`)
 
 Taken from frozen builds at the phone's shape (880 x 412, dsf 1.25), over the wood by the lake at
-lat -58.68, lon 26.99, t=4 (at the opening hour that wood lies in mist), `hero=1`.
+lat -58.68, lon 26.99, t=4 (at the opening hour that wood lies in mist), `hero=1`. A full set
+(cast, strike, after, from the air, at a tap) for the strongest ability of each power; a strike
+picture for each of the others (a picture here takes 25 to 35 minutes).
 
-- Cyclone (wind's strongest): `cyclone_1_cast` (0.3 s: the eye torn bare, the first trees lifting),
-  `cyclone_2_strike` (1.4 s: the wood felled outward in streaks, a ring of trees in the air, dust),
-  `cyclone_3_after` (6 s: the felled ring round the bare eye, dust drifting off), `cyclone_4_air`,
+- Cyclone: `cyclone_1_cast` (0.3 s: the first trees lifting), `cyclone_2_strike` (1.4 s: the wood
+  felled outward in streaks, a ring of trees in the air, dust), `cyclone_3_after` (6 s: the felled
+  ring round the bare eye, dust drifting off), `cyclone_4_air` (900 m over a closed wood, 2.2 s),
   `cyclone_5_tap` (charge 0.15).
-- Judged by looking: the felled wood reads at once from 200 m. From 1.4 km up a tree laid flat
-  is drawn like a standing one (the trees seen from above, part E), so the felled ring is lost
-  there; the air view was taken again from 600 m.
-- Fixed after looking: the eye was torn bare before the front reached it (now it grows with the
-  front); a line of light for the front glared white over the lake and hid under the canopy on land
-  (removed: the dust carries the front).
+- Inferno: `inferno_1_cast` (0.15 s: the white flash), `inferno_2_strike` (1.5 s: the fireball, the
+  shock's dust wall, the wood burning), `inferno_3_after` (11 s: the burnt disc, the column and the
+  mushroom), `inferno_4_air` (1.5 km), `inferno_5_tap` (charge 0.15).
+- Strikes: `gale_strike`, `blade_strike`, `tornado_strike`, `fireball_strike`, `stream_strike`,
+  `firestorm_strike`.
+
+Judged by looking, and fixed after it:
+- the cyclone's eye was torn bare before the front reached it (now it grows with the front); a line
+  of light for its front glared white over the lake and hid under the canopy on land (removed: the
+  dust carries the front); from 900 m its dust was thin (made bigger and denser while it grows);
+- the inferno's heat shimmer wobbled the whole picture (now weak, and only over the fireball); its
+  mushroom's stem was a dark wall (narrowed, lighter, raised; the smoke column thinner); at a tap the
+  stem rose 2 km over a 60 m blast as a pillar of light (no stem under r = 150 m; the glow on the
+  clouds by the charge);
+- the burnt ground was cream (part D's heat glow; fixed there, 076dfe0);
+- the gale, blade and stream were first pictured from among the crowns, where nothing they do can be
+  seen (the gale's cone did not reach the ground): taken again from 85 and 58 m over the ground,
+  looking down where they strike.
+- From 1.4 km up a tree laid flat is drawn like a standing one (the trees seen from above, part E):
+  the felled ring is lost there; it reads from 900 m over a closed wood.
 
 ## Not done / notes
 
-- The sky (part H) was a stub when this was built: holes, cells and glow are called as its
-  interface says and will show once it lands.
+- At t=4 the sky over the wood is clear: the holes, cells and glow in the clouds (called as part H's
+  interface says) are not in these pictures.
 - Firestorm: craters only for 8 comets (deformations few), spreading fires for 12.
+- The strike moments of the fireball and the stream are chosen by their flight and hold times, not
+  found frame by frame.
+- Cast and after pictures only for the cyclone and the inferno.
