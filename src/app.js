@@ -1187,20 +1187,20 @@ export class App {
     if (w < 1) q.slerp(this._carryI || (this._carryI = new THREE.Quaternion()), 1 - w);
     t.copy(rig.pos).sub(b0).applyQuaternion(q).add(b0).addScaledVector(b1.sub(b0), w);
     rig.pos.copy(t);
-    this.turnAxes((v) => v.applyQuaternion(q));
+    this.turnAxes((v) => v.applyQuaternion(q), true);
   }
 
   // Turns every vector that is kept in the home world's axes (the view, the velocity, a
   // trip's heading, the character's cloth and what it remembers of its motion). `turn`
   // changes a Vector3 in place. Used when the axes themselves change: at a world
   // hand-over and when the traveller is carried along with another body.
-  turnAxes(turn) {
+  turnAxes(turn, carry = false) {
     const rig = this.rig, hero = this.hero, tmp = this._taV || (this._taV = new THREE.Vector3());
     const f = (this._taF || (this._taF = new THREE.Vector3())).copy(rig.forward), u = (this._taU || (this._taU = new THREE.Vector3())).copy(rig.up);
     turn(rig.velocity);
     rig.lookAlong(turn(f)); rig.keepUp(turn(u));          // no jump of the horizon: see CameraRig.roll
     if (rig.auto?.dir) turn(rig.auto.dir).normalize();
-    this.powers?.turnAxes(turn);
+    if (!carry) this.powers?.turnAxes(turn);          // (a world hand-over ends what flies; being carried along beside a body every frame must not)
     for (const v of [hero.prevVel, hero.lag, hero.facing]) turn(v);
     hero.turnCast?.(turn);
     for (const a of [hero.robe.pos, hero.robe.prev]) {
@@ -1620,7 +1620,7 @@ export class App {
       // higher up the terrain's near plane has moved past it, so it gets its own slice.
       if (near > 1.0) {
         renderer.render(this.dustScene, rig.camera);        // still the terrain's depth
-        renderer.clearDepth(); rig.finalize(aspect, 0.2, 400);
+        renderer.clearDepth(); rig.finalize(aspect, 0.2, Math.max(400, near * 1.02));      // (the eye slice reaches the terrain's near plane: the powers' effects between 400 m and it were drawn by nobody)
         renderer.render(this.heroScene, rig.camera);
         this.powers.drawEye({ renderer, rig, aspect, near, far, slice: true });      // (effects nearer the eye than the terrain's near plane)
       } else {
@@ -1629,7 +1629,7 @@ export class App {
       }
     } else if (near > 1.0) {
       // (no figure: the powers' effects nearer the eye than the terrain's near plane still drawn)
-      renderer.clearDepth(); rig.finalize(aspect, 0.2, 400);
+      renderer.clearDepth(); rig.finalize(aspect, 0.2, Math.max(400, near * 1.02));
       this.powers.drawEye({ renderer, rig, aspect, near, far, slice: true });
     }
     post.endScene();
