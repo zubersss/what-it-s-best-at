@@ -25,7 +25,10 @@
 //      again once, when all of them are in
 //  12. the far forest reads the map only in the tiles the powers reach
 //
-// Run: node scripts/trees-damage-test.mjs [--break twin|gone|burn|lean|shear|cut|reach|doubles|removed|debris|deform|tiles]
+//  13. the fine tile counts by the turned reach only while the powers can turn trees near the
+//      traveller (a gust near, a mark that lays trees over near), not for the rest of the game
+//
+// Run: node scripts/trees-damage-test.mjs [--break twin|gone|burn|lean|shear|cut|reach|doubles|removed|debris|deform|tiles|turn]
 //      (exit 1 on a failed check; --break puts one fault in, to see its check fail)
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
@@ -213,7 +216,7 @@ let seed = 4242; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 21474
       verts++; used = Math.max(used, d / lim); if (d > lim * (1 + 1e-9) + 1e-9) over++;
     }
   }
-  check(verts > 1e5 && over === 0, `7. ${verts} vertices of every make turned by the powers: the farthest from its trunk at ${(100 * used).toFixed(1)} % of treeReachTurned, ${over} beyond it (Trees.fineCount takes that rule while powersOnTrees() says so)`);
+  check(verts > 1e5 && over === 0, `7. ${verts} vertices of every make turned by the powers: the farthest from its trunk at ${(100 * used).toFixed(1)} % of treeReachTurned, ${over} beyond it (Trees.fineCount takes that rule while Trees._powersTurn() says so)`);
 }
 
 // ---- 8 to 11. the trees' CPU side, over a made-up wood -------------------------------------------------
@@ -363,6 +366,21 @@ const gcd = (a, b) => R * Math.acos(Math.min(1, dot(a, b) / (len(a) * len(b))));
   setGusts([{ at: tileFar.origin.toArray(), radius: 200, mode: 'out', speed: 40 }], rig.pos); far._powersPrep(); const c = far._powersReach(tileFar, rel(tileFar));
   setGusts([], rig.pos); DAMAGE_UNIFORMS.uDmgO.value.w = 0; far._powersPrep(); const d = far._powersReach(tileNear, rel(tileNear));
   check(a && !b && c && !d && farSrc.includes('if (uTileDmg > 0.5) {'), `12. the far forest reads the damage map in a tile a mark reaches (${a}), not in one 6 km off (${b}) unless a gust blows there (${c}), and in none while the map is empty (${d})`);
+}
+{
+  // 13. when the fine tile takes the turned trees' reach (Trees._powersTurn)
+  const sc = new Scars(); far.scars = sc; const ground = W.up.toArray().map((v) => v * R);
+  if (BREAK === 'turn') trees._powersTurn = () => false;
+  const ask = () => { trees.frame++; return trees._powersTurn(); };
+  DAMAGE_UNIFORMS.uDmgO.value.w = 0; setGusts([], rig.pos); const none = ask();
+  DAMAGE_UNIFORMS.uDmgO.value.w = 1; sc.mark({ shape: 'disc', at: add(ground, E, 4000), r: 300, lean: { mode: 'out', amount: 1 } }); const farLean = ask();
+  sc.mark({ shape: 'disc', at: add(ground, E, 900), r: 80, burn: 1 }); const nearBurn = ask();
+  sc.mark({ shape: 'ring', at: add(ground, E, 500), r0: 0, r1: 300, lean: { mode: 'out', amount: 1 } }); const nearLean = ask();
+  sc.clear(); const cleared = ask();
+  setGusts([{ at: add(ground, N, 60), radius: 50, mode: 'swirl', axis: U, speed: 40 }], rig.pos); const gust = ask(); setGusts([], rig.pos);
+  far.scars = null; const noRecord = ask(); DAMAGE_UNIFORMS.uDmgO.value.w = 0;
+  check(!none && !farLean && !nearBurn && nearLean && !cleared && gust && noRecord,
+    `13. the fine tile counts by the turned reach with a ring of wind laying trees over that reaches the traveller (${nearLean}), a gust near (${gust}), or anything in the map when the record is not handed over (${noRecord}); not with nothing (${none}), a lean 4 km off (${farLean}), a burn near (${nearBurn}) or the record cleared (${cleared})`);
 }
 console.log(failed ? `trees-damage-test: ${failed} FAILED` : 'trees-damage-test: all passed');
 process.exit(failed ? 1 : 0);

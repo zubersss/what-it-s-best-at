@@ -136,13 +136,16 @@ export const treeReachTurned = (b, h, crown, W, upright) => Math.max(upright, Ma
 const CELL = 16;
 const cellOf = (i, j, k) => (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
 const cellKey = (x, y, z) => cellOf(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL));
+// (and cells of 512 m, for "is anything near here at all": a block or a tile asks before its trees do)
+const COARSE = 512;
 export class SiteSet {
-  constructor() { this.cells = new Map(); this.size = 0; this.serial = 0; this.lo = [Infinity, Infinity, Infinity]; this.hi = [-Infinity, -Infinity, -Infinity]; }
+  constructor() { this.cells = new Map(); this.coarse = new Set(); this.size = 0; this.serial = 0; this.lo = [Infinity, Infinity, Infinity]; this.hi = [-Infinity, -Infinity, -Infinity]; }
   add(p) {
     if (this.has(p[0], p[1], p[2])) return false;
     const k = cellKey(p[0], p[1], p[2]);
     let c = this.cells.get(k); if (!c) this.cells.set(k, c = []);
     c.push(p[0], p[1], p[2]); this.size++; this.serial++;
+    this.coarse.add(cellOf(Math.floor(p[0] / COARSE), Math.floor(p[1] / COARSE), Math.floor(p[2] / COARSE)));
     for (let i = 0; i < 3; i++) { this.lo[i] = Math.min(this.lo[i], p[i]); this.hi[i] = Math.max(this.hi[i], p[i]); }
     return true;
   }
@@ -157,9 +160,14 @@ export class SiteSet {
     }
     return false;
   }
-  // whether anything in it can lie within r of a point (a box test, for skipping a block or a tile whole)
-  near(x, y, z, r) { return this.size > 0 && x > this.lo[0] - r && x < this.hi[0] + r && y > this.lo[1] - r && y < this.hi[1] + r && z > this.lo[2] - r && z < this.hi[2] + r; }
-  clear() { this.cells.clear(); this.size = 0; this.serial++; this.lo = [Infinity, Infinity, Infinity]; this.hi = [-Infinity, -Infinity, -Infinity]; }
+  // whether anything in it can lie within r of a point (box tests, for skipping a block or a tile whole)
+  near(x, y, z, r) {
+    if (!(this.size > 0 && x > this.lo[0] - r && x < this.hi[0] + r && y > this.lo[1] - r && y < this.hi[1] + r && z > this.lo[2] - r && z < this.hi[2] + r)) return false;
+    const x0 = Math.floor((x - r) / COARSE), x1 = Math.floor((x + r) / COARSE), y0 = Math.floor((y - r) / COARSE), y1 = Math.floor((y + r) / COARSE), z0 = Math.floor((z - r) / COARSE), z1 = Math.floor((z + r) / COARSE);
+    for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (let k = z0; k <= z1; k++) if (this.coarse.has(cellOf(i, j, k))) return true;
+    return false;
+  }
+  clear() { this.cells.clear(); this.coarse.clear(); this.size = 0; this.serial++; this.lo = [Infinity, Infinity, Infinity]; this.hi = [-Infinity, -Infinity, -Infinity]; }
 }
 
 // ---- shapes on the ground (trees.treesIn) --------------------------------------------------------

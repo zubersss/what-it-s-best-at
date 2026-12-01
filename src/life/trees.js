@@ -21,7 +21,8 @@ import { SPECIES, bloomOf, treeLook, canopyYear, canopyFar } from './cover.js';
 import { treeSeason } from './season.js';
 import { DAMAGE_UNIFORMS, DAMAGE_GLSL } from '../powers/damageMap.js';
 import { GUST_UNIFORMS, GUST_GLSL } from '../powers/gusts.js';
-import { TREE_POWER_GLSL, EMBER_GLSL, treeReachTurned, powersOnTrees, SiteSet, shapeOf, treeCharJS, treeGoneJS } from './treePowers.js';
+import { TREE_POWER_GLSL, EMBER_GLSL, treeReachTurned, SiteSet, shapeOf, treeCharJS, treeGoneJS, gustNear } from './treePowers.js';
+import { boxOf } from '../powers/scars.js';
 import { TreeDebris } from './treeDebris.js';
 
 // A tree of the middle sort (turns orange to red, neither early nor late): what the season of a place is said by
@@ -927,9 +928,9 @@ ${TREE_VERT}
     const ax = a.x * lx0 + a.y * lx1 + a.z * lx2 - t.x, ay = a.x * ly0 + a.y * ly1 + a.z * ly2 - t.y;
     const ux = up.x * lx0 + up.y * lx1 + up.z * lx2, uy = up.x * ly0 + up.y * ly1 + up.z * ly2;
     const A = s.iA.array, B = s.iB.array;
-    // (while the powers can turn a tree, laid over or bent in their wind, it reaches out from its foot
-    // as far as its farthest part: life/treePowers.js treeReachTurned)
-    const turned = powersOnTrees();
+    // (while the powers can turn a tree near here, laid over or bent in their wind, it reaches out
+    // from its foot as far as its farthest part: life/treePowers.js treeReachTurned)
+    const turned = this._powersTurn();
     for (let i = n - 1; i >= 0; i--) {
       const k = 4 * i, h = A[k + 3];
       if (h <= 0) continue;                 // (taken out: Trees.remove)
@@ -1094,9 +1095,10 @@ ${TREE_VERT}
   // [r, g, b, open] or null, burnt (0..1, from the damage map), dist (m from the shape's middle),
   // far (from a far tile) }. o: { max (4096), drawn (true: of the far tiles only the trees the far
   // forest draws from where the traveller is, as the near blocks are all drawn) }. A tree taken out
-  // (remove) or gone by the damage map is not there. out: entries are used again (a caller asking
-  // every frame makes no garbage). Costs a scan of the blocks and tiles the shape reaches: ask at a
-  // cast, or a few times a second, not for every tree.
+  // (remove) or gone by the damage map is not there. out: its entries, and their arrays, are used
+  // again (a caller asking every frame with the same out makes no garbage; one that keeps entries
+  // passes a new out). Costs a scan of the blocks and tiles the shape reaches: ask at a cast, or a
+  // few times a second, not for every tree.
   treesIn(shape, out = [], o = {}) {
     const S = shapeOf(shape), max = o.max ?? 4096, drawn = o.drawn !== false, R = this.world.radius, gone = this.removed;
     const tl = this._tlIn || (this._tlIn = {}), ds = this._dsIn || (this._dsIn = {}), dmg = this.damage;
@@ -1104,17 +1106,19 @@ ${TREE_VERT}
     const DEG = blockDeg(R), RAD = 180 / Math.PI;
     let n = 0;
     const take = (x, y, z, T, q, d, isFar) => {
-      const own = T[q + 7], sp = SPECIES[T[q + 6]], foot = [x, y, z];
+      const own = T[q + 7], sp = SPECIES[T[q + 6]], foot = this._footIn || (this._footIn = [0, 0, 0]);
+      foot[0] = x; foot[1] = y; foot[2] = z;
       let burnt = 0;
       if (dmg) { dmg.sample(foot, ds); if (treeGoneJS(ds.gone || 0, own)) return; burnt = treeCharJS(ds.burn || 0, own); }
-      const e = out[n] || (out[n] = {}); n++;
+      const e = out[n] || (out[n] = { at: [0, 0, 0], up: [0, 0, 0], leaf: [0, 0, 0], trunk: [0, 0, 0], petals: [0, 0, 0, 0] }); n++;
       const l = Math.hypot(x, y, z), variant = Math.min(VARIANTS - 1, Math.floor(((own * 7.31) % 1) * VARIANTS));
       treeLook(sp, this.seasonDay ?? 0, x, y, z, R, own, tl);
-      e.at = foot; e.up = [x / l, y / l, z / l]; e.height = T[q + 3]; e.wide = T[q + 4]; e.turn = T[q + 5];
+      e.at[0] = x; e.at[1] = y; e.at[2] = z; e.up[0] = x / l; e.up[1] = y / l; e.up[2] = z / l;
+      e.height = T[q + 3]; e.wide = T[q + 4]; e.turn = T[q + 5];
       e.arch = sp.arch; e.variant = variant; e.species = T[q + 6]; e.own = own; e.rank = T[q + 8];
       e.crown = T[q + 3] * T[q + 4] * this.crownR[sp.arch][variant];
-      e.leaf = [tl.r, tl.g, tl.b]; e.gone = tl.gone; e.trunk = sp.trunk.slice(0, 3);
-      e.bloom = sp.blossom ? [sp.blossom.colour[0], sp.blossom.colour[1], sp.blossom.colour[2], tl.open] : null;
+      e.leaf[0] = tl.r; e.leaf[1] = tl.g; e.leaf[2] = tl.b; e.gone = tl.gone; e.trunk[0] = sp.trunk[0]; e.trunk[1] = sp.trunk[1]; e.trunk[2] = sp.trunk[2];
+      if (sp.blossom) { const b = e.petals || (e.petals = [0, 0, 0, 0]); b[0] = sp.blossom.colour[0]; b[1] = sp.blossom.colour[1]; b[2] = sp.blossom.colour[2]; b[3] = tl.open; e.bloom = b; } else e.bloom = null;
       e.burnt = burnt; e.dist = d; e.far = isFar;
     };
     for (const b of this.blocks.values()) {
@@ -1172,6 +1176,30 @@ ${TREE_VERT}
     }
     this.far?.flagRemoved?.(set);
     set.clear();
+  }
+
+  // Whether the powers can turn trees near the traveller now (Trees.fineCount: the shadow pass's
+  // fine tile, some 20 m round): a gust blowing within 150 m, or a mark of the record that lays trees
+  // over (lean) whose whole extent comes within 250 m (the record: powers/scars.js, which the far
+  // forest is handed; without it, anything in the damage map). Asked once a frame, when the shadow
+  // pass first asks (after the powers' update, which writes the gusts and the marks).
+  _powersTurn() {
+    if (this._turnFrame === this.frame) return this._turned;
+    this._turnFrame = this.frame;
+    let on = gustNear(this._zero || (this._zero = [0, 0, 0]), 150);
+    if (!on && DAMAGE_UNIFORMS.uDmgO.value.w > 0.5) {
+      const sc = this.far?.scars;
+      if (!sc) on = true;
+      else {
+        if (sc.markSerial !== this._leanSerial || sc !== this._leanOf) {
+          this._leanSerial = sc.markSerial; this._leanOf = sc; const L = this._leanBoxes || (this._leanBoxes = []); L.length = 0;
+          for (const m of sc.marks) if (m.lean && (m.lean.amount ?? 1) > 0) { const b = boxOf(m); L.push(b.at[0], b.at[1], b.at[2], b.r); }
+        }
+        const L = this._leanBoxes, e = this.eye;
+        for (let i = 0; i < L.length && !on; i += 4) if ((L[i] - e.x) ** 2 + (L[i + 1] - e.y) ** 2 + (L[i + 2] - e.z) ** 2 < (L[i + 3] + 250) ** 2) on = true;
+      }
+    }
+    return (this._turned = on);
   }
 
   // The nearest trees shedding leaves or in flower (life/leaves.js reads them): not one that has burnt or gone.

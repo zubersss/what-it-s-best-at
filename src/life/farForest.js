@@ -602,7 +602,7 @@ ${TREE_POWER_GLSL}
     // The powers (life/treePowers.js): the record of what they did (powers/scars.js, handed over by
     // the app: scars), so that a tile reads the damage map only where they have been; and the trees
     // ask the tiles for the trees in a shape (Trees.treesIn) and to flag the trees taken out.
-    this.scars = null; this._boxes = []; this._boxesAt = -1; this._boxSerial = -1;
+    this.scars = null; this._boxes = []; this._boxSerial = -1; this._boxOf = null;
     trees.far = this;
     this.setWorld(trees.world);
   }
@@ -834,19 +834,16 @@ ${TREE_POWER_GLSL}
   }
 
   // Whether the powers reach a tile now (its uTileDmg: the shader reads the damage map and the
-  // winds only where they do). A tile is reached by a mark of the record whose ball meets the
-  // tile's (the marks' balls taken again when the record changes, and twice a second while any
-  // grows: a fire spreads, a ring races out), or by a gust. Without the record (the app has not
-  // handed it over) every tile is read while anything is in the damage map.
+  // winds only where they do). A tile is reached by a mark of the record whose whole extent (a
+  // fire at its largest, a ring at its widest: scars.js boxOf) meets the tile, or by a gust.
+  // The marks' extents are taken again only when the record changes. Without the record (the app
+  // has not handed it over) every tile is read while anything is in the damage map.
   _powersPrep() {
     const sc = this.scars;
     this._dmgOn = DAMAGE_UNIFORMS.uDmgO.value.w > 0.5;
-    if (sc && this._dmgOn && (sc.markSerial !== this._boxSerial || (this.frame - this._boxesAt >= 30 && this._boxesLive))) {
-      this._boxSerial = sc.markSerial; this._boxesAt = this.frame; this._boxes.length = 0; this._boxesLive = false;
-      for (const m of sc.marks) {
-        const b = boxOf(m, sc.clock); this._boxes.push(b.at[0], b.at[1], b.at[2], b.r);
-        if (m.shape === 'fire' || m.grow > 0) this._boxesLive = true;          // (still growing: asked again twice a second)
-      }
+    if (sc && this._dmgOn && (sc.markSerial !== this._boxSerial || sc !== this._boxOf)) {
+      this._boxSerial = sc.markSerial; this._boxOf = sc; this._boxes.length = 0;
+      for (const m of sc.marks) { const b = boxOf(m); this._boxes.push(b.at[0], b.at[1], b.at[2], b.r); }
     }
   }
   _powersReach(tile, rel) {

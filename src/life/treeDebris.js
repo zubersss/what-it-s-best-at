@@ -82,7 +82,9 @@ export class TreeDebris {
     if (!m || !this.free.length) return -1;
     const h = this.free.pop(), i = m.count++;
     m.slots[i] = h; this.where[h] = i; this.setOf[h] = m.id;
-    if (!this.anchored) this._anchor(this.camKnown ? this.cam : new THREE.Vector3(tree.at[0], tree.at[1], tree.at[2]));
+    // (the place they are measured from: the camera's, taken again when nothing is thrown: the
+    // camera may be far from where the last was)
+    if (!this.anchored || (this.count === 0 && this.camKnown)) this._anchor(this.camKnown ? this.cam : new THREE.Vector3(tree.at[0], tree.at[1], tree.at[2]));
     for (let k = 0; k < 3; k++) { this.foot0[h * 3 + k] = tree.at[k]; this.at[h * 3 + k] = tree.at[k]; }
     this.q[h * 4] = this.q[h * 4 + 1] = this.q[h * 4 + 2] = 0; this.q[h * 4 + 3] = 1;
     this._frameOf(h);
