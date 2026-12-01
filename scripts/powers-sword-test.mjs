@@ -80,7 +80,7 @@ function makeCtx(log) {
       ring: (o) => handle('ring', o), skyLine: (o) => handle('skyLine', o), flash: (o) => rec('fx.flash', o),
       swords: (o) => { rec('fx.swords', o); const h = handle('swordsH', { count: o.count }); h.set = (i, pos, dir, up, length, alpha) => { swordsSet.n++; swordsSet.sum = ((swordsSet.sum || 0) * 31 + Math.round(pos[0] * 7 + pos[1] * 3 + pos[2] + alpha * 100)) % 1e9; if (!(i >= 0 && i < h.count) || !Number.isFinite(pos[0] + dir[0] + length + alpha)) swordsSet.bad = true; }; return h; },
     },
-    sky: { cut: (o) => rec('sky.cut', o), hole: (o) => rec('sky.hole', o), cell: (o) => rec('sky.cell', o), glow: (o) => rec('sky.glow', o) },
+    sky: { cut: (o) => rec('sky.cut', o), lattice: (o) => rec('sky.lattice', o), hole: (o) => rec('sky.hole', o), cell: (o) => rec('sky.cell', o), glow: (o) => rec('sky.glow', o) },
     water: { ring: (o) => rec('water.ring', o), part: (o) => rec('water.part', o) },
     audio: { power: (k, o) => rec('audio', { k, ...o }) },
   };
@@ -155,7 +155,7 @@ for (const id of ['qi', 'myriad', 'cleave', 'domain']) {
       const head = norm([D[0].b[0] - D[0].a[0], D[0].b[1] - D[0].a[1], D[0].b[2] - D[0].a[2]]);
       check(dot(head, EAST) > 0.99 * Math.cos(L / R / 2), `${tag}: along the heading`);
       check(M.length === 1 && M[0].shape === 'capsule' && M[0].gone === 1 && close(M[0].r, s.width), `${tag}: the strip gone`);
-      check(C.length === 1 && C[0].life >= 600, `${tag}: the clouds cut along the whole line`);
+      check(C.length === 1 && C[0].life >= 600 && angleOf(C[0].a, C[0].b) * R > s.length + 59000, `${tag}: the clouds cut along the whole line and 30 km past its ends`);
       check(of(log, 'water.part').length === 1, `${tag}: the water parted`);
       check(of(log, 'fx.giant').length === 1 && of(log, 'fx.skyLine').length >= 1, `${tag}: the colossal sword, the line in the sky`);
       check(of(log, 'flash').length >= 1 && of(log, 'shake').some((x) => x >= 0.04), `${tag}: a flash and the heaviest shake`);
@@ -165,7 +165,7 @@ for (const id of ['qi', 'myriad', 'cleave', 'domain']) {
     if (id === 'domain') {
       check(D.length === 1 && D[0].kind === 'lattice' && close(D[0].radius, s.r) && close(D[0].spacing, s.spacing) && close(D[0].depth, s.gashDepth), `${tag}: one lattice r ${s.r.toFixed(0)}`);
       check(M.some((m) => m.shape === 'lattice' && m.gone === 1) && M.some((m) => m.shape === 'disc' && m.cut === 0.2 && close(m.r, s.r)), `${tag}: the lattice gone, everything cut to 0.2 m`);
-      check(C.length === 6, `${tag}: the clouds cut in a lattice (6 cuts)`);
+      { const Lt = of(log, 'sky.lattice'); check(Lt.length === 1 && close(Lt[0].radius, s.r), `${tag}: the clouds diced in a lattice over it`); }
       check(of(log, 'fx.dome').length === 1, `${tag}: a dome`);
       check(trees > 0 && logs >= Math.min(trees, LOGS_MAX), `${tag}: the trees diced (${trees} tops, ${logs} logs)`);
       check(!r.ctx.hero.cast.hold, `${tag}: the pose let go`);

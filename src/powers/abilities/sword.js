@@ -177,7 +177,7 @@ class Qi extends SwordAbility {
     ctx.shake?.(0.03 + 0.02 * s.charge, 3);
     // the clouds sliced along the plane, the whole way (the sky decides where it meets cloud)
     const end = add(P0, f, s.range);
-    ctx.sky?.cut?.({ a: P0, b: end, n, halfWidth: Math.max(20, s.span * 0.04), span: s.span / 2, life: 400 });
+    ctx.sky?.cut?.({ a: P0, b: end, n, halfWidth: 80, span: s.span / 2, speed: this.speed, life: 400 });
     this.end_ = end;
   }
   // where the crescent is after `m` metres of flight, and the way it flies there
@@ -455,7 +455,9 @@ class Cleave extends SwordAbility {
     this.letGo();
     ctx.deform({ kind: 'cut', a: this.a, b: this.b, width: s.width, depth: s.depth });
     ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: s.width, gone: 1, edge: Math.max(4, s.width * 0.15) });
-    ctx.sky?.cut?.({ a: this.point(0, 3000), b: this.point(this.L, 3000), n: this.side, halfWidth: Math.max(60, s.width * 1.2), life: 600 });
+    // (carried 30 km past both ends of the canyon: across the whole sky; running from the start at 6 km/s)
+    { const ca = this.point(-30000), cb = this.point(this.L + 30000);
+      ctx.sky?.cut?.({ a: ca, b: cb, n: norm(cross(ca, cb)), halfWidth: Math.max(120, s.width), speed: 6000, life: 600 }); }
     // the line of light: along the ground as it runs, then left in the sky over the line, fading
     ctx.fx?.skyLine?.({ a: this.point(-0.05 * this.L, 2500 + 0.04 * this.L), b: this.point(1.05 * this.L, 2500 + 0.04 * this.L), width: s.skyLine, colour: this.colour, glow: 4, life: 90, fadeEnd: 30 });
     ctx.water?.part?.({ a: this.a, b: this.b, halfWidth: s.width / 2, life: 10 });
@@ -518,8 +520,9 @@ class Domain extends SwordAbility {
     ctx.deform({ kind: 'lattice', at: this.at, radius: s.r, spacing: s.spacing, width: s.gash, depth: s.gashDepth, angle: this.angle });
     ctx.mark({ shape: 'lattice', at: this.at, r: s.r, spacing: s.spacing, width: s.gash * 1.4, angle: this.angle, gone: 1, edge: 2 });
     ctx.mark({ shape: 'disc', at: this.at, r: s.r, cut: 0.2, edge: Math.max(3, s.r * 0.02) });
-    // the clouds above cut into blocks: three cuts each way across the dome
-    for (let fam = 0; fam < 2; fam++) {
+    // the clouds above diced into blocks (the sky's lattice; without it, three cuts each way)
+    if (ctx.sky?.lattice) ctx.sky.lattice({ at: this.at, radius: s.r, period: s.r / 4, halfWidth: s.r / 40, heading: this.e1, life: 300 });
+    else for (let fam = 0; fam < 2; fam++) {
       const dir = fam ? this.e2 : this.e1, nrm = fam ? this.e1 : this.e2;
       for (let k = -1; k <= 1; k++) {
         const mid = add(add(this.at, this.up, 2500), nrm, k * s.r * 0.5);
