@@ -1310,6 +1310,7 @@ export class App {
       this.trees.setWorld(w); this.farForest.setWorld(w); this.look.setWorld(w); this.grass.setWorld(w);
       this.dust.setWorld(w);
       this.powers.setWorld(w, data.hs);
+      this._deformSeen = this.terrain.deformSerial;
       this.placeLander(w, data.hs);
       this.bodies.setWorld(w);
       this.post.setExposureSettings(w.scene.exposure);
@@ -1369,6 +1370,12 @@ export class App {
       const day = this.lifeDay;                    // (the day of the life's year: life/season.js)
       const sunE = Math.max(G.uSunIrradiance.value.x, G.uSunIrradiance.value.y, G.uSunIrradiance.value.z, 1e-6) / Math.max(1e-3, 1 - (this.sunCover || 0));
       const speed = this.sky.weatherStep({ now, dt, jd, timeRate: this.timeRate, paused: this.paused, rig, day, sunE, viewW: this.post.viewW, viewH: this.post.viewH, bench, transfer: this.transfer, audio: this.audio });
+      // (a power changed the ground's shape: what stands there is stood again, only there)
+      if (this._deformSeen !== this.terrain.deformSerial) {
+        const since = this._deformSeen ?? this.terrain.deformSerial; this._deformSeen = this.terrain.deformSerial;
+        if (this.lander && this.terrain.deformedSince(since, this.lander.position, 40)) this.placeLander(this.world, this.terrain.hs);
+        if (this.rocks.anchor && this.terrain.deformedSince(since, this.rocks.anchor, this.rocks.def.radius * 1.5)) this.rocks.cellKey = '';
+      }
       // (streamed elevation has arrived or moved: what was stood on the old ground is stood again)
       if (this._ringsSeen !== this.terrain.ringSerial && !this.terrain.tiles.busy) {
         this._ringsSeen = this.terrain.ringSerial;
