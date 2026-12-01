@@ -1167,7 +1167,7 @@ void main() {
     albedo = mix(albedo, vec3(0.16, 0.115, 0.075) * (0.8 + 0.4 * d0.r), goneW);
     float charW = smoothstep(0.3, 0.6, dBurn + (nE - 0.5) * 0.7);
     float ash = smoothstep(0.62, 0.8, d0.a + 0.25 * dGone + 0.15 * (dBurn - 1.0) + 0.2 * (nE - 0.5)) * smoothstep(0.85, 1.0, dBurn);
-    vec3 burnt = mix(vec3(0.045, 0.038, 0.034) * (0.8 + 0.4 * d1.b), vec3(0.30, 0.29, 0.27) * (0.85 + 0.3 * d0.g), ash);
+    vec3 burnt = mix(vec3(0.04, 0.034, 0.03) * (0.8 + 0.4 * d1.b), vec3(0.21, 0.20, 0.19) * (0.85 + 0.3 * d0.g), 0.7 * ash);
     albedo = mix(albedo, mix(burnt, albedo * 0.28, rockW), charW);
   }
   if (uSea.x > 0.5 && waterDepth > 0.0) {
@@ -1239,7 +1239,8 @@ void main() {
     float white = clamp(3.84e-6 * pow(max(uWind.w, 0.0), 3.41), 0.0, 0.45) * (1.0 - inland);
     if (white > 0.004) foam = max(foam, white * smoothstep(0.3, 0.7, texture(tDetail, vDetailUv * 1.3125 - drift * 2.0).b + 0.3 * white) * water * (1.0 - 0.7 * near));
     // THE POWERS ON WATER, 2: a ring's steep front breaks white; where heat lies on the water it boils
-    float boil = dHeat > 0.004 ? smoothstep(0.02, 0.4, dHeat) * (uDmgGround.x > 0.5 ? 0.55 + 0.45 * smoothstep(0.3, 0.7, lace) : 0.8) : 0.0;
+    // (in rolling patches of foam over dark water, more of them the hotter: one white sheet read as ice)
+    float boil = dHeat > 0.004 ? smoothstep(0.02, 0.4, dHeat) * (uDmgGround.x > 0.5 ? smoothstep(0.62 - 0.3 * clamp(dHeat, 0.0, 1.0), 0.85, lace) : 0.45) : 0.0;
     foam = max(foam, max(smoothstep(0.1, 0.3, length(dRing)), boil) * water);
     // colour: light goes down to the bed and comes back, red lost first; what is left of
     // it shows the bed (pale sand), the rest is the water's own blue
@@ -1454,13 +1455,13 @@ void main() {
   // boils there, above).
   if (dHeat > 0.004 && water < 0.99) {
     float hz = clamp(dHeat, 0.0, 1.0);
-    vec3 hot = mix(mix(vec3(0.55, 0.05, 0.01) * smoothstep(0.0, 0.3, hz), vec3(1.0, 0.33, 0.05), smoothstep(0.25, 0.6, hz)), vec3(1.0, 0.75, 0.40), smoothstep(0.6, 1.0, hz));
-    float cracks = 1.0;
-    if (uDmgGround.x > 0.5) {
-      float ridge = 1.0 - abs(2.0 * (0.6 * d1.b + 0.4 * d2.b) - 1.0);
-      cracks = mix(smoothstep(0.72, 0.95, ridge), 1.0, smoothstep(0.55, 0.9, hz)) * (0.8 + 0.2 * sin(uDmgGround.y * 6.0 + 30.0 * d0.b));
-    }
-    col += min(hot * ((0.04 * hz + 1.6 * hz * hz * hz) * uDmgGround.z * cracks * (1.0 - water)), vec3(3.0e4 / max(uExposure, 1e-6)));
+    // (embers in cracks over the char, more of them and brighter the hotter, never an even sheet: a
+    // whole field glowing white-yellow read as pale sand; white-hot only in the cracks' cores)
+    float ridge = 1.0 - abs(2.0 * (0.6 * d1.b + 0.4 * d2.b) - 1.0);
+    float cracks = uDmgGround.x > 0.5 ? smoothstep(0.86 - 0.38 * hz, 0.97, ridge) * (0.8 + 0.2 * sin(uDmgGround.y * 6.0 + 30.0 * d0.b)) : 0.35 + 0.3 * hz;
+    float core = smoothstep(0.9, 0.99, ridge) * smoothstep(0.6, 1.0, hz);
+    vec3 hot = mix(mix(vec3(0.55, 0.05, 0.01) * smoothstep(0.0, 0.3, hz), vec3(1.0, 0.30, 0.04), smoothstep(0.25, 0.7, hz)), vec3(1.0, 0.72, 0.38), core);
+    col += min(hot * ((0.04 * hz + 1.4 * hz * hz * hz) * uDmgGround.z * cracks * (1.0 - water)), vec3(3.0e4 / max(uExposure, 1e-6)));
   }
   if (woodAir > 0.0) col = forestAir(col, vRel, up, woodAir, skyWide ? skyLight(up, up, skyThereP) : vSkyUp.xyz);
   // the air (the haze depends on how bright the ground is): from inside it by the numbers
