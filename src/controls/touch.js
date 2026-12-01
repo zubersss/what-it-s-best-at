@@ -125,7 +125,10 @@ export class TouchControls {
     p.id = 'tpowers'; p.className = 'hidden';
     p.innerHTML = `<button class="pw" aria-label="power"><span></span></button>`
       + ANGLES.map((a, k) => { const [x, y] = place(a); return `<button class="ab" data-ab="${k + 1}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)">${ring(23, 'charge')}<span></span></button>`; }).join('')
-      + `<div class="wheel hidden">${ANGLES.map((a, k) => { const [x, y] = place(a); return `<div class="chip" data-p="${k + 1}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)"><b></b><span></span></div>`; }).join('')}</div>`;
+      + `<div class="wheel hidden">${ANGLES.map((a, k) => { const [x, y] = place(a); return `<div class="chip" data-p="${k + 1}" style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px)"><b></b><span></span></div>`; }).join('')}</div>`
+      // (the four powers in a row over the arc, every one in sight, one tap to choose: the owner
+      // found "just 4" when the other twelve hid behind the round button's tap and hold)
+      + `<div class="tabs">${[0, 1, 2, 3].map((k) => `<button class="pt" data-p="${k + 1}" style="transform:translate(${(-170 + 52 * k).toFixed(1)}px,-155px)"><b></b><span></span></button>`).join('')}</div>`;
     this.root.appendChild(p);
     this.abButtons = [...p.querySelectorAll('button.ab')];
     this.abRings = this.abButtons.map((b) => b.querySelector('circle.charge'));
@@ -133,6 +136,11 @@ export class TouchControls {
     this.abLast = this.abButtons.map(() => ({ c: -1, k: -1, full: null }));
     this.pwButton = p.querySelector('button.pw');
     this.wheel = p.querySelector('.wheel'); this.chips = [...this.wheel.querySelectorAll('.chip')];
+    this.tabs = [...p.querySelectorAll('button.pt')];
+    this.tabs.forEach((t, k) => {
+      t.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); input.virtualTap('Power' + (k + 1)); this.onBuzz?.(8); });
+      t.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
     const CHARGE_C = 2 * Math.PI * 23, COOL_C = 2 * Math.PI * 11.5;
     for (const r of this.abRings) r.setAttribute('stroke-dasharray', `${CHARGE_C.toFixed(2)}`);
     for (const r of this.abCools) r.setAttribute('stroke-dasharray', `${COOL_C.toFixed(2)}`);
@@ -217,6 +225,11 @@ export class TouchControls {
       const s = b.querySelector('span'), n = f.names[k] || '';
       s.textContent = n; s.className = n.length > 8 ? 'long' : '';
       this.abLast[k].c = this.abLast[k].k = -1;
+    });
+    this.tabs?.forEach((t, k) => {
+      const w = f.wheel[k]; if (!w) return;
+      t.querySelector('b').textContent = w.glyph; t.querySelector('span').textContent = w.name;
+      t.style.setProperty('--wc', w.colour); t.classList.toggle('cur', k === f.current);
     });
     this.chips.forEach((c, k) => {
       const w = f.wheel[k]; if (!w) return;
