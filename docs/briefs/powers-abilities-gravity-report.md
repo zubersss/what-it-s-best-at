@@ -98,8 +98,10 @@ trees: the trees' threshold runs 0.3 to 0.7; now 0.55), no dust hanging after Cr
 
 ## Not done / known
 
-- No picture at the full reference size (880 x 412 at 1.25) and no `npm run smoke` on the final build
-  yet at the time of writing (see the hand-back for whether they ran).
+- Full reference size (880 x 412 at 1.25): `star_c_880` and `crush_b_880` only; the rest at 440 x 206.
+  `npm run smoke -- --no-bench` on the final build passed (88 shaders, every one within a phone's
+  limits; none failed to compile). `./scripts/all-node-checks.sh`: all passed (before the last merges;
+  the gravity, controls tests and the build check after them).
 - The singularity is seen from 2.7 km as a pale pink ball round a black dot. Not its disc (glow 1.3,
   0.45 and 0.15 made no difference) nor its infalling streaks (made deep violet: no difference): most
   likely the lens of the last pass bending the pink far hills round the core into a disc, which is
