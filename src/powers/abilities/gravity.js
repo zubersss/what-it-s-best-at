@@ -216,7 +216,7 @@ export class Uplift extends GravityAbility {
     this.sound('rumble', this.at, 0.7);
     this.shakeAt(this.at, 0.012 + 0.012 * s.charge, r, 2);
     this.state = 'rise'; this.thrownAt = -1; this.hitAt = -1; this.nextStone = 0.6;
-    this.shotThrow = ctx.shot ? Number(ctx.app?.params?.again ?? NaN) : NaN;     // (pictures: ?again=<s> throws then)
+    this.shotThrow = ctx.shot ? (ctx.app?.params?.again != null ? +ctx.app.params.again : NaN) : NaN;     // (pictures: ?again=<s> throws then)
   }
   // the island's place now (or where it was made)
   get pos() { return this.island?.pos || this.at; }
