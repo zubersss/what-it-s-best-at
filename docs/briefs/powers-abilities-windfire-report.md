@@ -75,9 +75,8 @@ from `s`, randomness only from `ctx.random()`, time only from `dt`. `src/powers/
 - The eight wind and fire abilities replace their placeholders.
 - The inferno at a small charge (r under 150 m) has no mushroom stem; its glow on the clouds grows
   with the charge (0.4 to 1.5).
-- The flame stream's drawn flame is 0.45 of the cone it burns and at 0.22 of its glow (the flame
-  particles carry the fire), and its flame particles thinned to 40 + 0.8 a metre of reach a second
-  (from 120 + 2.5), each at most 1.8 m: some 300 glowing flames lay five deep, a white balloon.
+- The flame stream's drawn shape is 0.45 of the cone it burns and at 0.04 of its glow (a faint heat
+  haze); its flame particles carry the fire (100 + 2 a metre of reach a second, from 120 + 2.5).
 - Screenshot casts happen when the scene is in, not at frame 2 (all powers' pictures).
 
 ## Tests
@@ -129,6 +128,10 @@ Judged by looking, and fixed after it:
   the felled ring is lost there; it reads from 900 m over a closed wood.
 
 ## Not done / notes
+
+- The flame stream's shape (`fx.flame`, shared) is a smooth cone: bright, at any glow from 0.06 up, it
+  is a cream or yellow balloon over the view, with no tongues of flame. It is a faint haze here; a
+  flame of broken tongues belongs to that shape's shader.
 
 - Known problems (for the thrown-tree drawing): round the cyclone, seen from above, the thrown trees
   are large flat yellow ellipses tens of metres long (`cyclone_4_air`); and from 900 m the trees the
