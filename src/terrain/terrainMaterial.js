@@ -18,6 +18,8 @@ import { gladeGlsl } from '../life/glade.js';
 import { FAR_GROUND } from './farGround.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { FROM_AIR_GLSL } from '../render/fromAir.js';
+import { DAMAGE_GLSL, DAMAGE_UNIFORMS, DAMAGE_GROUND } from '../powers/damageMap.js';
+import { POWER_WATER_GLSL, POWER_WATER_UNIFORMS } from '../water/powerWater.js';
 
 // Holds an albedo map's brightness (relative to its mean) inside the range the real ground
 // spans, with soft knees: a mosaic also records the shading of steep slopes, haze and
@@ -80,11 +82,14 @@ uniform sampler2D tRingColour;          // (its fourth number: how tall the cano
 uniform vec4 uRingColour;
 uniform vec4 uRoof;          // the far forest's trees: x: at full density out to here (m), y: from here, z: the governor's share of them, w: 1 the canopy sinks under them and carries the crowns of those not drawn, 0 as before (see the fragment shader)
 uniform vec3 uShell;         // the forest raised as a whole: from x to y metres away it rises to its height; z: 1 if this world has forests
-out vec3 vHMS;               // x the height above the datum, y the morph (0 = this chunk's own shape and shading, 1 = its parent's), z how much of the canopy stands here (0: none, the ground is the ground)
-out vec3 vSun;               // the Sun's light reaching the place (directSun)
-out vec3 vHazeT;             // the air between the eye and the place: colour * T + L + G * (rho - 1), see hazeAffine (lightingGlsl.js)
-out vec3 vHazeL;
-out vec3 vHazeG;
+// (THE POWERS: the fourth numbers of six rows below carry what the powers have done here, from
+// the damage map and the powers' water, read at the vertices: a phone is promised fifteen rows of
+// varyings and the ground uses all fifteen, so nothing new may take a row of its own)
+out vec4 vHMS;               // x the height above the datum, y the morph (0 = this chunk's own shape and shading, 1 = its parent's), z how much of the canopy stands here (0: none, the ground is the ground); w burnt (the damage map)
+out vec4 vSun;               // the Sun's light reaching the place (directSun); w nothing left standing (the damage map: gone)
+out vec4 vHazeTw;            // the air between the eye and the place: colour * T + L + G * (rho - 1), see hazeAffine (lightingGlsl.js); w and vHazeLw.w the powers' rings' slope on water, along vTanU and vTanV
+out vec4 vHazeLw;
+out vec4 vHazeGw;            // (w: how flat a power's wind has pressed the grass, the damage map)
 out vec4 vCloud;             // x the Sun's share and y the sky's left by the cloud over the place (the atlas, at the vertices of the near ground: CLOUD_VERT_TILES), z how wet the ground is here, w the wind's gusts over the grass (a noise 240 m wide)
 ${CLOUD_OVER_GLSL}
 ${SHADE_WET_GLSL}
@@ -96,6 +101,8 @@ uniform vec4 uWind;          // xyz: where the wind blows to (unit, planet axes)
 uniform vec3 uWave;          // x: the waves' height scale (m), y: 1 if the surface itself is lifted, z: time (s)
 uniform vec2 uTide;          // x: the sea's level against the level its shore is mapped at (m, 0 or below: the map is the highest tide)
 ${WAVE_GLSL}
+${DAMAGE_GLSL}
+${POWER_WATER_GLSL}
 // [ground cost] (one row for the two: a phone is promised fifteen rows of varyings, and the sky's light below takes two)
 out vec4 vGD;
 #define vGrid vGD.xy
@@ -104,8 +111,8 @@ out vec4 vGD;
 // level-ground table's answer for the place (lightingGlsl.js, skyThere; asked for by every
 // pixel from 3 km up), and the sky's light on level ground there (the air of a wood: asked
 // for by every pixel of forest). Both are smooth over a patch.
-out vec3 vSkyThere;
-out vec3 vSkyUp;
+out vec4 vSkyThere;          // (w: how hot the place is, the damage map: what burns glows, water boils)
+out vec4 vSkyUp;             // (w: how much of the water a power has parted here, powerWater.js)
 out vec3 vRel;
 flat out vec3 vTanU;         // the cube face's two axes laid on the ground at the chunk's centre
 flat out vec3 vTanV;
@@ -124,6 +131,11 @@ void main() {
   vec3 up = normalize(aI1.xyz + pv.xyz);
   rel += up * (dm * k);
   vHeight = pv.w + dm * k;
+  // THE POWERS' MARKS (powers/damageMap.js): read here, at the ground, before anything is raised
+  // on it (the far canopy, the waves): burnt, gone, how hot; and how flat the grass is pressed.
+  // (Nothing is read where nothing is drawn: dmgA and dmgB answer at once then.)
+  vec4 dmg = dmgA(rel);
+  float dmgPress = uDmgO.w > 0.5 ? dmgB(rel).w : 0.0;
   vGrid = aGrid;
   vDetailUv = aI2.xy + aGrid * aI2.z;
   vRel = rel;
@@ -139,7 +151,8 @@ void main() {
     vec2 uvR = vec2(fract(lonT - uRingColour.x) * uRingColour.z, (uRingColour.y - 0.5 * log((1.0 + up.z) / (1.0 - up.z))) * kv);
     vec2 e2 = min(uvR, 1.0 - uvR);
     if (min(e2.x, e2.y) > 0.0) {
-      float tall = textureLod(tRingColour, uvR, 0.0).a * 51.0 * smoothstep(0.0, 0.05, min(e2.x, e2.y));
+      // (a wood burnt or torn out by a power stands no more: the fragment shader's canopyTall alike)
+      float tall = textureLod(tRingColour, uvR, 0.0).a * 51.0 * smoothstep(0.0, 0.05, min(e2.x, e2.y)) * (1.0 - max(dmg.x, dmg.y));
       float k = smoothstep(uShell.x, uShell.y, length(rel)) * smoothstep(2.0, 4.0, pv.w - uSea.y * uSea.x + 4.0 * (1.0 - uSea.x));
       // (no forest on rock faces: the land-cover map's pixels are 600 m wide and know
       // nothing of a cliff inside them; and none on water)
@@ -197,6 +210,7 @@ void main() {
   // (asked only by vertices that can need it: near the sea's level and near the traveller
   // for the tide, in the finest patches for the waves)
   float far = length(rel);
+  float tideDrop = 0.0, waveLift = 0.0;            // (what the tide and the waves did here: the powers' water below draws down what is left)
   if (uSea.x > 0.5 && aI2.z < 20.0 && ((uTide.x < 0.0 && pv.w - uSea.y < 6.0 && far < 1000.0) || (uWave.y > 0.5 && aI2.z < 2.5))) {
     float wa = textureLod(tNormal, vec3((aGrid * float(NORMAL_RES) + 0.5) / float(NORMAL_RES + 1), aI2.w), 0.0).a;
     float inland = smoothstep(2.0, 6.0, pv.w - uSea.y);
@@ -206,33 +220,51 @@ void main() {
     // only, not lakes and rivers; and near the traveller only (by distance, not by patch:
     // neighbours of different detail must agree along their edge).
     float mapped = max(wa - 1.0, 0.0), drop = min(mapped, -uTide.x * (1.0 - inland));
-    rel -= up * (drop * (1.0 - smoothstep(400.0, 1000.0, far)));
+    tideDrop = drop * (1.0 - smoothstep(400.0, 1000.0, far));
+    rel -= up * tideDrop;
     if (uWave.y > 0.5 && aI2.z < 2.5) {
       // Open water rises and falls with its waves (the long ones, where the mesh is fine
       // enough to carry them; none at the shore, where the water is shallow).
       float deep = clamp((mapped - drop - 0.15) / 1.5, 0.0, 1.0) * (1.0 - smoothstep(160.0, 420.0, far));
       deep *= 1.0 - 0.8 * inland;          // (lakes and rivers: small waves)
-      if (deep > 0.0) rel += up * (wave(vDetailUv, uWave.z, vec2(dot(uWind.xyz, vTanU), dot(uWind.xyz, vTanV)), uWave.x, ${LIFTED}).z * deep);
+      if (deep > 0.0) { waveLift = wave(vDetailUv, uWave.z, vec2(dot(uWind.xyz, vTanU), dot(uWind.xyz, vTanV)), uWave.x, ${LIFTED}).z * deep; rel += up * waveLift; }
     }
     vRel = rel;
+  }
+  // THE POWERS ON WATER (water/powerWater.js): the rings racing out from a strike lift the surface
+  // where the mesh is fine enough to carry their waves (on any patch: a great ring is seen from
+  // afar), none at the shore; a parted stretch draws the water down to its bed, waves and all.
+  // Their slope and the stretch go on to the pixels (vHazeTw.w, vHazeLw.w, vSkyUp.w).
+  vec4 pRing = vec4(0.0);
+  float pPart = 0.0;
+  if (uPowerWater.x > 0.5 && uSea.x > 0.5) {
+    float mappedP = max(textureLod(tNormal, vec3((aGrid * float(NORMAL_RES) + 0.5) / float(NORMAL_RES + 1), aI2.w), 0.0).a - 1.0, 0.0);
+    if (mappedP > 0.0) {
+      float leftP = max(mappedP - tideDrop, 0.0);
+      pPart = powerPart(rel, up);
+      pRing = powerRings(rel, up, aI2.z * float(DETAIL_TILE) / ${CONFIG.GRID.toFixed(1)}) * (clamp((leftP - 0.15) / 1.5, 0.0, 1.0) * (1.0 - pPart));
+      rel += up * (pRing.x - (leftP + waveLift) * pPart);
+      vRel = rel;
+    }
   }
   vChunk = vec4(aI2.w, aI3.x, aI2.z, 0.0);
   vParentOff = aI3.yz;
   gl_Position = projectionMatrix * viewMatrix * vec4(rel, 1.0);
-  vHMS = vec3(vHeight, vMorph, vShell);
+  vHMS = vec4(vHeight, vMorph, vShell, dmg.x);
   // The Sun's light here, and the air between the eye and here (from inside the air: from
   // space the air is worked out pixel by pixel, the planet's edge needs it). Both were asked
   // at every pixel: eight texture reads of the sixteen a pixel of far ground made.
   // (none of it in the benchmark's flat tone, uPlain: the cost test's row for the ground's
   // shading must see the shading done here as well as the pixels')
-  vSun = vec3(0.0);
-  vHazeT = vec3(1.0); vHazeL = vec3(0.0); vHazeG = vec3(0.0);
-  vSkyThere = vec3(0.0); vSkyUp = vec3(0.0);
+  // (the powers' numbers first: they are handed on whatever is worked out below)
+  vSun = vec4(0.0, 0.0, 0.0, dmg.y);
+  vHazeTw = vec4(1.0, 1.0, 1.0, dot(pRing.yzw, vTanU)); vHazeLw = vec4(0.0, 0.0, 0.0, dot(pRing.yzw, vTanV)); vHazeGw = vec4(0.0, 0.0, 0.0, dmgPress);
+  vSkyThere = vec4(0.0, 0.0, 0.0, dmg.z); vSkyUp = vec4(0.0, 0.0, 0.0, pPart);
   vCloud = vec4(1.0, 1.0, 0.0, 0.5);
   vFlowerFields = vec2(0.0, 0.5);
   if (uPlain > 0.5) return;
-  vSun = directSun(uCamPlanetPos + rel);
-  { vec3 upS = normalize(uCamPlanetPos + rel); if (uSkyGainMix > 0.0) vSkyThere = skyThere(upS); vSkyUp = skyLight(upS, upS, vSkyThere); }
+  vSun.xyz = directSun(uCamPlanetPos + rel);
+  { vec3 upS = normalize(uCamPlanetPos + rel), st = vec3(0.0); if (uSkyGainMix > 0.0) st = skyThere(upS); vSkyThere.xyz = st; vSkyUp.xyz = skyLight(upS, upS, st); }
   // (a vertex behind the eye has no place in the view: the edge of the view on its side)
   // (the cloud over the place, at the vertices of the near ground: the far ground asks at every
   // pixel, see CLOUD_VERT_TILES. And how wet the ground is here, from the weather field: it was
@@ -247,7 +279,7 @@ void main() {
   // (the meadows' two noises to 2.6 km, where the ground's tint of flowers is seen from the
   // air; the gusts only to 1.1 km)
   if (uGrassTone.a > 0.0 && far < 2600.0) { vec3 Pg = uCamPlanetPos + rel; if (far < 1100.0) vCloud.w = flNoise(Pg / 240.0 + vec3(3.0, 11.0, 5.0)); vFlowerFields = vec2(flowerMeadow(Pg), flowerHill(Pg)); }
-  if (length(uCamPlanetPos) * 0.001 <= uRTop) hazeAffine(rel, gl_Position.xy / max(abs(gl_Position.w), 1e-6) * 0.5 + 0.5, vHazeT, vHazeL, vHazeG);
+  if (length(uCamPlanetPos) * 0.001 <= uRTop) { vec3 hT, hL, hG; hazeAffine(rel, gl_Position.xy / max(abs(gl_Position.w), 1e-6) * 0.5 + 0.5, hT, hL, hG); vHazeTw.xyz = hT; vHazeLw.xyz = hL; vHazeGw.xyz = hG; }
 }`;
 
 const FRAG = /* glsl */`
@@ -349,14 +381,14 @@ vec2 reliefSlope(vec2 uv, float lod) {
 in vec4 vGD;
 #define vGrid vGD.xy
 #define vDetailUv vGD.zw
-in vec3 vSkyThere;           // [ground cost] the sky's light, the parts the vertices ask for (see the vertex shader)
-in vec3 vSkyUp;
+in vec4 vSkyThere;           // [ground cost] the sky's light, the parts the vertices ask for (see the vertex shader); w: how hot (the powers)
+in vec4 vSkyUp;              // (w: the share of the water a power has parted here)
 in vec3 vRel;
-in vec3 vHMS;                  // x height above the datum, y the morph toward the parent, z the forest raised as a whole (vertex shader): how much canopy stands here
-in vec3 vSun;                  // the Sun's light reaching the place, and the air between the eye and it (worked out at the vertices)
-in vec3 vHazeT;
-in vec3 vHazeL;
-in vec3 vHazeG;
+in vec4 vHMS;                  // x height above the datum, y the morph toward the parent, z the forest raised as a whole (vertex shader): how much canopy stands here; w burnt (the powers)
+in vec4 vSun;                  // the Sun's light reaching the place, and the air between the eye and it (worked out at the vertices); w nothing left standing (the powers)
+in vec4 vHazeTw;               // (w, and vHazeLw.w: the powers' rings' slope on water along vTanU, vTanV)
+in vec4 vHazeLw;
+in vec4 vHazeGw;               // (w: the grass pressed flat by a power's wind)
 in vec2 vFlowerFields;         // the flower rule's two broad noises, worked out at the vertices (within 1 100 m)
 in vec4 vCloud;                // x the Sun's share and y the sky's left by the cloud over the place (the atlas, at the vertices of the near ground), z how wet the ground is here, w the wind's gusts over the grass
 flat in vec3 vTanU;
@@ -366,6 +398,12 @@ flat in vec2 vParentOff;       // this chunk's corner inside the parent (0 or 0.
 uniform vec2 uTide;          // x: the sea's level against the level its shore is mapped at (m, 0 or below)
 uniform float uAirRelief;    // the relief light of far ground (a world's look.reliefLight; 0: none)
 uniform float uPlain;        // 1: the ground in one flat tone (the benchmark's cost test: its shading apart from its triangles)
+// The powers' marks on the ground (powers/damageMap.js DAMAGE_GROUND): x the governor's step
+// power-ground (1: ragged edges by a noise of the place, embers in cracks, flicker; 0: plainer),
+// y the powers' clock (s), z how strongly what is hot glows. What the marks are comes from the
+// vertices (the damage map is read there, never here: this stage reads fifteen textures of a
+// phone's sixteen).
+uniform vec4 uDmgGround;
 layout(location = 0) out vec4 fragColor;
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -532,6 +570,11 @@ vec3 farGrassColour(float dry, float grain) {
 void main() {
   if (uPlain > 0.5) { fragColor = vec4(vec3(0.05), 1.0); return; }
   float vHeight = vHMS.x, vMorph = vHMS.y, vShell = vHMS.z;
+  vec3 vHazeT = vHazeTw.xyz, vHazeL = vHazeLw.xyz, vHazeG = vHazeGw.xyz;
+  // THE POWERS (read at the vertices): burnt, nothing left standing, how hot, the grass pressed,
+  // the water parted, the rings' slope on water
+  float dBurn = vHMS.w, dGone = vSun.w, dHeat = vSkyThere.w, dPress = vHazeGw.w, dPart = vSkyUp.w;
+  vec2 dRing = vec2(vHazeTw.w, vHazeLw.w);
   vec3 uTanU = vTanU, uTanV = vTanV;
   // The patch's own normal and baked shadow, and its parent's: near the distance where this
   // patch hands over to its parent (and for a moment after it first appears) the two blend,
@@ -681,6 +724,9 @@ void main() {
     mapW = uAlbedoMap.w * (1.0 - smoothstep(uAlbedoFade.x, uAlbedoFade.y, abs(up.z)));
     mapTint = mix(vec3(1.0), mix(vec3(dot(t, vec3(0.3333))), t, uAlbedoChroma), mapW);
   }
+  // (THE POWERS: a wood burnt or torn out stands no more. The vertex shader lowered the far canopy
+  // by the same numbers; the forest floor, its litter and the shade of a wood go with it.)
+  canopyTall *= 1.0 - max(dBurn, dGone);
 
   // --- colour
   float hs = vHeight + (d0.b - 0.5) * 24.0;
@@ -1000,8 +1046,11 @@ void main() {
       if (dG < 900.0) {
         float gustN = vCloud.w;      // (flNoise(planetPos / 240.0 + vec3(3.0, 11.0, 5.0)), asked at the vertices)
         float arg = dot(vRel, uGrassWave.xyz) + uGrassWave.w + 9.0 * gustN;
-        gc *= 1.0 + 0.07 * sin(arg + 5.0 * (d1.g - 0.5)) * (1.0 - smoothstep(0.7, 1.8, fwidth(arg))) * smoothstep(0.52, 0.72, gustN) * (1.0 - 0.85 * smoothstep(250.0, 600.0, dG)) * (1.0 - smoothstep(600.0, 900.0, dG));
+        gc *= 1.0 + 0.07 * sin(arg + 5.0 * (d1.g - 0.5)) * (1.0 - smoothstep(0.7, 1.8, fwidth(arg))) * smoothstep(0.52, 0.72, gustN) * (1.0 - 0.85 * smoothstep(250.0, 600.0, dG)) * (1.0 - smoothstep(600.0, 900.0, dG)) * (1.0 - dPress);
       }
+      // (THE POWERS: grass pressed flat by a power's wind shows its blades' pale sides, and no
+      // wave runs over it; it rises again as the mark heals)
+      if (dPress > 0.004) gc = mix(gc, gc * vec3(1.22, 1.15, 0.92), 0.8 * dPress);
       // (the drifts of flowers, where the clumps and blades have them)
       // (the flowers' tint: by the one rule (grassRules.js, flowerTint), the mean colour of what
       // flowers at a place as wide as the pixel: from near by the companions' clumps among the
@@ -1103,6 +1152,24 @@ void main() {
   // beach and back. Sand the water has left is dark and wet. The sea only.
   // (the beach: the strip of ground that stands a step above high water is sand, pale and dry)
   if (uSea.x > 0.5 && waterDepth <= 0.0) { float hb = vHeight - uSea.y; if (hb < 0.9 && hb > -0.5) albedo = mix(albedo, vec3(0.40, 0.34, 0.24), (1.0 - smoothstep(0.3, 0.9, hb)) * flatW); }
+
+  // --- THE POWERS' MARKS (powers/damageMap.js, read at the vertices; docs/briefs/powers.md 3):
+  // the ground torn bare to the earth where nothing is left standing, burnt to char where a fire
+  // passed, with ash in drifts where it burnt out; each with a ragged edge (the detail tile, and
+  // near by a noise of the place: the map's own edge is soft over a texel, 2 m near, 16 m far).
+  // On rock: blackened rock, never earth or ash. (Here, after the snow: a fire melts it, and what
+  // is torn out takes it along; before the water, whose own colour takes over on water: heat on
+  // water is its boiling, below.)
+  if (dBurn + dGone > 0.004) {
+    float nE = 0.6 * d0.b + 0.4 * d1.g;
+    if (uDmgGround.x > 0.5 && dist < 600.0) nE = mix(nE, flNoise(planetPos / 1.7 + vec3(4.0, 1.0, 7.0)), 0.45 * (1.0 - smoothstep(300.0, 600.0, dist)));
+    float goneW = smoothstep(0.35, 0.65, dGone + (nE - 0.5) * 0.6) * (1.0 - rockW);
+    albedo = mix(albedo, vec3(0.16, 0.115, 0.075) * (0.8 + 0.4 * d0.r), goneW);
+    float charW = smoothstep(0.3, 0.6, dBurn + (nE - 0.5) * 0.7);
+    float ash = smoothstep(0.62, 0.8, d0.a + 0.25 * dGone + 0.15 * (dBurn - 1.0) + 0.2 * (nE - 0.5)) * smoothstep(0.85, 1.0, dBurn);
+    vec3 burnt = mix(vec3(0.04, 0.034, 0.03) * (0.8 + 0.4 * d1.b), vec3(0.21, 0.20, 0.19) * (0.85 + 0.3 * d0.g), 0.7 * ash);
+    albedo = mix(albedo, mix(burnt, albedo * 0.28, rockW), charW);
+  }
   if (uSea.x > 0.5 && waterDepth > 0.0) {
     float seaK = 1.0 - smoothstep(2.0, 6.0, vHeight - uSea.y);
     if (seaK > 0.0) {
@@ -1114,6 +1181,15 @@ void main() {
       waterDepth = max(left, 0.0);
       if (bared > 0.0) { albedo = mix(albedo, vec3(0.21, 0.175, 0.12), bared); ao = mix(ao, 1.0, bared); N = normalize(mix(N, up, 0.7 * bared)); }
     }
+  }
+
+  // THE POWERS ON WATER, 1: a stretch parted to its bed (the vertex shader drew the surface down
+  // to it): what it bared is the bed, wet.
+  if (dPart > 0.002 && waterDepth > 0.0) {
+    float leftP = waterDepth * (1.0 - dPart);
+    float bared = (1.0 - smoothstep(0.0, 0.05, leftP)) * smoothstep(0.0, 0.05, waterDepth);
+    waterDepth = leftP;
+    albedo = mix(albedo, vec3(0.17, 0.15, 0.11), bared); ao = mix(ao, 1.0, 0.5 * bared);
   }
 
   // --- water: dark, moving, shining; its colour by how deep it is
@@ -1148,7 +1224,7 @@ void main() {
       run = riverRun(vDetailUv, dux, duy, vec2(dot(flowT, uTanU), dot(flowT, uTanV)), dot(uTanU, uTanV), uWave.z, near, uDetailMean.b, uWaterQ > 0.5);
       rip = mix(rip, run.xy * uSea.w, river);
     }
-    vec3 Nw = normalize(up - uTanU * (wv.x + rip.x) - uTanV * (wv.y + rip.y));
+    vec3 Nw = normalize(up - uTanU * (wv.x + rip.x + dRing.x) - uTanV * (wv.y + rip.y + dRing.y));      // (dRing: the powers' rings, from the vertices)
     N = normalize(mix(N, Nw, water));
     // foam: a line where the water runs out on the shore, bands that follow the bed's
     // contours and run in toward it, and the crests in a strong wind
@@ -1162,6 +1238,10 @@ void main() {
     // wind, in streaks; a gale's sea is grey-white to the horizon, not a blue sheet)
     float white = clamp(3.84e-6 * pow(max(uWind.w, 0.0), 3.41), 0.0, 0.45) * (1.0 - inland);
     if (white > 0.004) foam = max(foam, white * smoothstep(0.3, 0.7, texture(tDetail, vDetailUv * 1.3125 - drift * 2.0).b + 0.3 * white) * water * (1.0 - 0.7 * near));
+    // THE POWERS ON WATER, 2: a ring's steep front breaks white; where heat lies on the water it boils
+    // (in rolling patches of foam over dark water, more of them the hotter: one white sheet read as ice)
+    float boil = dHeat > 0.004 ? smoothstep(0.02, 0.4, dHeat) * (uDmgGround.x > 0.5 ? smoothstep(0.62 - 0.3 * clamp(dHeat, 0.0, 1.0), 0.85, lace) : 0.45) : 0.0;
+    foam = max(foam, max(smoothstep(0.1, 0.3, length(dRing)), boil) * water);
     // colour: light goes down to the bed and comes back, red lost first; what is left of
     // it shows the bed (pale sand), the rest is the water's own blue
     vec3 through = exp(-vec3(0.42, 0.07, 0.035) * (waterDepth * 2.3));
@@ -1308,15 +1388,16 @@ void main() {
       }
     }
   }
-  vec3 sunHere = vSun;
+  vec3 sunHere = vSun.xyz;
   vec3 direct = sunHere * shadow * diffuse;
   // [ground cost] (the sky's light for the place from the vertices; on the few patches so wide
   // that the vertical turns across a triangle, the land at the horizon, asked here as before)
   bool skyWide = vChunk.z > float(SKY_VERT_TILES) || uGroundOld.x > 0.5;
-  vec3 skyThereP = skyWide ? (uSkyGainMix > 0.0 ? skyThere(up) : vec3(0.0)) : vSkyThere;
+  vec3 skyThereP = skyWide ? (uSkyGainMix > 0.0 ? skyThere(up) : vec3(0.0)) : vSkyThere.xyz;
   vec3 ambient = (skyLight(N, up, skyThereP) * ao + planetShine(N)) * contactSky(vRel, N) / PI;
   if (canopyShade > 0.0) ambient = mix(ambient, dot(ambient, vec3(0.3, 0.55, 0.15)) * mix(vec3(0.85, 1.1, 0.5), vec3(1.25, 0.95, 0.45), uLitter), 0.85 * canopyShade);
-  vec3 col = albedo * (direct + ambient);
+  // (THE POWERS' LIGHTS: a fire, a blast, the sword's light on the land round it, powers/lights.js)
+  vec3 col = albedo * (direct + ambient + powerLight(vRel, N) / PI);
   if (water > 0.0) {
     // the Sun's glint (seen from orbit too) and the sky in the water at a grazing view
     vec3 Hh = normalize(uSunDir + V);
@@ -1346,7 +1427,7 @@ void main() {
     if (waterAir > 0.0) {
       float sinE = max(dot(V, up), 0.0);
       float fair = 0.02 + 0.98 * pow(1.0 - min(sinE + 0.06, 1.0), 5.0);
-      vec3 zen = (skyWide ? skyLight(up, up, skyThereP) : vSkyUp) / (PI * uSkyBoost);
+      vec3 zen = (skyWide ? skyLight(up, up, skyThereP) : vSkyUp.xyz) / (PI * uSkyBoost);
       float opq = 1.0 - vHazeT.g;
       vec3 hor = mix(zen * 1.6, vHazeL / max(opq, 0.02), smoothstep(0.02, 0.12, opq));
       vec3 skyAir = mix(hor, zen * 0.8, smoothstep(0.0, 0.55, sinE)) * max(fair, 0.06) * (1.0 - 0.45 * ruffle);
@@ -1368,7 +1449,21 @@ void main() {
     col += sunHere * shadow * (gl * (1.0 - farW) * a2 / (PI * dd * dd) * F * max(dot(N, uSunDir), 0.0));
     if (wetK > 0.0) { vec3 Rw = reflect(-V, N); Rw = normalize(Rw + up * max(0.0, 0.05 - dot(Rw, up))); col += wetK * flatW * 0.5 * pow(1.0 - max(dot(N, V), 0.0), 4.0) * skyLight(Rw, up, skyThereP) / PI; }
   }
-  if (woodAir > 0.0) col = forestAir(col, vRel, up, woodAir, skyWide ? skyLight(up, up, skyThereP) : vSkyUp);
+  // --- THE POWERS: what still burns glows (the damage map's heat): white-yellow, orange, then a
+  // dull red left in the cracks as the ground cools. Added after the light (it is light), before
+  // the air; held under the half-float picture's limit at night's exposure. Not on water (it
+  // boils there, above).
+  if (dHeat > 0.004 && water < 0.99) {
+    float hz = clamp(dHeat, 0.0, 1.0);
+    // (embers in cracks over the char, more of them and brighter the hotter, never an even sheet: a
+    // whole field glowing white-yellow read as pale sand; white-hot only in the cracks' cores)
+    float ridge = 1.0 - abs(2.0 * (0.6 * d1.b + 0.4 * d2.b) - 1.0);
+    float cracks = uDmgGround.x > 0.5 ? smoothstep(0.86 - 0.38 * hz, 0.97, ridge) * (0.8 + 0.2 * sin(uDmgGround.y * 6.0 + 30.0 * d0.b)) : 0.35 + 0.3 * hz;
+    float core = smoothstep(0.9, 0.99, ridge) * smoothstep(0.6, 1.0, hz);
+    vec3 hot = mix(mix(vec3(0.55, 0.05, 0.01) * smoothstep(0.0, 0.3, hz), vec3(1.0, 0.30, 0.04), smoothstep(0.25, 0.7, hz)), vec3(1.0, 0.72, 0.38), core);
+    col += min(hot * ((0.04 * hz + 1.4 * hz * hz * hz) * uDmgGround.z * cracks * (1.0 - water)), vec3(3.0e4 / max(uExposure, 1e-6)));
+  }
+  if (woodAir > 0.0) col = forestAir(col, vRel, up, woodAir, skyWide ? skyLight(up, up, skyThereP) : vSkyUp.xyz);
   // the air (the haze depends on how bright the ground is): from inside it by the numbers
   // worked out at the vertices, from space pixel by pixel
   if (length(uCamPlanetPos) * 0.001 <= uRTop) col = col * vHazeT + vHazeL + vHazeG * (clamp(albedo / max(uGroundAlbedo, vec3(1e-4)), 0.0, 2.5) - 1.0);
@@ -1400,6 +1495,9 @@ export function makeTerrainShared(world, textures) {
     uAlbedoRange: { value: new THREE.Vector2() }, uRockHue: { value: new THREE.Vector2() }, uCoverContrast: { value: 1 }, uBedrockSlope: { value: 0 },
     uDemBox: { value: Array.from({ length: DEM_N }, () => new THREE.Vector4()) }, uDemInfo: { value: Array.from({ length: DEM_N }, () => new THREE.Vector4()) },
     tRelief: { value: textures.white }, uRelief: { value: new THREE.Vector4(0, 1, 1, 0) }, uReliefFade: { value: new THREE.Vector2(2, 3) },
+    // the powers (docs/briefs/powers.md): the damage map (read by the vertices), the ground's own
+    // switches for its marks, the powers' water (shared objects: their owners write .value)
+    ...DAMAGE_UNIFORMS, ...DAMAGE_GROUND, ...POWER_WATER_UNIFORMS,
   };
   setTerrainSurface(shared, world);
   return shared;

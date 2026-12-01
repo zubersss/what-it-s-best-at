@@ -44,6 +44,10 @@ import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
 import { SHADOW0, FORM_GLSL, SHADOW_GLSL, FAR_GREEN_GLSL, DENS_STEPS, SHADOW_LONG, SHADOW_FAR0, SHADOW_FAR1, TOP0, TOP1, TOP_MAX, TOP_POW, END_ABOVE, CROWN_GLSL, CROWN_UNLIFT_GLSL, CROWN_CARD, SOLID0, SOLID1, SOLID_B0, SOLID_B1, SOLID_FAR0, SOLID_FAR1, solidGate, SOLID_CROSS_GLSL, FAR_SHARE_GLSL, farShare } from './farTreeForm.js';
 import { NEAR_SHADOW_FADE } from '../shadows/nearShadow.js';
+import { DAMAGE_UNIFORMS, DAMAGE_GLSL } from '../powers/damageMap.js';
+import { GUST_UNIFORMS, GUST_GLSL } from '../powers/gusts.js';
+import { boxOf } from '../powers/scars.js';
+import { TREE_POWER_GLSL, EMBER_GLSL, gustNear } from './treePowers.js';
 
 // Trees one tile may hand the GPU (a fixed pool). A band of ranks of levels 0 to 2 has at
 // most 64 blocks x 256 sites x 3/4 = 12 288 sites, and a traveller in the thick of a wood
@@ -159,6 +163,8 @@ export class FarForest {
       // neighbours' shadow (farTreeForm.js, crownSide, crownNeighbour); 0: lit as a soft round
       // mass with a painted top, as before (?debug=crowntonesoff, and the benchmark's row)
       uCrown: { value: new THREE.Vector4(1, 0, 0, 0) },
+      // the powers (life/treePowers.js): the damage map at a tree's foot, their winds, the governor's saving
+      ...DAMAGE_UNIFORMS, ...GUST_UNIFORMS, uPowerTrees: trees.shared.uPowerTrees,
     };
     // What the vertices hand the pixels, declared once for both shaders. Packed: a phone
     // must offer no more than 15 rows of these, and each declaration takes a row (13 here).
@@ -167,7 +173,7 @@ export class FarForest {
       ${io} vec4 vUvOwn;     // xy: where in the trees' picture, zw: the tree's own number, and how much of its picture is thinned away (+ 4 if it flowers)
       ${io} vec3 vBits;      // x: how much of the Sun the land and the clouds leave it, y: a shadow's share (the fourth quad), z: new snow lying where the tree stands (render/snowGlsl.js)
       ${io} vec3 vDome;      // the crown's top seen from above: where in it (xy, -1..1), how much (z)
-      ${io} vec2 vTone;      // x: the tone it shares with its neighbours (a clump), y: 1 for a fir's spire
+      ${io} vec3 vTone;      // x: the tone it shares with its neighbours (a clump), y: 1 for a fir's spire, z: the glow of a burnt tree's embers (life/treePowers.js)
       ${io} vec3 vDomeE; ${io} vec3 vDomeN;     // ... and its two axes
       ${io} vec3 vSun;       // the Sun's light where the tree stands (lightingGlsl.js, directSun)
       ${io} vec3 vAirT; ${io} vec3 vAirL;       // the air between it and the eye: colour x vAirT + vAirL
@@ -180,15 +186,21 @@ export class FarForest {
     this.vertexShader = /* glsl */`
 #define HAZE_UV 1
 ${LIGHTING_PARS}
-      in vec4 iA;            // xyz: the tree's foot from the tile's origin (m, planet axes), w: its height (m)
-      in vec4 iB;            // x: crown width, y: turn (radians), z: which picture (shape x variants + variant), w: a number of its own (under 1) + how much of its picture is thinned away, in 255 steps (whole)
-      in vec4 iC;            // x: its rank, and beside it the chance its site had of a tree (2 x that in DENS_STEPS steps + the rank), y: leaf colour packed, z: trunk colour packed, w: 4 x (1 or 2 if it drops its leaves) + 3 x how much of the Sun the land leaves it + 16 x (in 15 steps) how much sunlight the ground at its feet takes by its slope + 256 if its species flowers
+${DAMAGE_GLSL}
+${GUST_GLSL}
+${TREE_POWER_GLSL}
+      in vec4 iA;            // xyz: the tree's foot from the tile's origin (m, planet axes), w: its height (m; 0 or less: taken out, Trees.remove)
+      in vec4 iB0;           // x: crown width, y: turn (radians), z: which picture (shape x variants + variant), w: a number of its own (under 1) + how much of its picture is thinned away, in 255 steps (whole)
+      in vec4 iC0;           // x: its rank, and beside it the chance its site had of a tree (2 x that in DENS_STEPS steps + the rank), y: leaf colour packed, z: trunk colour packed, w: 4 x (1 or 2 if it drops its leaves) + 3 x how much of the Sun the land leaves it + 16 x (in 15 steps) how much sunlight the ground at its feet takes by its slope + 256 if its species flowers
       uniform vec3 uTileRel, uTileEast, uTileNorth, uTileUp;
       uniform vec4 uRectTree[CELLS], uRectRose[CELLS], uRoseGeo[CELLS];
       uniform float uCellMid[CELLS];
       uniform vec4 uFar, uShadow;
       uniform float uTileShadow, uSolid;
+      uniform float uTileDmg;          // 1: the powers have been at this tile, or blow near it (FarForest.update): what they did is read
+      uniform vec3 uSeason;            // z: time (s)
       uniform vec4 uCrown;
+      vec4 iB, iC;                     // iB0 and iC0 with what the powers have done: a burnt tree bare (its leaves all thinned away) and out of flower
       ${CROWN_GLSL}
       // (a value noise over the world's place, for the tones neighbouring crowns share)
       float toneHash(vec3 c) { return fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -206,8 +218,10 @@ ${LIGHTING_PARS}
       ${SNOW_GLSL}
       vec3 unpack(float p) { float r = floor(p / 65536.0), g = floor((p - r * 65536.0) / 256.0); return vec3(r, g, p - r * 65536.0 - g * 256.0) * (${COLOUR_TOP.toFixed(3)} / 255.0); }
       // (not drawn: thrown out of the picture whole, never left as a sliver of no size)
-      #define NONE { vRel = vec3(0.0); vN = vec3(0.0, 0.0, 1.0); vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vUv = vec2(0.0); vOwn = vec2(0.0); vShade = 0.0; vShadowA = 0.0; vSnow = 0.0; vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec2(1.0, 0.0); vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      #define NONE { vRel = vec3(0.0); vN = vec3(0.0, 0.0, 1.0); vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vUv = vec2(0.0); vOwn = vec2(0.0); vShade = 0.0; vShadowA = 0.0; vSnow = 0.0; vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec3(1.0, 0.0, 0.0); vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       void main() {
+        iB = iB0; iC = iC0;
+        if (iA.w <= 0.0) NONE                      // (taken out by the powers: Trees.remove)
         vec3 foot = uTileRel + iA.xyz;
         float d = length(foot);
         float steps = floor(iC.x * 0.5), rank = iC.x - 2.0 * steps, dens = steps / ${DENS_STEPS.toFixed(1)};
@@ -240,17 +254,42 @@ ${LIGHTING_PARS}
         if (uShadow.w < 0.5) {
           vec4 gq = uRoseGeo[int(iB.z + 0.5)];
           float ball = iA.w * (1.0 + max(iB.x * max(gq.x * ${(TOP_MAX * 1.5).toFixed(2)}, 1.5 * gq.z), position.x > 2.5 ? ${SHADOW_LONG.toFixed(1)} * gq.w + gq.z * iB.x : 0.0)) + 0.4 + 0.0015 * d;
+          ball += uTileDmg * iA.w * 1.5;          // (laid over or bent by the powers, a tree reaches out from its foot by its height)
           vec4 fc = projectionMatrix * viewMatrix * vec4(foot + uTileUp * (iA.w * 0.5), 1.0);
           if (fc.w < -ball
             || abs(fc.x) > fc.w + ball * (abs(projectionMatrix[0][0]) + abs(projectionMatrix[2][0]) + 1.0)
             || abs(fc.y) > fc.w + ball * (abs(projectionMatrix[1][1]) + abs(projectionMatrix[2][1]) + 1.0)) NONE
         }
+        // What the powers have done where it stands (powers/damageMap.js, read once at its foot) and
+        // their winds (powers/gusts.js), by the near trees' rules (life/treePowers.js): gone, burnt
+        // (bare, charred, out of flower, its embers glowing while hot), laid over (turned about its
+        // foot, to lying on the ground: then a low shape, its crown's top and solid not drawn), cut
+        // (its pictures end at the cut, their picture cut with them), bent. Only in a tile they reach.
+        vec3 tLean = vec3(0.0), tGust = vec3(0.0); float tBurn = 0.0, tChar = 0.0, tGlow = 0.0, tCut = 1.0, tCutM = -1.0;
+        if (uTileDmg > 0.5) {
+          float own0 = fract(iB0.w);
+          vec4 da = dmgA(foot);
+          if (treeGone(da.y, own0) > 0.5) NONE
+          tBurn = da.x; tChar = treeChar(da.x, own0); tGlow = emberOf(da.z, tChar);
+          if (da.w >= 0.0) { tCut = clamp(da.w / max(iA.w * uRoseGeo[int(iB0.z + 0.5)].w, 0.1), 0.0, 1.0); tCutM = da.w; }
+          if (tChar > 0.0) iB.w = max(floor(iB0.w), floor(tChar * 255.0)) + own0;
+          if (tChar > 0.3 && iC0.w >= 256.0) iC.w = iC0.w - 256.0;
+          tLean = leanTilt(dmgB(foot), uTileUp, own0);
+          if (uPowerTrees.y > 0.5) tGust = gustTilt(foot, uTileUp, iA.w, own0, uSeason.z);
+          // (how steeply it is looked down at: against its own up, laid over)
+          if (dot(tLean, tLean) > 1e-6) { vec3 tUp = tiltTurn(uTileUp, tLean, uTileUp); down = dot(-normalize(foot + tUp * (iA.w * 0.7)), tUp); }
+        }
+        // (standing whole: the near trees' rule, life/treePowers.js treeStands, so that a tree is the
+        // same make on both sides of the 240 m line)
+        bool upright = treeStands(tCutM, iA.w, tLean);
+        float pz = 1.0 - tCut * (1.0 - position.z);          // (the pictures' height, and their picture, end at the cut)
         // Looked down on, a far tree is a solid crown (farTreeForm.js, SOLID0 to SOLID1 of the
         // angle from the eye's place; not a bare tree, whose pictures are its boughs; out to
         // SOLID_FAR1): it grows out of the crown's middle, and the pictures and the rosette draw
         // in as it grows.
         int archS = int(iB.z + 0.5) / ${VARIANTS}; bool lateS = archS == 0 || archS == 6;          // (a fir, a palm: from steeper, farTreeForm.js solidLate)
         float gS = smoothstep(lateS ? ${SOLID0.toFixed(3)} : ${SOLID_B0.toFixed(3)}, lateS ? ${SOLID1.toFixed(3)} : ${SOLID_B1.toFixed(3)}, down) * (1.0 - smoothstep(${SOLID_FAR0.toFixed(1)}, ${SOLID_FAR1.toFixed(1)}, d)) * (1.0 - smoothstep(0.35, 0.5, floor(iB.w) / 255.0)) * uSolid;
+        if (!upright) gS = 0.0;          // (a crown cut through or laid over has no solid: its pictures draw it)
         // (and whichever of the two is not drawn for this tree is thrown out here, before the work below)
         if (position.x > 3.5 ? gS <= 0.0 : (position.x < 2.5 && gS >= 1.0)) NONE
         // What the angle makes of its three quads (life/farTreeForm.js): the thinned ones
@@ -303,16 +342,17 @@ ${LIGHTING_PARS}
           float sunUp = dot(uSunDir, uTileUp); vec3 lie = uSunDir - uTileUp * sunUp; float len = length(lie);
           // (a tree in the shade casts none, and one the grid of the land's shadow leaves half lit is in the shade as likely as not; none on ground the Sun does not reach by its slope)
           float a = wShadow * uTileShadow * smoothstep(0.03, 0.14, sunUp) * (1.0 - smoothstep(${SHADOW_FAR0.toFixed(1)}, ${SHADOW_FAR1.toFixed(1)}, d)) * smoothstep(0.5, 0.95, sunLeft) * (groundQ / 15.0);
+          a *= 1.0 - smoothstep(0.3, 0.9, length(tLean));          // (a tree lying on the ground casts no shadow along it)
           if (a < 0.004 || len < 1e-3) NONE
           vec3 along = -lie / len, across = cross(uTileUp, along);
           float stretch = min(len / max(sunUp, 0.12), ${SHADOW_LONG.toFixed(1)}), wideM = 2.0 * g.z * iB.x * iA.w * grow, longM = g.w * iA.w * grow * stretch;
           // (a little over the ground, and more far off, where the depth buffer is coarse)
-          vRel = foot + across * ((position.y - 0.5) * wideM) + along * ((1.0 - position.z) * longM) + uTileUp * (0.4 + 0.0015 * d);
+          vRel = foot + across * ((position.y - 0.5) * wideM) + along * ((1.0 - pz) * longM) + uTileUp * (0.4 + 0.0015 * d);
           // (vOwn.x 1: a near tree's shadow, which the pixels fade by the near shadows' own two
           // numbers: see the fragment shader)
-          vN = uTileUp; vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vOwn = vec2(d < uFar.z && uShadowParams.z > 0.5 ? 1.0 : 0.0, 0.0); vShade = 0.0; vSnow = 0.0; vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec2(1.0, 0.0);
+          vN = uTileUp; vLeafC = vec3(0.0); vTrunkC = vec3(0.0); vOwn = vec2(d < uFar.z && uShadowParams.z > 0.5 ? 1.0 : 0.0, 0.0); vShade = 0.0; vSnow = 0.0; vSun = vec3(0.0); vAirT = vec3(1.0); vAirL = vec3(0.0); vDome = vec3(0.0); vDomeE = vec3(0.0); vDomeN = vec3(0.0); vTone = vec3(1.0, 0.0, 0.0);
           vShadowA = a * shadowAlpha(wideM * longM, dens, keep) * (1.0 - 0.8 * thinQ / 255.0);          // (a bare tree's shadow is its branches')
-          rect = uRectTree[cell]; vUv = vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.z));
+          rect = uRectTree[cell]; vUv = vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, pz));
           gl_Position = projectionMatrix * viewMatrix * vec4(vRel, 1.0);
           return;
         }
@@ -325,13 +365,13 @@ ${LIGHTING_PARS}
           if (w <= 0.0) NONE
           float a = position.x * 1.5707963, x = (position.y - 0.5) * 2.0 * g.z * iB.x * w;
           float x0 = (position.y - 0.5) * 2.0 * g.z;
-          l = vec3(cos(a) * x, (1.0 - position.z) * g.w, sin(a) * x); rect = uRectTree[cell];
+          l = vec3(cos(a) * x, (1.0 - pz) * g.w, sin(a) * x); rect = uRectTree[cell];
           na = vec3(cos(a) * x0, l.y - mid, sin(a) * x0);
         } else {
           // the rosette lying in its crown, for whoever looks down on it
           // (a fir's or a spruce's is its spire seen from above: it never spreads far, so a
           // conifer wood is dark spires among the canopy's round crowns, not a sheet of discs)
-          if (gS >= 1.0) NONE
+          if (gS >= 1.0 || !upright) NONE
           float wide = iB.x * (cell < ${VARIANTS} ? min(wRose, 2.4) : wRose) * cardKeep(gS);
           l = vec3((position.y - 0.5) * 2.0 * g.x * wide, g.y, (0.5 - position.z) * 2.0 * g.x * wide); rect = uRectRose[cell];
           na = vec3(l.x / wide, g.x, l.z / wide);
@@ -353,6 +393,8 @@ ${LIGHTING_PARS}
         l *= iA.w * grow;
         vRel = foot + uTileEast * (l.x * c - l.z * s) + uTileUp * l.y + uTileNorth * (l.x * s + l.z * c);
         vN = normalize(uTileEast * (nl.x * c - nl.z * s) + uTileUp * nl.y + uTileNorth * (nl.x * s + nl.z * c));
+        // (the powers' turn about the foot: all of a lean, a wind's growing up the tree)
+        if (uTileDmg > 0.5) { vec3 tt = tiltAt(tLean, tGust, l.y / max(iA.w * g.w, 0.1)); vRel = foot + tiltTurn(vRel - foot, tt, uTileUp); vN = tiltTurn(vN, tt, uTileUp); }
         vLeafC = unpack(iC.y); vTrunkC = unpack(iC.z); vOwn = vec2(iB.w - thinQ, thinQ / 255.0 * (position.x > 1.5 ? ${ROSETTE_THIN.toFixed(1)} : 1.0) + 4.0 * flowers); vShade = sunLeft; vShadowA = 0.0;
         // (the crown's top: lit as a dome pixel by pixel in the fragment shader; by its four
         // corners alone it was one flat tone, no lit cap and no shaded side)
@@ -363,14 +405,16 @@ ${LIGHTING_PARS}
         vec3 wp = uCamPlanetPos + foot;
         { vec3 ups = normalize(wp); vSnow = snowSeason(length(wp) - uPlanetRadius, ups, ups, 0.0, 0.0).x; }
         float tn = smoothstep(0.3, 0.7, toneNoise(wp / 150.0)) + 0.3 * (toneNoise(wp / 55.0 + 7.3) - 0.5);
-        vTone = vec2(0.66 + 0.55 * tn + 0.6 * (groundQ / 15.0 - 0.6), cell < ${VARIANTS} ? 1.0 : 0.0);
+        vTone = vec3(0.66 + 0.55 * tn + 0.6 * (groundQ / 15.0 - 0.6), cell < ${VARIANTS} ? 1.0 : 0.0, tGlow);
+        // (scorched at a fire's edge, charred where it burnt)
+        vLeafC = scorchLeaf(vLeafC, tBurn); vTrunkC = charBark(vTrunkC, tChar);
         if (solid) vDome = vec3(solidTone, solidSun, 0.0);          // (a solid has no dome: the slot carries its painted tone, and the Sun its neighbours leave it)
         if (position.x > 1.5 && !solid) { vDome = vec3((position.y - 0.5) * 2.0, (0.5 - position.z) * 2.0, smoothstep(${TOP0.toFixed(3)}, ${TOP1.toFixed(3)}, down) * smoothstep(uFar.z, uFar.z + 200.0, d)); vDomeE = uTileEast * c + uTileNorth * s; vDomeN = uTileNorth * c - uTileEast * s; if (vDome.z <= 0.0) vDome = vec3(0.0); }
         // (an upright picture: how much of the two tones it takes, by the angle it is looked
         // down at, and the Sun its neighbours leave it at this corner's height; farTreeForm.js.
         // Not at the line where the trees one walks among take over: over the 200 m beyond.)
         if (position.x < 1.5) vDome = vec3(crownAir(down) * smoothstep(uFar.z, uFar.z + 200.0, d) * uCrown.x, mix(1.0, crownNeighbour(max(0.0, g.w - l.y / max(iA.w * grow, 1e-3)) * iA.w, dens, dot(uSunDir, uTileUp)), ${CROWN_CARD.toFixed(2)}), 0.0);
-        vUv = solid ? mix(rect.xy, rect.zw, solidUv) : vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.z));
+        vUv = solid ? mix(rect.xy, rect.zw, solidUv) : vec2(mix(rect.x, rect.z, position.y), mix(rect.y, rect.w, position.x < 1.5 ? pz : position.z));
         // (a bare tree's crown top: the bare picture of its kind, as the near trees have it)
         if (!solid && position.x > 1.5 && thinQ / 255.0 > 0.5) vUv = crownBare(vUv);
         gl_Position = projectionMatrix * viewMatrix * vec4(vRel, 1.0);
@@ -404,6 +448,7 @@ ${LIGHTING_PARS}
       ${TREE_THIN}
       ${FAR_GREEN_GLSL}
       ${CROWN_UNLIFT_GLSL}
+      ${EMBER_GLSL}
       void main() {
 #ifdef FAR_SOLID
         // (a solid crown: nothing cut out, one layer. The crown-top picture gives its foliage's
@@ -534,7 +579,10 @@ ${LIGHTING_PARS}
 #else
         if (!wood && uCrown.x > 0.5) open *= mix(1.0, crownUnlift(dFar) * mix(0.6, 1.0, vDome.y), vDome.z > 0.0 ? vDome.z : vDome.x);
 #endif
-        vec3 col = (albedo * (sun * lit + sky * open + planetShine(N)) + leafC * sun * through * vec3(1.1, 1.25, 0.6) + glow) / PI;
+        // (and the powers' lights: a fire, a blast, the sword's light)
+        vec3 col = (albedo * (sun * lit + sky * open + planetShine(N) + powerLight(vRel, N)) + leafC * sun * through * vec3(1.1, 1.25, 0.6) + glow) / PI;
+        // (a burnt tree's twigs glow while the place is hot, flickering: the near trees' colour, life/treePowers.js)
+        if (vTone.z > 0.0 && wood) col += min(emberColour(vTone.z) * (0.7 + 0.3 * sin(uSeason.z * 6.1 + vOwn.x * 40.0)), vec3(2e4 / max(uExposure, 1e-6)));
         // The air of a wood is row behind row of trees seen through one another: it belongs
         // to the near forest, and past a kilometre the air itself does that work. Carried all
         // the way out it made the far trees blue-grey specks on warm ground.
@@ -553,6 +601,11 @@ ${LIGHTING_PARS}
     this.fraction = 1; this.count = 0; this.held = 0; this.shown = false;
     this._e = [0, 0, 0]; this._n = [0, 0, 0]; this._u = [0, 0, 0];
     this._p = new THREE.Vector3(); this._rel = new THREE.Vector3();
+    // The powers (life/treePowers.js): the record of what they did (powers/scars.js, handed over by
+    // the app: scars), so that a tile reads the damage map only where they have been; and the trees
+    // ask the tiles for the trees in a shape (Trees.treesIn) and to flag the trees taken out.
+    this.scars = null; this._boxes = []; this._boxSerial = -1; this._boxOf = null;
+    trees.far = this;
     this.setWorld(trees.world);
   }
 
@@ -570,13 +623,13 @@ ${LIGHTING_PARS}
       geo.setAttribute('position', this.corner);
       geo.setIndex(this.index);
       geo.setDrawRange(from, count);
-      geo.setAttribute('iA', iA); geo.setAttribute('iB', iB); geo.setAttribute('iC', iC);
+      geo.setAttribute('iA', iA); geo.setAttribute('iB0', iB); geo.setAttribute('iC0', iC);          // (the shader makes its iB and iC of them, with the powers' changes)
       geo.instanceCount = 0;
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
       return geo;
     };
     const geo = geometry(0, 18), shadowGeo = geometry(18, 6), solidGeo = geometry(24, 54);
-    const own = { uTileRel: { value: new THREE.Vector3() }, uTileEast: { value: new THREE.Vector3(1, 0, 0) }, uTileNorth: { value: new THREE.Vector3(0, 1, 0) }, uTileUp: { value: new THREE.Vector3(0, 0, 1) }, uTileShadow: { value: 0 } };
+    const own = { uTileRel: { value: new THREE.Vector3() }, uTileEast: { value: new THREE.Vector3(1, 0, 0) }, uTileNorth: { value: new THREE.Vector3(0, 1, 0) }, uTileUp: { value: new THREE.Vector3(0, 0, 1) }, uTileShadow: { value: 0 }, uTileDmg: { value: 0 } };
     const material = new THREE.ShaderMaterial({
       name: 'FarForest', glslVersion: THREE.GLSL3, defines: this.defines, side: THREE.DoubleSide,
       uniforms: { ...this.shared, ...own },
@@ -613,6 +666,7 @@ ${LIGHTING_PARS}
     for (const t of this.tiles.values()) if (t.slot) this._free(t);
     this.tiles.clear(); this.asked = 0; this.gen = (this.gen || 0) + 1; this.serial = -1; this.missing = 0; this.count = 0; this.held = 0;
     for (const s of this.pool) { s.mesh.visible = false; s.shadow.visible = false; s.solid.visible = false; s.geo.instanceCount = 0; s.shadowGeo.instanceCount = 0; s.solidGeo.instanceCount = 0; s.tile = null; }
+    this.deformSeen = undefined; this._boxSerial = -1;
     const d = this.def;
     if (d) this.shared.uFar.value.set(d.full ?? 450, d.radius ?? 5600, 0, 1);
   }
@@ -662,6 +716,14 @@ ${LIGHTING_PARS}
     // stay until their new trees come)
     const serial = t.coverSerial * 100000 + t.ringSerial;
     if (serial !== this.serial) { this.serial = serial; for (const b of this.tiles.values()) b.stale = true; }
+    // (the powers changed the ground's shape: the tiles it touched are worked out again on it, and
+    // only those, Terrain.deformedSince; their trees stand as they were until the new ones come)
+    const ds = t.deformSerial;
+    if (ds !== undefined && ds !== this.deformSeen) {
+      if (this.deformSeen !== undefined && t.deformedSince) for (const b of this.tiles.values()) if (b.state === 1 && b.origin && t.deformedSince(this.deformSeen, [b.origin.x, b.origin.y, b.origin.z], 0.75 * (b.side ?? 900) + 100)) b.stale = true;
+      this.deformSeen = ds;
+    }
+    this._powersPrep();
 
     // Which tiles are wanted: for each level, those near enough that some tree of its band
     // would be drawn (keep(d) > the band's lowest rank).
@@ -731,6 +793,7 @@ ${LIGHTING_PARS}
       // them by material before depth)
       s.mesh.renderOrder = 5 + i / 64; s.solid.renderOrder = 5 + i / 64 - 0.005; s.shadow.renderOrder = 3 + (i++) / 64;          // (a tile's solids before its pictures: what they hide is not shaded)
       s.own.uTileRel.value.subVectors(tile.origin, p);
+      s.own.uTileDmg.value = this._powersReach(tile, s.own.uTileRel.value) ? 1 : 0;
       s.mesh.position.copy(s.own.uTileRel.value); s.shadow.position.copy(s.own.uTileRel.value); s.solid.position.copy(s.own.uTileRel.value);
       // (the tile is drawn when a tree of its band could be; the view culls it by its bounds)
       const vis = tile.count > 0 && tile.far3 <= levelReach(tile.level, full, radius);
@@ -770,6 +833,42 @@ ${LIGHTING_PARS}
     // Tiles left behind are let go, with the trees the worker gave them (a few hundred
     // kilobytes each): a traveller who comes back pays one worker job for them again.
     if (this.frame % 60 === 0) for (const [k, b] of this.tiles) if (this.frame - b.used > 240 && !b.asking) { this._free(b); this.tiles.delete(k); }
+  }
+
+  // Whether the powers reach a tile now (its uTileDmg: the shader reads the damage map and the
+  // winds only where they do). A tile is reached by a mark of the record whose whole extent (a
+  // fire at its largest, a ring at its widest: scars.js boxOf) meets the tile, or by a gust.
+  // The marks' extents are taken again only when the record changes. Without the record (the app
+  // has not handed it over) every tile is read while anything is in the damage map.
+  _powersPrep() {
+    const sc = this.scars;
+    this._dmgOn = DAMAGE_UNIFORMS.uDmgO.value.w > 0.5;
+    if (sc && this._dmgOn && (sc.markSerial !== this._boxSerial || sc !== this._boxOf)) {
+      this._boxSerial = sc.markSerial; this._boxOf = sc; this._boxes.length = 0;
+      for (const m of sc.marks) { const b = boxOf(m); this._boxes.push(b.at[0], b.at[1], b.at[2], b.r); }
+    }
+  }
+  _powersReach(tile, rel) {
+    const reach = 0.75 * (tile.side ?? 900) + 60, q = this._q3 || (this._q3 = [0, 0, 0]);
+    q[0] = rel.x; q[1] = rel.y; q[2] = rel.z;
+    if (gustNear(q, reach)) return true;
+    if (!this._dmgOn) return false;
+    if (!this.scars) return true;
+    const o = tile.origin, B = this._boxes;
+    for (let i = 0; i < B.length; i += 4) if ((B[i] - o.x) ** 2 + (B[i + 1] - o.y) ** 2 + (B[i + 2] - o.z) ** 2 < (B[i + 3] + reach) ** 2) return true;
+    return false;
+  }
+
+  // The trees taken out by the powers (Trees.remove: their feet), flagged where the tiles hold them
+  // now (iA.w below 0: the vertex shader throws them out). The tiles filled again leave them out.
+  flagRemoved(set) {
+    for (const tile of this.tiles.values()) {
+      const s = tile.slot;
+      if (!s || !tile.count || !set.near(tile.origin.x, tile.origin.y, tile.origin.z, tile.side ?? 900)) continue;
+      const A = s.iA.array, o = tile.origin; let hit = false;
+      for (let i = 0; i < tile.count; i++) if (A[4 * i + 3] > 0 && set.has(o.x + A[4 * i], o.y + A[4 * i + 1], o.z + A[4 * i + 2])) { A[4 * i + 3] = -1; hit = true; }
+      if (hit) { s.iA.clearUpdateRanges?.(); s.iA.addUpdateRange?.(0, tile.count * 4); s.iA.needsUpdate = true; }
+    }
   }
 
   // Asks a worker for a tile's trees. False when no worker took it.
@@ -814,6 +913,8 @@ ${LIGHTING_PARS}
     const up = this._u, geoX = this.shared.uRoseGeo?.value || [], topPow = -0.25 - TOP_POW;
     const day = this.seasonDay ?? 0, R = this.world.radius, ox = tile.origin.x, oy = tile.origin.y, oz = tile.origin.z;
     let n = 0, bound2 = 0, shown = 0, margin = MARGIN, tallest = 0, seasonal = false, maxDown = -1, minDown = 1, reach = 0;
+    // (the trees the powers have taken out are left out: Trees.remove)
+    const gone = this.trees.removed, ask = !!gone && gone.near(ox, oy, oz, tile.side ?? 900);
     for (let pass = 0; pass < 3; pass++) {
       n = 0; bound2 = 0; shown = 0; tallest = 0; seasonal = false; maxDown = -1; minDown = 1; reach = 0;
       for (let k = 0, q = 0; k < tile.have; k++, q += TREE_FLOATS) {
@@ -824,6 +925,7 @@ ${LIGHTING_PARS}
         // when the line stands nearer)
         const keep = Math.min(1, full2 / Math.max(d2, 1)) * farShare(Math.sqrt(d2), nearFull, thin);
         if (rank >= margin * keep) continue;
+        if (ask && gone.has(ox + x, oy + y, oz + z)) continue;
         if (n >= CAP) { n++; break; }
         // (how many of them the vertex shader will draw, for the read-out)
         if (rank < keep && d2 > inner2 && d2 < far2) shown++;

@@ -111,6 +111,8 @@ import { STUB_PRESETS } from '../weather/sky/stub.js';
 const SKY_PRESETS = [...STUB_PRESETS, 'model'];   // (sky A)
 import { cellGeometry, anvilGeometry, setCellUniforms, CELL_MAX } from '../weather/sky/cellShape.js';
 import { SKY_UNIFORMS, steerQuat, skyRiseOf } from './skyGlsl.js';
+import { POWER_SKY } from './powerSky.js';
+const POWER_CELLS = Math.min(POWER_SKY.CELLS, 4);     // (the slots whose tint SKY_UNIFORMS.uSkyTint holds)
 import { SkyField } from './skyField.js';
 // (sky B: the stand-ins replaced by the parts themselves)
 import { UpperClouds } from './upperClouds.js';
@@ -146,6 +148,7 @@ export const SKY_SAVINGS = Object.freeze({
   lenses: 'B: the nearest three lenses, one plate each',
   'fog-sheet': 'B: the fog on a lattice of half as many points a side (a quarter of the triangles)',
   'bolt-glow': "D: the strokes' glow narrower and fainter, half the strokes at once",
+  'power-sky': "the powers' marks on the clouds thinned: the three nearest holes and cuts, no lattice, no swirl, one glow (sky/powerSky.js)",
 });
 // The parts the benchmark's cost test can leave out one at a time (perf/benchmark.js PARTS_OUT).
 // (sky-faults: 'cloud-march' the volume alone — its march, its two small passes and the six layers
@@ -230,6 +233,10 @@ export class SkySystem {
     // (every layer's steering as the shaders take it: the arrays inside SKY_UNIFORMS, filled in place)
     this._steerU = { uSteerInv: SKY_UNIFORMS.uSteerInv.value, uSteerSpin: SKY_UNIFORMS.uSteerSpin.value, uSteerRise: SKY_UNIFORMS.uSteerRise.value };
     this._cells = []; this._strikes = []; this._geoms = []; this._bolt = { pos: [0, 0, 0], power: 0 }; this._bolts = [this._bolt];
+    // The powers' marks on the clouds (sky/powerSky.js: it puts itself here when it is made): the
+    // weather at the traveller under them, the clouds they make packed first among the storm cells,
+    // their glows. `eye`: the traveller's place this frame (planet axes, m).
+    this.powerSky = null; this.eye = [0, 0, 0]; this._cellsAll = [];
     this.frame = {
       t: 0, tPrev: null, noiseT: 0, rate: 1, paused: false, steer: null, rise: SKY_UNIFORMS.uCloudRise.value, field: this.field,
       here: null, cells: NONE, strikes: NONE, world: null, R: 0, noClouds: this.noClouds, shotMode,
@@ -251,7 +258,7 @@ export class SkySystem {
     if (!this.steer) this._stillSky();
     const u = SKY_UNIFORMS.uSkyLow.value, v = world.clouds?.volume;
     u[0] = 1 / (v?.scale ?? 5200); u[1] = world.radius; u[2] = world.clouds?.shadow ?? 0.6;
-    setCellUniforms(SKY_UNIFORMS, [], []);
+    setCellUniforms(SKY_UNIFORMS, [], []); SKY_UNIFORMS.uSkyTint.value.fill(0);
     Object.assign(this.frame, { world, R: world.radius, steer: this.steer, tPrev: null, here: null, cells: NONE, strikes: NONE });
     // The field: a world whose weather is made by rule (the clouds, their shade and the weather at
     // the traveller all read it). Made at the first frame, when the place the view opens at is known.
@@ -294,14 +301,20 @@ export class SkySystem {
     const { rig, dt } = c, wx = this.weather, sh = this.shared, e = rig.east, f = this.frame;
     this.clockStep(c.jd, dt, c.timeRate, c.paused);
     if (this.fieldWanted) this._makeField(rig);
+    this.eye[0] = rig.pos.x; this.eye[1] = rig.pos.y; this.eye[2] = rig.pos.z;
     f.here = null; f.cells = NONE; f.strikes = NONE;
     if (this.field.on) {
       if (!this.out.has('sky-field') && !this.out.has('sky-all')) this.field.update(this.t, c.paused ? 0 : (c.timeRate ?? 1));
       this.hereAt = [rig.pos.x, rig.pos.y, rig.pos.z];
       this.field.at(this.hereAt, this.t, this.here); f.here = this.here;
+      // (under the powers' holes no rain falls, and the cover and the storm's darkness overhead go:
+      // the same gaps the shaders cut, sky/powerSky.js)
+      this.powerSky?.twinHere?.(this.here, this.hereAt, this.world.radius);
       f.cells = this._cellsInReach(rig);
       f.strikes = this._strikesNow(rig);
     }
+    // (the clouds the powers made: among the cells in reach, nearest first, and packed before the field's own)
+    if (this.powerSky?.cellRecords?.length && !this.noClouds) f.cells = this._withPowerCells(f.cells, rig);
     this._cellUniforms(f.cells);
     // (pictures: the weather settles at once and no lightning strikes by chance; debug=flash strikes on purpose)
     wx.quiet = this.shotMode; wx.forceFlash = this.shotMode && this.debug.flash;
@@ -332,7 +345,7 @@ export class SkySystem {
     // one - Earth - the atlas's sky channel is a constant 1, and taking it lit the land under a
     // hurricane by the whole clear sky: there the weather's own answer stands.)
     const pv = this.noClouds ? null : this.probe.value, shade = own && !this.noClouds, pSky = pv && this._probeSky();
-    G.uWeather.value.set(pv ? pv.sun : shade ? wx.sunShade : 1, pSky ? pv.sky : shade ? wx.skyShade : 1, own ? wx.wet : 0, Math.max(own && this.rain.enabled ? wx.veil : 0, this.noClouds ? 0 : (this.fog?.eyeVeil || 0)));
+    G.uWeather.value.set(pv ? pv.sun : shade ? wx.sunShade : 1, pSky ? pv.sky : shade ? wx.skyShade : 1, own ? wx.wet : 0, Math.max(own && this.rain.enabled ? wx.veil : 0, this.noClouds ? 0 : (this.fog?.eyeVeil || 0) * (this.powerSky?.eyeKeep ?? 1)));
     G.uFlash.value.copy(wx.flashLight);
     // (lightning inside the cloud: the flashes D hands over, else the one flash there is when it is in the cloud)
     this.cloudVolume.setBolts?.(wx.bolts ?? this._boltOf(wx, rig));
@@ -380,11 +393,35 @@ export class SkySystem {
     out.sort((a, b) => a.dist - b.dist);
     return out;
   }
-  // the nearest CELL_MAX of them (and the field's anvils) into SKY_UNIFORMS, as cellShape.js packs them
+  // The clouds a power made (sky/powerSky.js cellRecords) among the cells in reach, nearest first.
+  _withPowerCells(cells, rig) {
+    const out = this._cellsAll, R = this.world.radius;
+    out.length = 0;
+    for (const c of this.powerSky.cellRecords) {
+      const r = R + (c.base ?? 0);
+      c.dist = Math.hypot(c.x * r - rig.pos.x, c.y * r - rig.pos.y, c.z * r - rig.pos.z);
+      if (c.dist <= CELL_REACH) out.push(c);
+    }
+    for (const c of cells) out.push(c);
+    out.sort((a, b) => a.dist - b.dist);
+    return out;
+  }
+  // the nearest CELL_MAX of them (and the field's anvils) into SKY_UNIFORMS, as cellShape.js packs them:
+  // the clouds a power made first (at most POWER_CELLS, each with its tint in its slot's uSkyTint), then the storms
   _cellUniforms(cells) {
-    const g = this._geoms, R = this.world?.radius;
+    const g = this._geoms, R = this.world?.radius, tint = SKY_UNIFORMS.uSkyTint.value;
     g.length = 0;
-    if (!this.noClouds && R) for (let k = 0; k < cells.length && g.length < CELL_MAX; k++) g.push(cellGeometry(cells[k], R));
+    tint.fill(0);
+    if (!this.noClouds && R) {
+      for (let k = 0; k < cells.length && g.length < POWER_CELLS; k++) {
+        const c = cells[k];
+        if (!c.power) continue;
+        const t = c.tint, o = 4 * g.length;
+        tint[o] = t ? t[0] : 1; tint[o + 1] = t ? t[1] : 1; tint[o + 2] = t ? t[2] : 1; tint[o + 3] = 1;
+        g.push(cellGeometry(c, R));
+      }
+      for (let k = 0; k < cells.length && g.length < CELL_MAX; k++) if (!cells[k].power) g.push(cellGeometry(cells[k], R));
+    }
     const anvils = !this.noClouds && R && this.field.on && this.field.anvils ? this.field.anvils(this.t).map((a) => anvilGeometry(a, R)) : NONE;
     if (g.length || anvils.length || SKY_UNIFORMS.uCellCount.value || SKY_UNIFORMS.uAnvilCount.value) setCellUniforms(SKY_UNIFORMS, g, anvils);
   }
@@ -461,6 +498,8 @@ export class SkySystem {
   beforeScene(c) {
     const { rig } = c, none = this.noClouds || this.out.has('clouds-all') || this.out.has('sky-all');
     c.sky = this.frame;
+    // (the powers' glows on the clouds, from this frame's camera: sky/powerSky.js)
+    this.powerSky?.beforeScene?.(rig);
     // (clouds: near the traveller the layer is a volume. Its small picture is marched now,
     // before the main picture is begun, and laid over the ground further down: nothing
     // interrupts the main picture, see sky/cloudVolume.js)
@@ -556,6 +595,7 @@ export class SkySystem {
       case 'cloud-shade-rate': case 'cloud-shade-coarse': this.treeShade.saving?.(id, off); this.probe.saving(id, off); break;
       case 'fog-sheet': this.fog.saving(id, off); break;
       case 'lenses': this.lenses.saving(id, off); break;
+      case 'power-sky': this.powerSky?.saving?.(off); break;
     }
   }
   // whether a saving can buy anything here now (the governor passes by one that cannot)
@@ -571,6 +611,7 @@ export class SkySystem {
       case 'cloud-shade-rate': case 'cloud-shade-coarse': return !!this.treeShade.live?.(id);
       case 'fog-sheet': return !!this.fog.live(id);
       case 'lenses': return !!this.lenses.live(id);
+      case 'power-sky': return !!this.powerSky?.live;
     }
     return false;
   }
@@ -586,6 +627,7 @@ export class SkySystem {
       case 'cloud-shade-rate': case 'cloud-shade-coarse': return !!this.treeShade.has?.(id);
       case 'fog-sheet': return !!this.fog.has(id);
       case 'lenses': return !!this.lenses.has(id);
+      case 'power-sky': return true;          // (the marks' list is the shared rule's: sky/skyGlsl.js; sky/powerSky.js reads this.saving)
     }
     return false;
   }
@@ -629,6 +671,7 @@ export class SkySystem {
     const r = rig.pos.length(), lat = Math.asin(rig.pos.z / r) * 180 / Math.PI, lon = Math.atan2(rig.pos.y, rig.pos.x) * 180 / Math.PI;
     const w = this.steer.windAt('low', this.noiseT ?? this.t, lat, lon);
     let s = `low wind ${w.speed.toFixed(1)} m/s toward ${w.toward.toFixed(0)} deg`;
+    if (this.powerSky?.active) { const p = this.powerSky; s += `; powers: ${p.packedCount} marks on the clouds, ${p.cellRecords.length} clouds made, ${p.glows.length} glows`; }
     if (this.field.on) { const h = this.here; s += `; field (${this.field.opts?.preset}${this.field.opts?.stormAt ? ' + storm' : ''}${this.field.busy ? ', waiting' : ''}): base ${Math.round(h.base)} m, top ${Math.round(h.top)} m, rain ${h.rain.toFixed(1)} mm/h, storm ${h.storm.toFixed(2)}, overcast ${h.overcast.toFixed(2)}, wind ${h.wind.toFixed(1)} m/s, cell ${h.cell}, ${this.frame.cells.length} cells in reach`; }
     return s;
   }

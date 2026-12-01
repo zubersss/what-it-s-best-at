@@ -59,5 +59,8 @@ export const G = {
   // it hides part of the sky from the ground right under and around it.
   uOccluders: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },     // see contactSky in the lighting chunk
   uOccGroups: { value: Array.from({ length: 3 }, () => new THREE.Vector4()) },
+  // The powers' lights (powers/lights.js): two lights, each (place - camera, planet axes m; reach m)
+  // then (colour x power, irradiance units like uSunIrradiance; unused). Read by powerLight() in the lighting chunk.
+  uPowerLight: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   // The Atmosphere adds its LUT textures and medium parameters here at start-up.
 };

@@ -6,12 +6,119 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
+### Powers sent 2026-12-01 (milestone 13 at checkpoint; read this first)
+
+- **All sixteen abilities** built by three sessions on machines of their own (wind and fire
+  `session_01XG1DZ6HcgucvhEQpwoVy5m`, gravity `session_01XG1DZ5bSDaT7CbrgMDTZ34`, the sword
+  `session_01XG1DZ7MwBSsB8A66aNdhNo`), each with its Node test and pictures
+  (`docs/shots/powers/<power>/`) and a report (`docs/briefs/powers-abilities-*-report.md`), merged
+  here with phase A, the cold review's fixes and the ground-under-fire fix (embers in cracks, not
+  a cream sheet). Checked on the joined build: the build check, every Node check
+  (`all-node-checks.sh`: the powers' tests now found by name), smoke (every shader within a phone's
+  limits), the opening view with no power used.
+- **Known problems** (the reports): the singularity reads from 2.7 km as a pale pink ball round a
+  black dot (the lens bends the far hills into a disc); lying trees from the air are pixels, so a
+  felled ring reads mostly as the wood gone; the damage map's wide window fades at 6.5 to 7.5 km, so
+  a Starfall's outer ring is drawn only near the viewer; the Sword Domain is centred on the ground
+  under the flier and opens out of view when cast high at a small charge; thrown trees have no
+  eye-slice draw; Ctrl+W (left Ctrl held for slow moves, then W) closes the tab, which no page can
+  stop; nothing measured on the phone yet (the big benchmark's run G is the measure).
+- **Next**: the owner's word on the link and the big benchmark; then the phone's numbers for the
+  powers' governor steps, and whatever the owner says of how they feel.
+
+### Powers (milestone 13), begun 2026-11-30 evening
+
+The owner's word (2026-11-30, after the link of the morning): "Ok time to work on the power
+aspects of this game starting with 4 powers wind, fire, gravity, sword dao ... each power 4
+distinctive abilities with easy controls ... control how much and what direction ... highly
+destructive specially the latter 2 ... at least 10x stronger then each other with the sword
+dao being supreme ... trees and grass and everything should be affected by the powers even the
+sky and clouds ... you can use ultracode code and as many agents as you need". That ends the
+pause: the work now is the powers. The four helper sessions' old briefs (the wood, the storm,
+foliage) stay where they stopped; none of them was restarted.
+
+- **The design**: `docs/briefs/powers.md` (controls; the scale of the powers, pinned by a test;
+  how the world answers through one record; the sixteen abilities with their numbers; the parts
+  and the rules that bite; the eight parts of phase A and the abilities of phase B).
+- **Mapped first** by eight readers (one workflow): controls, the character, the ground's shape,
+  the ground's shader, trees, grass and rocks, the sky, the frame and effects. Their maps are in
+  the scratchpad (`$S/powers-map/map-*.txt`); what they found is summed up in the design (the
+  ground's fragment shader at 15 of 16 samplers and 15 of 15 varyings, hence the damage map read
+  in vertex shaders; one height function for every reader, hence the deform op last after `sea`;
+  no single cover function in the sky, hence `skyKeep` at eight sites; clouds added as made-up
+  storm cells).
+- **The skeleton** (e4cbb30): the numbers, the record, the damage map's reader, gusts, the
+  powers' lights in the lighting chunk, the aim, the manager with placeholders, stubs; wired into
+  the frame. Build check and all 48 Node checks pass on it.
+- **Phase A** (started 23:40 UTC): eight builders in worktrees, branches `powers-controls`,
+  `powers-hero`, `powers-ground`, `powers-damage`, `powers-trees`, `powers-grass`, `powers-fx`,
+  `powers-sky`, each with a report `docs/briefs/powers-<part>-report.md`. Next: merge them here,
+  the app's wiring (governor steps, cost-test rows, the big benchmark's run), then **phase B**:
+  the sixteen abilities, one builder a power; then pictures (one browser at a time here), a cold
+  review, and the link.
+- **Merged so far** (2026-12-01 00:40 UTC): parts E trees (429f1ca), D the damage map, the
+  ground's marks and the water (5dbd78d), G effects and things thrown (40ba8de), A controls and the
+  manager (27b4830), C the ground's shape (a594c94), B the character (2e6b425); each wired into the
+  app as its report asked; the governor's five powers steps (family `powers`), the cost-test row
+  and group, the benchmark's powers route (`bench=havenpowers`, big benchmark run G). Two fixes
+  made at the join: a thrown tree's make answers -1 when full (the bodies took it for a slot) and
+  a whole uprooted tree was handed over as "cut at 0 m" (kept standing). Still building: H the sky,
+  F grass, leaves and rocks.
+- **Phase B on machines of their own** (the owner: "You can use different session if it makes your
+  work less complicated"): the three paused helper sessions of the old work were closed (their
+  branches hold everything: wood-roof eb960e3, sky-storm 895201d, foliage 0bc77fa) and three new
+  ones started from docs/briefs/powers-abilities.md: wind and fire `session_01XG1DZ6HcgucvhEQpwoVy5m`
+  (`ccr-aa39490a-powers-windfire`), gravity `session_01XG1DZ5bSDaT7CbrgMDTZ34`
+  (`ccr-aa39490a-powers-gravity`), the sword `session_01XG1DZ7MwBSsB8A66aNdhNo`
+  (`ccr-aa39490a-powers-sword`). Each builds its abilities, tests them in Node and pictures them
+  on its own machine.
+- **Checked on the whole join** (def3573, all eight parts): all 60 Node checks pass; `smoke
+  --no-bench` passes (every shader compiles and fits a phone's limits, 16 textures, 224 uniform
+  vectors, 15 varyings). A ?cast= picture renders (the abilities were placeholders then). The
+  machine restarted at 01:31 UTC; the cold review of phase A (6 reviewers, a sceptic a finding)
+  was picked up again from its journal.
+- **First pictures from the sessions** (01:30): gravity has all four abilities built and tested,
+  Crush pictured (`docs/shots/powers/gravity/` on its branch: the wood gone in a disc, bare earth;
+  notes sent: the bowl's depth, the ring of fallen timber, dust); the sword has its four, Myriad
+  Swords pictured; wind and fire built, tests passing, first casts being aimed.
+- **Wind and fire merged** (c5010f6, its eight abilities and the screenshot cast's wait for the
+  scene: at frame 2 a cast struck a lake's bed under water not yet streamed and found no trees).
+- **The cold review of phase A** (six reviewers, a sceptic a finding; 45 findings, 30 confirmed,
+  about 26 once twice-found ones are counted once) and **its fixes** (four fixers on separate
+  files, then here): Ctrl with R, A, S, D, Q, E, C or V no longer runs the browser's shortcut
+  (Ctrl+R reloaded the page); a second press goes only to a live cast of the same ability (the
+  uplift's island was thrown by another power's button); cool-downs belong to each ability, not
+  the button; a held ability's pose follows the aim; builds of one patch can no longer land out of
+  order; far shadows are no longer re-baked for a change that cannot reach them; the damage map:
+  made at start-up and blanked on the GPU (no 16 MB upload at the first mark), windows that wrap
+  round and move by whole tiles (only the incoming strip goes up), tiles coming into the fine
+  window filled from the wide one, the plane chosen again over several frames, the wide window
+  fading out in a circle at 6.5 to 7.5 km instead of a ruler line; a gale's pressed grass rises
+  again as it should; removed trees no longer come back after 2 m of travel; a removed tree is
+  remembered by its place on the ground, not its height; a tree cut or laid over beyond 60 m is
+  still drawn; thrown trees uploaded between frames, keep their burn; trees, grass and rocks read
+  the damage map only when a mark or gust is within their reach; particles no longer drawn 100 km
+  off the frame their anchor moves, their height over the ground without float32 cancellation;
+  debris drawn in the eye's slice, resting on its true shape, woken only by a change near it; the
+  eye's slice reaches the terrain's near plane; being carried beside a body no longer clears the
+  powers each frame. All 60+ Node checks pass, the build passes.
+- **Known from the fixers, not done**: Ctrl+W (left Ctrl held while pressing W to move slowly)
+  closes the tab and no page can stop it (only `navigator.keyboard.lock()` in full screen); thrown
+  trees have no eye-slice draw yet; a thrown tree cut at a height moves as a full-height body.
+
 ### Sent 2026-11-30: "a link to everything done so far merged at top quality" (read this first)
 
 The owner paused all work at 01:17 UTC ("Pause all work") and at about 06:50 UTC asked for
 this link. **The helpers are still paused**: the owner asked for a link, not for the work to
 go on. Nothing is to be started on a helper until the owner says so.
 
+- **The link is at main 91ffab7** (pull request 49, merged 09:51 UTC, the deploy succeeded at
+  09:52; it carries this branch's 5425af0). After the link, on the same frozen build
+  (`$S/dist-j27`), as a check of what was sent: the storm side on, the wood from 400 and
+  160 m, the mist, the Crown and the floor picture. **All six are whole and show no new
+  fault** (`docs/shots/join-2026-11-30/*_dbc811c.png`, done 11:21 UTC); the known ones show
+  as listed (the tower's foot ends on a level line where the heaps' layer begins; the mist
+  is a mottled sheet; the fair clouds overhead are many alike flecks).
 - **What is on the link**: this branch with every helper's saved work joined (PR #49):
   wood-roof eb960e3 (the shade of far crowns and canopy keeps the leaf's depth,
   `farTreeForm.js` `crownUnlift`: the wood's fifths 1.38 to 1.78; less sky low in a closed
@@ -44,9 +151,8 @@ go on. Nothing is to be started on a helper until the owner says so.
   white heaps stand in a storm's shadow as before. Then, on the frozen build of dbc811c
   (`$S/dist-j27`): smoke passes, all 48 Node checks pass, the front is its warm overcast again
   (`front_small_dbc811c.png`), the country from 1 km as before (`air1k_dbc811c.png`: the heap
-  overhead is still the soft slab). Not pictured on this build: the wood from 400 and 160 m
-  (the wood helper's own pictures of the same wood code stand for them:
-  `docs/shots/wood-roof/wood300_4_on.png`), the mist, the Crown, the floor.
+  overhead is still the soft slab). The wood from 400 and 160 m, the mist, the Crown and
+  the floor were pictured on this build after the link went out (above).
 - **Not checked in motion**: the three flying cases stopped by the pause were not run on the
   joined build (an hour each). The wood helper's own strip at 160 m: tree edges change (0.6
   to 1.9 % flicker over three stations), nothing pops to the eye, NOT compared with the roof

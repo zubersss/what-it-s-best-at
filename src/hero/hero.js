@@ -11,6 +11,9 @@ import { lightingUniforms } from '../render/lightingGlsl.js';
 import { torsoGeometry, upperArmGeometry, forearmGeometry, thighGeometry, shinGeometry, ELBOW, HAND, KNEE, ANKLE, SHOULDER, HIP, SCULPT_ARM, SCULPT_LEG, HERO_VERT, HERO_FRAG } from './heroModel.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { Robe } from './robe.js';
+import { Sword, JIAN, clearGrip } from './sword.js';
+import { GESTURES, castWeight, castStance, castLength, GRIP_ANGLE, PALM_SIDE } from './heroAnim.js';
+import { GUST_UNIFORMS, gustAtJS } from '../powers/gusts.js';
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 
@@ -19,6 +22,16 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 export const HERO_DISTANCE = 4.1, HERO_DROP = 0.9;
 const HOVER_BACK = 1.4;                          // the upright figure is drawn this much farther ahead
 const KNEEL_LEAN = 1.05, KNEEL_DROP = 0.45;      // the three-point landing: torso forward (rad), hips lowered (m)
+// A cast's push on the figure (m it is thrown back from the aim, eased back as any lag is) and on
+// its cloth (m of trail away from the aim at the strike), by power: the greater the power, the
+// harder (docs/briefs/powers.md section 2).
+const SHOVE = { wind: 0.06, fire: 0.1, gravity: 0.25, sword: 0.32 };
+const BLAST = { wind: 0.10, fire: 0.08, gravity: 0.14, sword: 0.16 };
+// The middle of each hand's surface in the hand joint's own axes (m): what a cast leaves from.
+// (Measured on the owner's model: the mean of the vertices bound to the hand; the hand has no
+// finger bones, so it is the same in every pose.)
+const HAND_MID = { R: [-0.013, 0.133, 0.009], L: [0.015, 0.112, -0.001] };
+const SOLE_Y = -0.93;                            // the soles under the figure's origin (m, its own frame)
 
 export class Hero {
   constructor() {
@@ -77,6 +90,164 @@ export class Hero {
     this._g = new THREE.Vector3(); this._wind = new THREE.Vector3(); this._t = new THREE.Vector3();
     this.chaseBack = HERO_DISTANCE;
     this.started = false;
+
+    // ---- the powers (docs/briefs/powers.md, part B) ----
+    // cast: set by Powers at each cast, { power, ability, t (s since it, stepped by Powers: stepCast),
+    //   dir ([x,y,z] planet axes, unit: from the hand to the aim point), weight (0..1), hold? (true:
+    //   an ability that goes on acting keeps the strike's pose until it sets false) }.
+    // charging: set by Powers every frame an ability's button is held, { power, ability, charge
+    //   (0..1), dir? } or null: the wind-up pose.
+    // power: the power chosen ('wind', 'fire', 'gravity', 'sword'): the jian is in the hand for the sword.
+    // swordGlow: 0..1, the qi on the blade, set by the sword's abilities (it fades by itself).
+    this.cast = null; this.charging = null; this.power = null; this.swordGlow = 0;
+    // What the powers read back (updateHands, each frame): the hands' places and axes, the blade.
+    this.hands = null; this.blade = null;
+    const hand = () => ({ pos: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], palm: [0, 0, 1] });
+    this._hands = { R: hand(), L: hand() }; this._blade = { base: [0, 0, 0], tip: [0, 0, 0], dir: [0, 1, 0] };
+    // (the state handed to the skeleton's cast pose, heroAnim.js; filled in place)
+    this._cs = { g: '', phase: '', t: 0, charge: 0, w: 0, aim: [0, 0, 1], up: [0, 1, 0], key: 0 };
+    this.castW = 0; this.castStanceW = 0; this._castG = null; this._castId = ''; this._castPhase = ''; this._castT = 0; this._chargeT = 0;
+    this._castSeen = null; this._chargeId = ''; this._from = 0; this._sFrom = 0; this._stepped = false;
+    this._aimP = new THREE.Vector3(0, 0, 1); this._aimB = new THREE.Vector3(); this._upB = new THREE.Vector3(); this._qInv = new THREE.Quaternion();
+    this._faceV = new THREE.Vector3(); this._gp = [0, 0, 0]; this._gust = [0, 0, 0]; this._tv = new THREE.Vector3();
+    this._handIx = null; this._wield = false; this._swordAlpha = GRIP_ANGLE.carry;
+    this.sword = new Sword(this);
+    this.group.add(this.sword.mesh);
+  }
+
+  // Powers steps a cast on its own clock (page time, and in fixed steps to a screenshot's age):
+  // the figure then takes that time rather than its own frame's.
+  stepCast(dt) { if (this.cast) { this.cast.t = (this.cast.t || 0) + dt; this._stepped = true; } }
+  // A push on the figure from a power (m: thrown back along -dir, planet axes; eased back as the
+  // figure's lag is, never more than 0.8 m). Each cast gives one by its power; an ability may add.
+  shove(dir, m) { this.lag.x -= dir[0] * m; this.lag.y -= dir[1] * m; this.lag.z -= dir[2] * m; }
+  // A world hand-over turns the planet axes (App.turnAxes; also every frame while carried along
+  // with another body): the aims kept are turned with them. (A new array for a cast's aim, which
+  // its ability may share: an ability turns its own.)
+  turnCast(turn) {
+    for (let i = 0; i < 2; i++) { const o = i ? this.charging : this.cast; if (o?.dir) { const v = turn(this._tv.set(o.dir[0], o.dir[1], o.dir[2])); o.dir = [v.x, v.y, v.z]; } }
+    turn(this._aimP);
+  }
+
+  // The cast on the figure this frame: which gesture, where in it, how much of it (castW) and how
+  // far a flier stands upright for it (castStanceW). Nought with no power at work: then nothing
+  // of the figure changes from what it did before the powers.
+  _castFrame(dt, rig) {
+    const c = this.cast, ch = this.charging;
+    if (c && !this._stepped) c.t = (c.t || 0) + dt;          // (Powers did not step it: the figure's own clock)
+    this._stepped = false;
+    const idC = c ? this._idOf(c, 0) : '', idH = ch ? this._idOf(ch, 1) : '';
+    const gc = GESTURES[idC] || null, gh = GESTURES[idH] || null;
+    // the button of a gesture that acts while held is still held (the flame stream), or the ability holds it
+    const held = !!(gc && ((gc.held && idH === idC) || c.hold));
+    let g = null, id = '', phase = '', t = 0;
+    if (gh && !held) { g = gh; id = idH; phase = 'charge'; }
+    else if (gc && (held || c.t < castLength(gc))) { g = gc; id = idC; phase = 'cast'; if (held) c.t = Math.min(c.t, gc.go + 0.5 * gc.hold); t = c.t; }
+    const cs = this._cs;
+    if (!g) { this.castW = this.castStanceW = 0; this._castG = null; this._castId = this._castPhase = ''; this._castSeen = c; this._chargeId = ''; return; }
+    // a new wind-up, a new cast: it starts from what the last left on the figure; only a charge
+    // flowing into its own cast is one movement (else the pose is eased over from the last frame's)
+    if (phase === 'charge' && (this._castPhase !== 'charge' || this._chargeId !== id)) {
+      this._from = this.castW; this._sFrom = this.castStanceW; this._chargeT = 0; this._chargeId = id;
+      if (this.castW > 0.01) cs.key++;
+    } else if (phase === 'charge') this._chargeT += dt;
+    if (phase === 'cast' && c !== this._castSeen) {
+      const flows = this._castPhase === 'charge' && this._castId === id;
+      this._from = this.castW; this._sFrom = this.castStanceW;
+      if (!flows && this.castW > 0.01) cs.key++;
+      // (thrown back by the cast; not in a screenshot, where a frame is 0 s and it would never ease)
+      if (dt > 0 && c.dir) this.shove(c.dir, (SHOVE[c.power] || 0.08) * (c.weight ?? 1));
+      this._chargeId = '';
+    }
+    if (phase === 'cast') this._castSeen = c;
+    const tt = phase === 'charge' ? this._chargeT : t;
+    this.castW = castWeight(g, phase, tt, this._from) * (phase === 'cast' ? Math.min(1, c.weight ?? 1) : 1);
+    this.castStanceW = castStance(g, phase, tt, this._sFrom);
+    this._castG = g; this._castId = id; this._castPhase = phase; this._castT = tt;
+    // where it is aimed (planet axes): the cast's, the charge's, or the view's
+    const d = phase === 'cast' ? c.dir : ch.dir;
+    if (d) this._aimP.set(d[0], d[1], d[2]).normalize(); else this._aimP.copy(rig.forward);
+    cs.g = id; cs.phase = phase; cs.t = tt; cs.charge = phase === 'charge' ? (ch.charge ?? 1) : 1; cs.w = this.castW;
+  }
+  // A cast's or a charge's gesture id ('fire.fireball'), made again only when it changes (k: which).
+  _idOf(o, k) {
+    const m = this._ids || (this._ids = [{ p: null, a: null, id: '' }, { p: null, a: null, id: '' }]), e = m[k];
+    if (e.p !== o.power || e.a !== o.ability) { e.p = o.power; e.a = o.ability; e.id = `${o.power}.${o.ability}`; }
+    return e.id;
+  }
+  // The aim along the ground, while a cast on foot turns the whole figure to it (slow, or
+  // standing), or null.
+  _faceAim(up, hspeed) {
+    if (THREE.MathUtils.smoothstep(hspeed, 0.6, 1.8) > 0.5) return null;
+    const v = this._faceV.copy(this._aimP).addScaledVector(up, -this._aimP.dot(up));
+    return v.lengthSq() > 1e-4 ? v.normalize() : null;
+  }
+  // The figure built in code (no skeleton: a device that cannot draw the owner's): the arms
+  // raised toward the aim, as far as its simple limbs go.
+  _castLimbs(P) {
+    const a = this._aimB, w = this.castW, pitch = Math.asin(Math.max(-1, Math.min(1, a.y))), yaw = Math.atan2(a.x, a.z);
+    const x = Math.max(-2.6, Math.min(0.2, -(Math.PI / 2 + 0.9 * pitch))), both = this._castG?.arms.length > 1;
+    const T = this._castTarget || (this._castTarget = new Float32Array(6));
+    T[0] = x; T[1] = 0.12 + 0.5 * yaw; T[2] = -0.1; T[3] = x; T[4] = -0.12 + 0.5 * yaw; T[5] = -0.1;
+    for (let i = both ? 0 : 3; i < 6; i++) P[i] += (T[i] - P[i]) * w;
+  }
+  // The jian: chosen with the sword's power; how it lies in the hand (carried along the arm,
+  // turned to cut while a sword's gesture is on), how its qi glows.
+  _swordFrame(dt) {
+    this._wield = (this.power ?? this.charging?.power ?? this.cast?.power) === 'sword';
+    const sw = this._castG?.sword ? this.castW : 0;
+    this._swordAlpha = GRIP_ANGLE.carry + (GRIP_ANGLE.wield - GRIP_ANGLE.carry) * sw;
+    this.swordGlow = Math.max(0, this.swordGlow - dt * 0.8);
+    const own = this._castG?.sword ? (this._castPhase === 'charge' ? 0.2 + 0.7 * (this.charging?.charge ?? 1) : 0.9 * this.castW) : 0;
+    this.sword.glow = Math.max(0.06, this.swordGlow, own);
+  }
+
+  // The hands' places in the world (planet metres) and their own axes, for the powers (a cast
+  // leaves from the right palm), the jian put into the right hand, and its blade: hero.hands =
+  // { R: { pos, x, y, z, palm }, L: ... } (x, y, z the hand's axes in planet axes: y along the
+  // fingers), hero.blade = { base, tip, dir } or null. cam: the camera's place (rig.pos). After
+  // the skeleton's matrices (App.updateHero, after rigMesh.update()).
+  updateHands(cam) {
+    if (!this.group.visible) { this.hands = null; this.blade = null; return; }
+    const rm = this.rigMesh, B = this.body.matrix.elements, g = this.group.position, H = this._hands;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 'L' : 'R', h = H[side], ps = PALM_SIDE[side];
+      let px, py, pz, xx, xy, xz, yx, yy, yz;
+      if (rm?.rig) {
+        const rig = rm.rig, ix = this._handIx || (this._handIx = { R: rig.names.indexOf('RightHand'), L: rig.names.indexOf('LeftHand') });
+        const W = rig.world, m = ix[side] * 12, R = rig.root, s = R[0];
+        xx = W[m]; xy = W[m + 4]; xz = W[m + 8]; yx = W[m + 1]; yy = W[m + 5]; yz = W[m + 9];
+        // (the middle of the hand: HAND_MID along its own axes from the wrist)
+        const zx = W[m + 2], zy = W[m + 6], zz = W[m + 10], o = HAND_MID[side];
+        px = s * W[m + 3] + R[12] + o[0] * xx + o[1] * yx + o[2] * zx; py = s * W[m + 7] + R[13] + o[0] * xy + o[1] * yy + o[2] * zy; pz = s * W[m + 11] + R[14] + o[0] * xz + o[1] * yz + o[2] * zz;
+      } else {
+        // (the figure built in code: its forearm's capsule, elbow to wrist, in the body's frame)
+        const c = this.colliders, o = i ? 7 : 21;
+        let dx = c[o + 3] - c[o], dy = c[o + 4] - c[o + 1], dz = c[o + 5] - c[o + 2]; const l = Math.hypot(dx, dy, dz) || 1; yx = dx / l; yy = dy / l; yz = dz / l;
+        const k = yx; xx = 1 - yx * k; xy = -yy * k; xz = -yz * k; const lx = Math.hypot(xx, xy, xz) || 1; xx /= lx; xy /= lx; xz /= lx;
+        px = c[o + 3] + 0.08 * yx; py = c[o + 4] + 0.08 * yy; pz = c[o + 5] + 0.08 * yz;
+      }
+      // the figure's frame -> the group's (the body's turn) -> the planet's
+      h.pos[0] = cam.x + g.x + B[0] * px + B[4] * py + B[8] * pz + B[12]; h.pos[1] = cam.y + g.y + B[1] * px + B[5] * py + B[9] * pz + B[13]; h.pos[2] = cam.z + g.z + B[2] * px + B[6] * py + B[10] * pz + B[14];
+      h.x[0] = B[0] * xx + B[4] * xy + B[8] * xz; h.x[1] = B[1] * xx + B[5] * xy + B[9] * xz; h.x[2] = B[2] * xx + B[6] * xy + B[10] * xz;
+      h.y[0] = B[0] * yx + B[4] * yy + B[8] * yz; h.y[1] = B[1] * yx + B[5] * yy + B[9] * yz; h.y[2] = B[2] * yx + B[6] * yy + B[10] * yz;
+      h.z[0] = h.x[1] * h.y[2] - h.x[2] * h.y[1]; h.z[1] = h.x[2] * h.y[0] - h.x[0] * h.y[2]; h.z[2] = h.x[0] * h.y[1] - h.x[1] * h.y[0];
+      h.palm[0] = ps * h.x[0]; h.palm[1] = ps * h.x[1]; h.palm[2] = ps * h.x[2];
+    }
+    this.hands = H;
+    // the jian in the right hand (the owner's skeleton only: the figures before it have no hand to hold it)
+    const sw = this.sword, on = this._wield && this.shown && !!rm?.rig;
+    sw.mesh.visible = on;
+    if (!on) { this.blade = null; return; }
+    // (on foot the point never goes into the ground: a deep landing crouch put half the blade in it)
+    const alpha = this.foot > 0.5 ? clearGrip(rm.rig.world, this._handIx.R, rm.rig.root, this._swordAlpha, SOLE_Y + 0.06, this._gm || (this._gm = new Float64Array(16))) : this._swordAlpha;
+    sw.place(B, rm.rig.world, this._handIx.R, rm.rig.root, alpha, this.group.matrixWorld);
+    const e = sw.mesh.matrix.elements, bl = this._blade;
+    for (let k = 0; k < 3; k++) {
+      const o = cam.getComponent(k) + g.getComponent(k) + e[12 + k], d = e[4 + k];
+      bl.dir[k] = d; bl.base[k] = o + d * JIAN.guard[1]; bl.tip[k] = o + d * JIAN.tip;
+    }
+    this.blade = bl;
   }
 
   // The owner's sculpt (heroSculpt.js) takes the place of the figure built in code: the
@@ -116,6 +287,7 @@ export class Hero {
     this.body.visible = this.cape.visible = on && !this.sculpt && !this.rigMesh;
     if (this.sculpt) this.sculpt.mesh.visible = on && !this.rigMesh;
     if (this.rigMesh) this.rigMesh.mesh.visible = on;
+    if (!on) this.sword.mesh.visible = false;          // (shown again by updateHands while the sword is chosen)
   }
 
   // Meshes that should cast into the near shadow map.
@@ -163,7 +335,7 @@ export class Hero {
     this.robe.setPins(name, pts);
   }
 
-  setVisible(v) { if (v && !this.group.visible) this.started = false; this.group.visible = v; }
+  setVisible(v) { if (v && !this.group.visible) this.started = false; this.group.visible = v; if (!v) { this.hands = null; this.blade = null; } }
 
   // rig: camera rig (pos, forward, right, up, localUp, velocity in m/s, throttle 0..1, yawRate deg/s).
   // env: { gravity (m/s^2), air (0..1 how dense the air is here), groundClearance(dirVec3)->m or null }.
@@ -173,6 +345,7 @@ export class Hero {
     if (!this.group.visible) return;
     this.time += dt;
     const up = this._t.set(rig.localUp[0], rig.localUp[1], rig.localUp[2]);
+    this._castFrame(dt, rig);
     // On foot (motion.onFoot): standing, walking, running and jumping; the rig places the
     // figure (motion.heroRel). In the air: flight amount follows the stick, the velocity
     // direction steers the body.
@@ -200,11 +373,14 @@ export class Hero {
     this.flare += (flareTarget - this.flare) * (1 - Math.exp(-dt * 7));
     // (nothing of the flight tilt on foot: after a flared landing the standing figure tipped
     // forward 22 degrees while the flight amount faded)
-    const f = this.flight * (1 - this.flare) * (1 - this.foot), fs = f * f * (3 - 2 * f), b = this.boost * this.boost * (3 - 2 * this.boost);
+    // (casting, a flier stands upright to face the aim: the cast's stance)
+    const f0 = this.flight * (1 - this.flare) * (1 - this.foot), f = this.castStanceW > 0 ? f0 * (1 - this.castStanceW) : f0;
+    const fs = f * f * (3 - 2 * f), b = this.boost * this.boost * (3 - 2 * this.boost);
     // The chase distance: upright (hovering, landing) the figure stands 1.8 m tall and at
     // 4.1 m its boots fell on the frame's edge; it is drawn farther ahead then. The rig reads
-    // it (App.updateHero), so landing puts the feet where the figure is drawn.
-    const backTarget = HERO_DISTANCE + HOVER_BACK * (1 - fs);
+    // it (App.updateHero), so landing puts the feet where the figure is drawn. (Not for a
+    // cast's stance: the figure would lurch away and back for every cast.)
+    const fs0 = f0 * f0 * (3 - 2 * f0), backTarget = HERO_DISTANCE + HOVER_BACK * (1 - fs0);
     this.chaseBack = this.started ? this.chaseBack + (backTarget - this.chaseBack) * (1 - Math.exp(-dt * 2.5)) : backTarget;
 
     // Body axes: head direction goes from "up" to the direction of travel; the chest turns
@@ -214,7 +390,10 @@ export class Hero {
     // (standing, it keeps facing where it last faced: the view can be turned round it to
     // see its face; it followed the view before, whatever the comment said)
     const moving = hspeed > 0.4, keep = onFoot && !moving && this.started && this.facing.lengthSq() > 0.5;
-    const src = moving ? hv : keep ? this.facing : rig.forward;
+    // (casting on foot and slow, the whole figure turns to the aim, quickly; moving, its spine
+    // twists instead: heroAnim.js. Turned against its gait, a runner moonwalks.)
+    const aimFace = onFoot && this.castW > 0.05 ? this._faceAim(up, hspeed) : null;
+    const src = aimFace || (moving ? hv : keep ? this.facing : rig.forward);
     const want = this._f.copy(src).addScaledVector(up, -src.dot(up));
     if (want.lengthSq() > 1e-8) want.normalize();
     if (!this.started || this.facing.lengthSq() < 0.5) this.facing.copy(want);
@@ -222,7 +401,7 @@ export class Hero {
     // (turning straight round: a lerp between opposite directions never leaves their line,
     // so nudge it sideways and let it swing round at the usual rate)
     if (this.facing.dot(want) < -0.98) this.facing.addScaledVector(this._g.crossVectors(up, this.facing), 0.05);
-    this.facing.addScaledVector(up, -this.facing.dot(up)).lerp(want, 1 - Math.exp(-dt * 9)).normalize();
+    this.facing.addScaledVector(up, -this.facing.dot(up)).lerp(want, 1 - Math.exp(-dt * (aimFace ? 20 : 9))).normalize();
     // Cruising, the body is tipped a little short of the direction of travel (head up);
     // boosting, it lies along it.
     const head = this._y.copy(up).lerp(dir, fs * (0.82 + 0.18 * b)).normalize();
@@ -252,6 +431,12 @@ export class Hero {
     this.body.rotateZ((0.025 + 0.02 * run) * Math.cos(this.gait) * going * (1 - 0.6 * sup) * own);
     this.body.updateMatrix();
     this._m3.setFromMatrix4(this.body.matrix);
+    if (this.castW > 0) {
+      // (the aim and the sky in the body's own frame, for the cast pose)
+      this._qInv.copy(this.body.quaternion).invert();
+      const a = this._aimB.copy(this._aimP).applyQuaternion(this._qInv), u = this._upB.copy(up).applyQuaternion(this._qInv), cs = this._cs;
+      cs.aim[0] = a.x; cs.aim[1] = a.y; cs.aim[2] = a.z; cs.up[0] = u.x; cs.up[1] = u.y; cs.up[2] = u.z;
+    }
 
     // Acceleration felt by the figure (for the trailing lag, the legs and the cloak's inertia).
     if (!this.started) { this.prevVel.copy(motion.velocity); this.lag.set(0, 0, 0); this.turnLead.set(0, 0); this._pitch0 = rig.pitch ?? 0; this.legSwing = 0; }
@@ -370,6 +555,7 @@ export class Hero {
       const k = this.foot;
       for (let i = 0; i < 12; i++) P[i] += (F[i] - P[i]) * k;
     }
+    if (this.castW > 0 && !this.rigMesh) this._castLimbs(P);
     this._limb(this.arms[0], this.forearms[0], P[0], P[1], P[2], ELBOW, HAND, 0.065, 0.06, 0);
     this._limb(this.arms[1], this.forearms[1], P[3], P[4], P[5], ELBOW, HAND, 0.065, 0.06, 2);
     this._limb(this.legs[0], this.shins[0], P[6], P[7], P[8], KNEE, ANKLE, 0.085, 0.078, 4);
@@ -414,7 +600,7 @@ export class Hero {
 
     if (this.rigMesh) {
       // (the rigged character: its clips by this state; no cloth is worked out)
-      this.rigMesh.pose(dt, { foot: this.foot, speed: hspeed, air: this.air, vUp: motion.vUp || 0, fly: fs, since: (motion.clock ?? 0) - (motion.landedAt ?? -99), landSpeed: motion.landSpeed || 0 });
+      this.rigMesh.pose(dt, { foot: this.foot, speed: hspeed, air: this.air, vUp: motion.vUp || 0, fly: fs, since: (motion.clock ?? 0) - (motion.landedAt ?? -99), landSpeed: motion.landSpeed || 0, cast: this.castW > 0 ? this._cs : null });
       // What hangs loose of its bones (the skirt, the sleeves, the hair) trails down the air
       // going past and flutters (heroRig.js, flowed): this far for free cloth (m, the group's
       // frame), eased so that a turn or a stop swings it round instead of snapping it. Standing
@@ -422,9 +608,20 @@ export class Hero {
       const F = this.flow || (this.flow = new Float32Array(4)), sp = THREE.MathUtils.smoothstep;
       const amt = speed > 0.3 ? (onFoot ? 0.03 + 0.11 * sp(hspeed, 1, 6) + 0.08 * sp(hspeed, 8, 40) : 0.05 + 0.17 * sp(speed, 2, 30)) : 0;
       const bz = this._bz.set(0.45 + 0.2 * Math.sin(this.time * 0.21), 0.05, -0.65).applyMatrix3(this._m3).multiplyScalar((0.022 + 0.012 * Math.sin(this.time * 0.53)) * (1 - fs));
-      const ke = 1 - Math.exp(-dt * 4), wx = (speed > 0.3 ? -motion.velocity.x / speed * amt : 0) + bz.x, wy = (speed > 0.3 ? -motion.velocity.y / speed * amt : 0) + bz.y, wz = (speed > 0.3 ? -motion.velocity.z / speed * amt : 0) + bz.z;
+      const ke = 1 - Math.exp(-dt * 4);
+      let wx = (speed > 0.3 ? -motion.velocity.x / speed * amt : 0) + bz.x, wy = (speed > 0.3 ? -motion.velocity.y / speed * amt : 0) + bz.y, wz = (speed > 0.3 ? -motion.velocity.z / speed * amt : 0) + bz.z;
+      // (the powers' winds blow it downwind, as the air of flight does; a cast throws it back
+      // from the aim at the strike)
+      const gp = this._gp; gp[0] = p.x; gp[1] = p.y; gp[2] = p.z;
+      const gw = gustAtJS(GUST_UNIFORMS.uGust.value, gp, this._gust), gl = Math.hypot(gw[0], gw[1], gw[2]);
+      if (gl > 0.5) { const k = (0.05 + 0.17 * sp(gl, 2, 30)) / gl; wx += gw[0] * k; wy += gw[1] * k; wz += gw[2] * k; }
+      if (this._castPhase === 'cast' && this.castW > 0) {
+        const g = this._castG, k = (BLAST[this.cast.power] || 0.1) * this.castW * (1 - sp(this._castT, g.go, g.go + g.hold + g.back)), a = this._aimP;
+        wx -= a.x * k; wy -= a.y * k; wz -= a.z * k;
+      }
       if (!this.started) { F[0] = wx; F[1] = wy; F[2] = wz; } else { F[0] += (wx - F[0]) * ke; F[1] += (wy - F[1]) * ke; F[2] += (wz - F[2]) * ke; }
       F[3] = this.time;
+      this._swordFrame(dt);
       this.started = true;
       return;
     }

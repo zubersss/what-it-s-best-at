@@ -13,8 +13,12 @@
 import { DemSet } from './dem.js';
 import { OPS } from './layers.js';
 import { noise3 } from './noise.js';
+import { makeDeform } from './deform.js';
 
-export function createHeightSource(world, rasters = []) {
+// deforms: the ground's shape as the powers have left it (deform.js), in order; set again or
+// added to while the game runs (hs.setDeforms, hs.addDeform). opts.noDeform: the op left out
+// (only for the test that it changes nothing while its list is empty: scripts/deform-test.mjs).
+export function createHeightSource(world, rasters = [], deforms = null, opts = {}) {
   const radius = world.radius;
   const terrain = world.terrain;
   const env = { dem: rasters.length ? new DemSet(rasters, radius) : null };
@@ -27,6 +31,11 @@ export function createHeightSource(world, rasters = []) {
     fns.push(layer.where ? masked(fn, layer.where, radius) : fn);
     if (fn.top) tops.push(fn.top);
   }
+  // The powers' deformations: always last, after the sea (deform.js says why), the same ordered
+  // list here and in every worker (Terrain.deform tells them). With an empty list it returns at
+  // once: heights are bit-identical to a world without it.
+  const deform = opts.noDeform ? null : makeDeform(world);
+  if (deform) { fns.push(deform); tops.push(deform.top); if (deforms && deforms.length) deform.set(deforms); }
   // Shadow rays stop at the tallest ground within their range: the rasters' maximum
   // nearby plus `shadowHeadroom` for what the procedural layers can add on top.
   const reach = terrain.shadowRange ?? 150000, headroom = terrain.shadowHeadroom ?? 1500;
@@ -82,8 +91,24 @@ export function createHeightSource(world, rasters = []) {
     nearWater: 1e9,
     // Optional speed-up when many nearby points follow: (x,y,z) unit direction of the
     // region's centre and its radius in metres. Call release() before querying elsewhere.
-    prepare(x, y, z, rho) { for (const f of regional) f.prepare(x * radius, y * radius, z * radius, rho); },
+    // minWL (optional): the coarsest detail the region will be asked at (a patch's own), for the
+    // ops that can use it (the deformations).
+    prepare(x, y, z, rho, minWL) { for (const f of regional) f.prepare(x * radius, y * radius, z * radius, rho, minWL); },
     release() { for (const f of regional) f.release(); },
+    // The powers' deformations (deform.js): the whole list (a world's record handed back), or one
+    // more (returns the oldest it let go, whose ground springs back, or null). The records are kept
+    // as given; the same calls in the same order on the page and in every worker.
+    setDeforms(list) { deform?.set(list || []); },
+    addDeform(rec) { return deform ? deform.add(rec) : null; },
+    get deforms() { return deform ? deform.records : []; },
+    get deformCount() { return deform ? deform.count : 0; },
+    // How many deformations may reach the region prepared last (0 outside prepare/release).
+    get deformsPrepared() { return deform ? deform.prepared : 0; },
+    // Does a deformation change the ground within rho m of a unit direction, at detail minWL? A
+    // patch it changes grows its skirts (chunkBuilder.js); the terrain builds it again (terrain.js).
+    deformedNear(x, y, z, rho, minWL) { return !!deform && deform.count > 0 && deform.reaches(x, y, z, rho, minWL); },
+    deformFloor: deform ? deform.floor : -Infinity,
+    deformOp: deform,             // (the op itself, for the tests: scripts/deform-test.mjs)
   };
   return hs;
 }

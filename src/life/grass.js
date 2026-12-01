@@ -37,6 +37,9 @@ import { fullscreenGeometry } from '../render/fullscreen.js';
 import { NB, NBLOCKS, blockWide, TableSummary, latticePhase, visibleBlocks, flowerCells } from './grassBlocks.js';
 import { AMOUNT, DRY, KINDS, floraAt, flowersAt, flowerTable, FLOWERS_GLSL, GRASS_GLSL, GRASS_GROUND, WAVE_K } from './grassRules.js';
 import { gladeAt } from './treeBlock.js';
+import { DAMAGE_GLSL, DAMAGE_UNIFORMS } from '../powers/damageMap.js';
+import { GUST_GLSL, GUST_UNIFORMS } from '../powers/gusts.js';
+import { boxOf } from '../powers/scars.js';
 
 const SHADE_N = 36, SHADE_CELL = 40, SHADE_MOVE = 120;   // the land's shadow for the far grass: places a side, metres between them, how far the traveller goes before it is asked again
 const SNAP = 40;                 // the anchor moves in steps of this (m)
@@ -86,9 +89,84 @@ const HANDOVER = FLOWERS[FLOWERS.length - 1].out, FLOWER_EDGE = 0.03;
 // out, blade by blade (looked along at eye height a full field is twenty deep, and all but
 // the front few are hidden), and the share of a field that is kept whatever the angle.
 const LAYERS = 5, LAYERS_FLOOR = 0.12;
+// How far from the traveller the grass draws anything (its outermost ring, and the reach a blade's
+// foot may have past it, m): its shaders read the damage map and the powers' gusts only while one
+// of theirs comes within this (Grass._powersNear). POW_SLACK: m the traveller may go before the
+// marks are looked at again.
+const POW_REACH = Math.max(...RINGS.map((r) => r.out[1] + r.reach)) + 20, POW_SLACK = 60;
 const FLOWER_REACH = 2.2;        // how far a flower's foot may be outside the picture before the plant is thrown out (m; a ring's is its `reach`)
 // The light on the ground round the traveller (GrassLight below): places a side for each ring.
 const LIGHT_N = 96;
+// The light an ember gives (the Sun's irradiance is 1, so sunlit grass is some 0.03 and an ember
+// on burnt ground five or six times that: a glow by day, a red field at night).
+const EMBER = 0.2;
+
+// --- what the powers have done (docs/briefs/powers.md, part F). One record, many readers: the
+// damage map (powers/damageMap.js, drawn from the scars) says at every place what is burnt, gone,
+// burning, cut and pressed flat, and the powers' gusts (powers/gusts.js) where they blow now; the
+// blades, the flowers and the pollen read their own answer from those, in their vertex shaders.
+// Nothing here works destruction out on its own. (These functions are run in Node from the
+// shader's own text: scripts/grass-damage-test.mjs.)
+export const GRASS_POWERS_GLSL = /* glsl */`
+  // -- the powers
+  uniform vec4 uGrassPow;            // x 1: the damage map and the gusts are read (0: none of the powers' within the grass's reach, or the cost test's switch), y 1: the far rings are bent by the powers too (0: the governor's step), z the embers' clock (s, wrapped at 2 pi; 0 in pictures), w 1: a mark still pressing grass is within its reach (its B layer is read)
+  // What the powers have done at a place (camera-relative, planet axes): (burn, gone, heat, cut height m or -1)
+  vec4 powersAt(vec3 rel) { return uGrassPow.x > 0.5 ? dmgA(rel) : vec4(0.0, 0.0, 0.0, -1.0); }
+  // Gone, for a thing whose own number is own (0..1): an edge where some are gone is ragged by them
+  bool powersGone(float gone, float own) { return gone > 0.02 + 0.96 * own; }
+  // A blade's height after the powers: burnt to stubble (a fifth of it or so, never nothing), cut at the cut's height
+  float powersTall(vec4 d, float tall, float own) {
+    float t = tall * (1.0 - d.x * (0.8 - 0.12 * own));
+    return d.w >= 0.0 ? min(t, max(d.w, 0.02) * (0.9 + 0.2 * own)) : t;
+  }
+  // Which way and how far a thing standing at rel is bent by the powers: xy the way on the grass's
+  // plane (unit), z how far (radians; 1.45 is lying flat). Pressed flat by a mark (the damage map's
+  // B layer: how flat, and the way it lies) and bowed by a gust blowing now, fluttering with the
+  // wind's wave (0..1).
+  vec3 powerBend(vec3 rel, float wave) {
+    if (uGrassPow.x < 0.5) return vec3(0.0);
+    #ifdef FAR
+    if (uGrassPow.y < 0.5) return vec3(0.0);
+    #endif
+    vec2 v = vec2(0.0);
+    // (the B layer only while some mark presses grass: after a fire or a sword the map holds
+    // much and nothing pressed, and every blade would read it for nothing)
+    vec4 b = uGrassPow.w > 0.5 ? dmgB(rel) : vec4(0.0);
+    if (b.w > 0.0) {
+      vec3 d = dmgLeanDir(b);
+      vec2 d2 = vec2(dot(d, uGrassEast), dot(d, uGrassNorth));
+      float l = length(d2);
+      if (l > 0.001) v += d2 * (1.4 * b.w / l);
+    }
+    vec3 g = gustAt(rel);
+    vec2 g2 = vec2(dot(g, uGrassEast), dot(g, uGrassNorth));
+    float gs = length(g2);
+    if (gs > 0.3) v += g2 * ((1.3 - 1.3 * exp(-gs / 14.0)) * (0.8 + 0.4 * wave) / gs);
+    float a = length(v);
+    return a > 0.0001 ? vec3(v / a, min(a, 1.45)) : vec3(0.0);
+  }
+  // A stem bent so: s its tip's way along the ground from the foot (m), v its height over the foot;
+  // turned about the foot toward the bend, its length kept and never into the ground: (s, v) again
+  vec3 bentStem(vec3 bend, vec2 s, float v) {
+    float a = dot(s, bend.xy), c = cos(bend.z), sn = sin(bend.z);
+    float a2 = a * c + v * sn, v2 = v * c - a * sn;
+    return vec3(s + bend.xy * (a2 - a), max(v2, 0.04 * v));
+  }
+  // Burnt: char, here and there a tip ashen (y: how far up the blade, 0 foot .. 1 tip); scorched
+  // toward straw where the fire's heat is and it has not burnt yet
+  vec3 burntColour(vec3 alb, vec4 d, float own, float y) {
+    vec3 c = mix(vec3(0.028, 0.025, 0.022), vec3(0.19, 0.18, 0.17), step(0.78, own) * y);
+    alb = mix(alb, vec3(0.30, 0.22, 0.09), clamp(d.z * 1.5, 0.0, 1.0) * (1.0 - d.x));
+    return mix(alb, c, smoothstep(0.0, 0.55, d.x));
+  }
+  // An ember's light where the ground is still hot: at the tip more than the foot, flickering, its
+  // own (added to the lit colour, times the exposure, held well under a half float's top)
+  vec3 emberGlow(float heat, float own, float y) {
+    if (heat <= 0.0) return vec3(0.0);
+    float fl = 0.7 + 0.3 * sin(uGrassPow.z * 13.0 + own * 40.0) * sin(uGrassPow.z * 7.0 + own * 23.0);
+    return min(vec3(1.0, 0.30, 0.06) * (${EMBER.toFixed(3)} * heat * heat * (0.3 + 0.7 * y) * fl * uExposure), vec3(30000.0));
+  }
+  // -- end of the powers`;
 
 // --- shaders
 // A ground table at a place of the plane (at, m from the anchor): the four entries round
@@ -166,7 +244,11 @@ export const GRASS_PRELUDE = /* glsl */`
   }
   #define OUT_OF_PICTURE { vCol = vec3(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // (behind the eye or off the side of the picture, by more than m metres)
-  bool outside(vec4 cc, float m) { return cc.w < -m || abs(cc.x) > cc.w + m * (1.0 + projectionMatrix[0][0]) || abs(cc.y) > cc.w + m * (1.0 + abs(projectionMatrix[1][1])); }`;
+  bool outside(vec4 cc, float m) { return cc.w < -m || abs(cc.x) > cc.w + m * (1.0 + projectionMatrix[0][0]) || abs(cc.y) > cc.w + m * (1.0 + abs(projectionMatrix[1][1])); }
+  uniform float uExposure;
+  ${DAMAGE_GLSL}
+  ${GUST_GLSL}
+  ${GRASS_POWERS_GLSL}`;
 
 // This instance's cell: its middle from the camera (m), and its number on the ground.
 // The field is a window of GRID x GRID cells round the eye, cut into NB x NB blocks of BW
@@ -236,8 +318,13 @@ const BLADE_VERT = /* glsl */`
     if (ring <= 0.0) OUT_OF_PICTURE
     // (not in the picture: thrown out before anything dear is worked out. Two blades in
     // three of a field round the eye are behind it or off to the side.)
-    vec4 cc = projectionMatrix * viewMatrix * vec4(uGrassEast * foot2.x + uGrassNorth * foot2.y + uGrassUp * groundUp(tableNearest(tTable, uTab, at), at), 1.0);
+    float up0 = groundUp(tableNearest(tTable, uTab, at), at);
+    vec4 cc = projectionMatrix * viewMatrix * vec4(uGrassEast * foot2.x + uGrassNorth * foot2.y + uGrassUp * up0, 1.0);
     if (outside(cc, REACH)) OUT_OF_PICTURE
+    // (what the powers have done here, read at the foot before anything dear is worked out: where
+    // nothing stands any more a blade costs next to nothing, and the edge is ragged blade by blade)
+    vec4 dmg = powersAt(uGrassEast * foot2.x + uGrassNorth * foot2.y + uGrassUp * up0);
+    if (powersGone(dmg.y, fract(hb.y * 5.71 + hc.y * 3.17))) OUT_OF_PICTURE
     vec2 grad; vec4 g = tableAt(tTable, uTab, at, grad);
     // How thick the grass stands here. Where the land has grass it is all there; only thin
     // land (scrub, scree, the edge of a wood) is thin, and thin in tussocks half a metre
@@ -295,6 +382,9 @@ const BLADE_VERT = /* glsl */`
     float tall = TALL * (0.24 + 0.34 * hb.x) * (0.6 + 0.6 * g.g) * (1.0 + 0.3 * g.b) * (0.85 + 0.3 * lie) * (0.6 + 0.8 * clump) * (1.0 + 0.5 * seedHead)
       * (1.0 - 0.45 * min(uGrassYear.w, 1.0) - 0.5 * clamp(uGrassYear.w - 1.0, 0.0, 1.0));          // (the season: beaten down in autumn, and under the snow)
     tall *= keep;
+    // (the powers: burnt to stubble, cut; a seed head and a flower are the first things to go)
+    float headKept = 1.0;
+    if (dmg.x > 0.0 || dmg.w >= 0.0) { float t0 = tall; tall = powersTall(dmg, tall, hb.x); headKept = (1.0 - dmg.x) * step(t0 * 0.999, tall); seedHead *= headKept; }
     // (never narrower than about a pixel at its foot: a blade thinner than that lands on a
     // pixel's middle in one frame and misses it in the next, and a field of them crawled as
     // one flew over it)
@@ -314,6 +404,9 @@ const BLADE_VERT = /* glsl */`
     float y = position.y;
     vec2 p2 = foot2 + across * (1.0 - y) + (lean + blow) * y * y;
     float up = base + tall * y * (1.0 - 0.25 * length(lean + blow) / max(tall, 0.01));
+    // (the powers: pressed flat, or bowed by a gust: the blade turned about its foot, its length kept)
+    vec3 bend = powerBend(foot, w.z);
+    if (bend.z > 0.0001) { vec3 b3 = bentStem(bend, (lean + blow) * y * y, up - base); p2 = foot2 + across * (1.0 - y) + b3.xy; up = base + b3.z; }
     vec3 rel = uGrassEast * p2.x + uGrassNorth * p2.y + uGrassUp * up;
     // green grass and dry grass, each darker at the foot (the blades shade each other
     // there); paler where the wind's wave bows them
@@ -349,12 +442,15 @@ const BLADE_VERT = /* glsl */`
     float flowered = clamp((bloom - hf.x) * ${(1 / FLOWER_EDGE).toFixed(3)} + 0.5, 0.0, 1.0) * min(1.0, bloom * ${(2 / FLOWER_EDGE).toFixed(3)}) * (1.0 - keepOf((1.0 - smoothstep(${HANDOVER[0].toFixed(2)}, ${HANDOVER[1].toFixed(2)}, dist)) * uGrassKeep.x, hf.y));
     // (looked down on, its colour goes, blade by blade alike: no blade turns at once)
     flowered *= 1.0 - smoothstep(0.1, 0.5, rise);
+    flowered *= headKept;          // (none on a blade burnt or cut below its flower)
     if (flowered > 0.0) { alb = mix(alb, petalColour(kind, h.y), (0.3 + 0.7 * y) * flowered); skyShare = mix(skyShare, 1.0, flowered); }
     #endif
+    if (dmg.x + dmg.z > 0.0) alb = burntColour(alb, dmg, hb.y, y);
     vec3 sun, sky, air; lightAt(at, sun, sky, air);
     // (looked at toward the Sun a blade glows: the light comes through it)
     float through = pow(max(dot(normalize(rel), uSunDir), 0.0), 3.0);
     vCol = alb * (sun * (1.0 + 0.7 * through * y) + sky * skyShare) + air;
+    if (dmg.z > 0.0) vCol += emberGlow(dmg.z, hb.x, y);
     gl_Position = projectionMatrix * viewMatrix * vec4(rel, 1.0);
   }`;
 
@@ -395,6 +491,9 @@ const FLOWER_VERT = /* glsl */`
     if (h3.y * 0.999 >= kindOpen(int(kind + 0.5))) OUT_OF_PICTURE
     if (kind < 0.5 || h2.x >= fract(gn.a + 0.001) * 1.1 * min(1.0, pow(0.036 / headSize, 2.0))) OUT_OF_PICTURE
     if (outside(projectionMatrix * viewMatrix * vec4(uGrassEast * rel2.x + uGrassNorth * rel2.y + uGrassUp * groundUp(gn, at), 1.0), ${FLOWER_REACH.toFixed(1)})) OUT_OF_PICTURE
+    // (what the powers have done here: gone with the grass, or burnt away, each plant by a number of its own)
+    vec4 dmg = powersAt(uGrassEast * rel2.x + uGrassNorth * rel2.y + uGrassUp * groundUp(gn, at));
+    if (powersGone(max(dmg.y, dmg.x), fract(h2.x * 7.31 + h3.y * 3.17))) OUT_OF_PICTURE
     vec2 grad; vec4 g = tableAt(tTable, uTab, at, grad);
     float keep = step(0.1, g.g) * keepOf(ring, h.x);
     if (keep <= 0.0) OUT_OF_PICTURE
@@ -408,11 +507,16 @@ const FLOWER_VERT = /* glsl */`
     // each plant a size of its own (young and old, small and large)
     float stem = shp.z * (0.75 + 0.5 * h2.y) * mix(1.0, (0.6 + 0.6 * g.g) * (1.0 + 0.3 * g.b) / 1.2, 0.7) * keep;
     float size = shp.y * (0.7 + 0.6 * h.y) * (1.0 + dist * FGROW) * keep;
+    // (cut below its head: the head is gone and the stem ends at the cut; the leaves at its foot stay)
+    if (dmg.w >= 0.0 && dmg.w < stem) { if (aPart > float(LEAVES) + 0.5) OUT_OF_PICTURE stem = max(dmg.w, 0.01); }
     float base = groundUp(g, at);
     vec3 foot = uGrassEast * rel2.x + uGrassNorth * rel2.y + uGrassUp * base;
     vec3 w = windAt(foot, h.x);
     vec2 top2 = rel2 + ((h - 0.5) * 0.24 + w.xy * 1.3) * stem;
     vec3 top = uGrassEast * top2.x + uGrassNorth * top2.y + uGrassUp * (base + stem);
+    // (the powers: pressed flat or bowed by a gust, the stem turned about its foot, its length kept)
+    vec3 bend = powerBend(foot, w.z);
+    if (bend.z > 0.0001) { vec3 b3 = bentStem(bend, top2 - rel2, stem); top2 = rel2 + b3.xy; top = uGrassEast * top2.x + uGrassNorth * top2.y + uGrassUp * (base + b3.z); }
     vec3 toCam = normalize(-top), side = normalize(cross(uGrassUp, toCam) + uGrassEast * 1e-4);
     // the plant's own axes on the ground (turned its own way: the same from wherever it is seen)
     float turn = h3.x * 6.2831853;
@@ -420,6 +524,7 @@ const FLOWER_VERT = /* glsl */`
     // which way the head faces: up, tilted its own way, and a little toward the Sun
     vec3 sunFlat = uSunDir - uGrassUp * dot(uSunDir, uGrassUp);
     vec3 face = normalize(uGrassUp + ax * (0.3 + 0.65 * h3.y) + sunFlat * 0.3);
+    if (bend.z > 0.0001) face = normalize(face + (uGrassEast * bend.x + uGrassNorth * bend.y) * (2.0 * sin(bend.z)));
     vec3 col, rel, pn = face; float skyShare = 1.0;
     float petal = aPart - 1.0 - float(LEAVES);          // which petal (0 .. NPET - 1); NPET: the middle
     vec3 petalCol = clock ? vec3(0.80, 0.80, 0.76) : petalColour(kind, fract(h2.y + (habit > 1.5 || habit < 0.5 ? petal * 0.37 : 0.0)));
@@ -504,6 +609,8 @@ const FLOWER_VERT = /* glsl */`
       col = green ? KIND_MID[ki] * (0.8 + 0.5 * z) : petalCol * (0.8 + 0.25 * position.y);
       skyShare = 0.6 + 0.4 * z; pn = d;
     }
+    // (singed: what the fire has left of it, black)
+    if (dmg.x + dmg.z > 0.0) col = burntColour(col, dmg, h.y, 1.0);
     vec3 sun, sky, air; lightAt(at, sun, sky, air);
     // (a head in light and shade: the side of a bowl or a spike turned to the Sun in the light,
     // the far side in its coloured shade, as the painted look has every mass; a petal's back,
@@ -550,9 +657,10 @@ const LIGHT_KEEP = [
     float cloud = mix(uWeather.x, cloudShade(rel), far) * mix(1.0, texture(tLandShade, (at - uLandShade.xy) * uLandShade.z + 0.5).r, uLandShade.w * far);
     vec3 sun = directSun(planetPos) * (cloud * nearShadow(rel, up) * lit / PI);
     fragColor = vec4(sun * through * uExposure, 1.0);`,
-  // the sky's, through the air
+  // the sky's, through the air; and the powers' lights (a fire, a blast: powers/lights.js), which
+  // light the grass from no one way as the sky does: blades, flowers and pollen have it with it
   /* glsl */`
-    vec3 sky = skyLight(up, up) / PI;
+    vec3 sky = (skyLight(up, up) + powerLight(rel, up)) / PI;
     fragColor = vec4(sky * through * uExposure, 1.0);`,
   // the air's own light
   /* glsl */`
@@ -648,7 +756,15 @@ export class Grass {
       uGrassCam: { value: new THREE.Vector3() }, uGrassCurve: { value: new THREE.Vector2() }, uGrassLie: { value: new THREE.Vector2() },
       uGrassEast: { value: new THREE.Vector3(1, 0, 0) }, uGrassNorth: { value: new THREE.Vector3(0, 1, 0) }, uGrassUp: { value: new THREE.Vector3(0, 0, 1) },
       uGrassWind: wind, uGrassWave: this.waveU, uGrassKeep: { value: new THREE.Vector4(1, 1, 1, 1) }, uGrassGov: { value: new THREE.Vector2(1, 1) }, uGrassView: { value: 500 }, uGrassTone: terrain.shared.uGrassTone, uGrassYear: terrain.shared.uGrassYear, uKindShut: terrain.shared.uKindShut,
+      // (what the powers have done and where their gusts blow: shared by reference, written by the powers)
+      ...DAMAGE_UNIFORMS, ...GUST_UNIFORMS, uGrassPow: { value: new THREE.Vector4(1, 1, 0, 0) },
     };
+    // The powers (docs/briefs/powers.md, part F): the damage map (powers/damageMap.js; the app hands
+    // it over: its twin `sample` is asked by the pollen), the cost test's switch (powersOff: nothing
+    // of it read) and the governor's step (powersThin: the far rings not bent by the powers).
+    this.damage = null; this.powersOff = false; this.powersThin = false; this._fireClock = 0;
+    this._powBox = []; this._powSer = -1; this._powW = null; this._powAt = new THREE.Vector3(Infinity, 0, 0); this._powA = 0; this._powB = 0; this._powUntil = Infinity;
+    this._defSeen = null; this._defWait = 0; this._defPending = false; this._defAt = [0, 0, 0]; this.restaled = 0;
     // The land's own shadow on the ground round the traveller (a mountain between a place
     // and the Sun), for the far grass: SHADE_N x SHADE_N places SHADE_CELL apart, asked of the
     // shadow baker in one worker job when the traveller has gone SHADE_MOVE from its middle,
@@ -759,7 +875,104 @@ export class Grass {
   // True while the ground tables round the traveller are still being filled in (pictures wait for them).
   get busy() {
     if (!this.mesh.visible) return false;
-    const T = this.tables; return (this.keepBlades > 0 && T.near.pending > 0) || ((this.keepClumps > 0 || !this._tone) && T.mid.pending > 0) || (this.keepClumps > 0 && (T.far.pending > 0 || !this._shade));
+    const T = this.tables; return this._defPending || (this.keepBlades > 0 && T.near.pending > 0) || ((this.keepClumps > 0 || !this._tone) && T.mid.pending > 0) || (this.keepClumps > 0 && (T.far.pending > 0 || !this._shade));
+  }
+  // True while anything the powers have done can be read here (the governor's step is live then).
+  get powersLive() {
+    if (DAMAGE_UNIFORMS.uDmgO.value.w > 0.5) return true;
+    const g = GUST_UNIFORMS.uGust.value; for (let i = 1; i < g.length; i += 2) if (g[i].w !== 0) return true;
+    return false;
+  }
+
+  // What of the powers can reach what the grass draws, round the traveller's place p (agl m over the
+  // ground): _powA a mark of what the grass shows (burnt, gone, burning, cut), _powB a mark that
+  // presses it and is still pressing (powers/scars.js `press`, rising again over press.heal: the
+  // blades read the map's B layer only then). The marks' whole extents (scars.js boxOf) are taken
+  // again when the record changes; the answer when the traveller has gone POW_SLACK, or the first
+  // press near has risen again. (Without the record: both, as the map may hold anything.)
+  _powersNear(p, agl) {
+    const sc = this.damage?.scars;
+    if (!sc?.marks) { this._powA = 1; this._powB = 1; return; }
+    const clock = sc.clock ?? 0, B = this._powBox;
+    let again = false;
+    if (sc.markSerial !== this._powSer || sc.w !== this._powW) {
+      this._powSer = sc.markSerial; this._powW = sc.w; B.length = 0; again = true;
+      for (const m of sc.marks) {
+        const shows = (m.burn || 0) > 0 || (m.gone || 0) > 0 || (m.heat || 0) > 0 || Number.isFinite(m.cut) || !!m.cutPlane;
+        // (a press's amount is 1 unless said: damageMap.js _prep1)
+        const until = m.press && (m.press.amount ?? 1) > 0 ? (m.press.heal > 0 ? m.t0 + m.press.heal : Infinity) : -Infinity;
+        if (!shows && !(until > clock)) continue;
+        const b = boxOf(m);
+        B.push(b.at[0], b.at[1], b.at[2], b.r, shows ? 1 : 0, until);
+      }
+    }
+    if (!again && clock < this._powUntil && p.distanceToSquared(this._powAt) < POW_SLACK * POW_SLACK) return;
+    this._powAt.copy(p);
+    // (widened by the slack twice: the answer holds wherever the traveller goes within it)
+    const lim = POW_REACH + Math.max(0, agl || 0) + 2 * POW_SLACK;
+    let a = 0, b = 0, until = Infinity;
+    for (let i = 0; i < B.length; i += 6) {
+      const pressing = B[i + 5] > clock;
+      if (!B[i + 4] && !pressing) continue;
+      if (Math.hypot(B[i] - p.x, B[i + 1] - p.y, B[i + 2] - p.z) >= B[i + 3] + lim) continue;
+      if (B[i + 4]) a = 1;
+      if (pressing) { b = 1; until = Math.min(until, B[i + 5]); }
+    }
+    this._powA = a; this._powB = b; this._powUntil = until;
+  }
+  // Whether a gust of the powers blows within the grass's reach (its middle from the camera, as last
+  // written: a frame late at most, which the slack covers).
+  _gustNear(agl) {
+    const g = GUST_UNIFORMS.uGust.value, lim = POW_REACH + Math.max(0, agl || 0) + 2 * POW_SLACK;
+    for (let i = 0; i < g.length; i += 2) if (g[i + 1].w !== 0 && Math.hypot(g[i].x, g[i].y, g[i].z) < g[i].w + lim) return true;
+    return false;
+  }
+
+  // The ground's shape changed by a power (terrain.deformSerial, docs/briefs/powers.md part C): the
+  // tables' entries where it changed are worked out again, from hs.height, which has the new shape,
+  // nearest first at the tables' own pace. Asked once the ground's patches are rebuilt
+  // (deformBusy; a second and a half at most), so that the grass goes down into a crater with the
+  // ground and not before it. Only where it changed (terrain.deformedSince): never by the global
+  // serials, which would work every entry of every table out again.
+  _deformWatch(dt) {
+    const t = this.terrain, ser = t.deformSerial;
+    if (ser == null || typeof t.deformedSince !== 'function') { this._defPending = false; return; }
+    if (this._defSeen == null || !this.has) { this._defSeen = ser; this._defPending = false; return; }      // (tables made afresh have the shape as it is)
+    if (ser === this._defSeen) { this._defPending = false; return; }
+    this._defPending = true; this._defWait += dt;
+    if (t.deformBusy && this._defWait < 1.5 && !this.eager) return;
+    const since = this._defSeen;
+    this._defSeen = ser; this._defWait = 0; this._defPending = false;
+    for (const k in this.tables) this.restaled += this._restale(this.tables[k], since);
+  }
+  // Marks the entries of table T whose ground a deformation made since `since` reaches, so that
+  // fill() works them out again. Asked of the whole table first, then block by block of the
+  // table's summary (4 x 4 entries: a sphere round the places they hold). Returns how many.
+  _restale(T, since) {
+    const t = this.terrain, N = T.n, H = T.held, G = T.gen, D = T.data, q = T.sum.q, m = N / q, cell = T.cell;
+    const A = this.anchor, e = this._e, n = this._n, R = t.hs.radius, at = this._defAt;
+    const put = (x, y, h) => { const dx = A.x + e[0] * x + n[0] * y, dy = A.y + e[1] * x + n[1] * y, dz = A.z + e[2] * x + n[2] * y, k = (R + h) / Math.hypot(dx, dy, dz); at[0] = dx * k; at[1] = dy * k; at[2] = dz * k; return at; };
+    // (the whole table: a sphere round the traveller's ground as wide as the table's corners, and the ground's rise in it)
+    const span = N * cell, h0 = this.anchorR - R, cam = this.shared.uGrassCam.value;
+    if (!t.deformedSince(since, put(cam.x, cam.y, h0), 0.75 * span + 600)) return 0;
+    let marked = 0;
+    for (let bj = 0; bj < m; bj++) for (let bi = 0; bi < m; bi++) {
+      let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity, lo = Infinity, hi = -Infinity;
+      for (let b = bj * q; b < bj * q + q; b++) for (let a = bi * q; a < bi * q + q; a++) {
+        const s = b * N + a, i = H[s * 2], j = H[s * 2 + 1];
+        if (i === 0x7fffffff) continue;
+        if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j;
+        const h = D[s * 4]; if (h < lo) lo = h; if (h > hi) hi = h;
+      }
+      if (i0 > i1) continue;
+      // (a block that holds places on two sides of the table's seam is a sphere round both: more is worked out again, never less)
+      const cx = (i0 + i1) * 0.5 * cell - this.origin[0], cy = (j0 + j1) * 0.5 * cell - this.origin[1];
+      const r = 0.5 * Math.hypot(i1 - i0 + 1, j1 - j0 + 1) * cell + 0.5 * (hi - lo) + cell + 2;
+      if (!t.deformedSince(since, put(cx, cy, 0.5 * (lo + hi)), r)) continue;
+      for (let b = bj * q; b < bj * q + q; b++) for (let a = bi * q; a < bi * q + q; a++) { const s = b * N + a; if (H[s * 2] !== 0x7fffffff && G[s] !== -1) { G[s] = -1; marked++; } }
+    }
+    if (marked) T.key = '';          // (fill() looks at every entry again)
+    return marked;
   }
 
   // What the ground is like at place (i, j) (absolute cells of `cell` metres) into entry o of a table.
@@ -959,7 +1172,14 @@ export class Grass {
     // (the ground's own grass colour stays far higher: from 220 m up the ground went from gold to the map's beige as the clumps left)
     const kg = def ? 1 - smoothstep(1500, 3000, agl) : 0;
     const show = !!def && !!t.coverSerial && kg > 0 && this.fraction > 0;
-    this.keepBlades = kb; this.keepClumps = kc;
+    this.keepBlades = kb; this.keepClumps = kc; this.agl = agl;
+    // (the powers: the switches and the embers' clock; and the tables told where the ground's shape
+    // has changed, also while the grass is not drawn: they are kept for when it is again)
+    // (the map and the gusts read only while one of theirs can reach what the grass draws)
+    this._powersNear(rig.pos, agl);
+    const read = !this.powersOff && (this._powA || this._powB || this._gustNear(agl));
+    this.shared.uGrassPow.value.set(read ? 1 : 0, this.powersThin ? 0 : 1, this.eager ? 0 : (this._fireClock = (this._fireClock + (dt || 0)) % (2 * Math.PI)), read && this._powB ? 1 : 0);
+    this._deformWatch(dt || 0);
     if (!show) { this.mesh.visible = false; tone.w = 0; this._toneK = 0; return; }
     const p = rig.pos, w = t.shared.uWind.value;
     // The anchor: afresh the first time, or far from the old one; else moved by whole steps.

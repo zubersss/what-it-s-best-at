@@ -17,6 +17,7 @@ export const BIG_STEPS = [
   { name: 'D. From the air (90 m to 3 km up), as you play it', query: 'world=haven&bench=havenair&mode=sharp&cost=0' },
   { name: 'E. From the air, everything on, the picture held at one size', query: 'world=haven&bench=havenair&mode=sharp&scale=0.775&cost=0' },
   { name: 'F. As you play it again, the phone warm', query: 'world=haven&bench=haven&mode=sharp&cost=0' },
+  { name: 'G. The powers: all sixteen cast at the five views, as you play it', query: 'world=haven&bench=havenpowers&mode=sharp&cost=0' },
 ];
 // (for the headless check of the chain itself: two short runs on Mars)
 export const BIG_TEST_STEPS = [

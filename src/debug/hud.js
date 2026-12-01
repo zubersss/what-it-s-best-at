@@ -71,6 +71,7 @@ export class Hud {
       `flight     ${s.speed}   nearest ${s.nearest}${s.target ? '   target ' + s.target : ''}`,
       ...(s.tide ? [`tide       ${s.tide}`] : []),
       `gravity    ${s.onFoot ? 'on foot' + (s.airborne ? ' (in the air)' : '') : s.hover ? 'off (hover)' : 'pull ' + s.pull.toFixed(2) + ' of top speed'}`,
+      ...(s.powers ? [`powers     ${s.powers.text}`] : []),
     ];
     this.el.textContent = lines.join('\n');
   }

@@ -1,3 +1,4 @@
+import { powersOnTrees } from '../life/treePowers.js';
 // The governor: finds the best image quality that holds a steady frame rate.
 //
 // Policy (fixed by the owner, see CLAUDE.md):
@@ -171,6 +172,7 @@ export const FEATURE_STEPS = [
   // (the strokes of lightning: a narrower, fainter glow and half as many at once; a stroke still
   // strikes and reaches the ground. Live only while one is drawn. Unmeasured.)
   skyStep('bolt-glow', 0.1, "lightning's glow narrower, fewer strokes at once"),
+  skyStep('power-sky', 0.3, "the powers' marks on the clouds thinned (the nearest three holes and cuts, no lattice, no swirl)"),
   // (nothing: -0.6, -4.5)
   { id: 'leaves', buys: 0.3, label: 'leaves in the wind', apply: (app, off) => { if (app.leaves) app.leaves.enabled = !off; if (app.petals) app.petals.enabled = !off; if (app.treeLeaves) app.treeLeaves.enabled = !off; if (app.kicked) app.kicked.enabled = !off; } },          // (petals: thinned to a third, not taken away)
   // (the glow round bright things: 0.4 in one view of the tenth, -2.4 on the thirteenth)
@@ -199,12 +201,13 @@ export const FEATURE_STEPS = [
   // stays covered.)
   { id: 'grass-mid', buys: 0.3, label: 'thinner grass in the middle distance', live: (app) => (app.grass?.keepClumps ?? 0) > 0 && !!app.grass.mesh?.visible, apply: (app, off) => { app.grass?.setMidShare(off ? 0.5 : 1); } },
   { id: 'grass', buys: 0.3, label: 'half the grass', live: (app) => (app.grass?.keepBlades ?? 0) > 0 && !!app.grass.mesh?.visible, apply: (app, off) => { app.grass?.setFraction(off ? 0.5 : 1); } },
+  { id: 'grass-powers', buys: 0.3, label: 'far grass not bent by the powers', live: (app) => !!app.grass?.mesh?.visible && !!app.grass.powersLive, apply: (app, off) => { if (app.grass) app.grass.powersThin = off; } },
   // (pollen in the air over flowers: 3 200 points at most, a point each)
   { id: 'pollen', buys: 0.3, label: 'less pollen in the air', live: (app) => !!app.pollen?.mesh?.visible, apply: (app, off) => { app.pollen?.setShare(off ? 0.4 : 1); } },
   // (the robe: the page's own work, which cannot shorten a frame the GPU is late on)
   { id: 'cloak', buys: 0.3, label: 'robe and hair simulated more loosely', live: (app) => !!app.hero?.group?.visible && !app.hero.rigMesh, apply: (app, off) => { app.hero.robe.halfRate = off; } },
   // (the character: nothing measurable on the phone with all 153 000 triangles of it, thirteenth results)
-  { id: 'figure', buys: 0.3, label: 'the character drawn from fewer triangles', live: (app) => !!(app.hero?.rigMesh || app.hero?.sculpt) && !!app.hero.group?.visible, apply: (app, off) => { if (app.hero?.sculpt) app.hero.sculpt.light = off; if (app.hero?.rigMesh) app.hero.rigMesh.light = off; } },
+  { id: 'figure', buys: 0.3, label: 'the character drawn from fewer triangles', live: (app) => !!(app.hero?.rigMesh || app.hero?.sculpt) && !!app.hero.group?.visible, apply: (app, off) => { if (app.hero?.sculpt) app.hero.sculpt.light = off; if (app.hero?.rigMesh) app.hero.rigMesh.light = off; if (app.hero?.sword) app.hero.sword.light = off; } },
   { id: 'dust', buys: 0.3, label: 'half the kicked-up dust, simpler cloud', apply: (app, off) => { app.dust.amount = off ? 0.5 : 1; } },
   { id: 'rocks', buys: 0.3, label: 'half the rocks', apply: (app, off) => { app.rocks.setFraction(off ? 0.5 : 1); } },
   // (the rocks of the land itself, to a mile and more: the small ones are seen from two thirds
@@ -217,6 +220,13 @@ export const FEATURE_STEPS = [
   // 7.1 ms in the wood: if the next results show this step's share of it twice, it moves up.)
   // (and the far forest's shadows on the ground, drawn for a traveller in the air: life/farForest.js)
   { id: 'tree-shadows', buys: 0.3, hold: true, label: 'shadows of the farther trees', live: (app) => nearTrees(app) || !!app.farForest?.shadowsShown, apply: (app, off) => { if (app.trees) app.trees.shadowsFar = !off; if (app.farForest) app.farForest.shadows = !off; } },
+  // (the powers, docs/briefs/powers.md: unmeasured on the phone until the big benchmark's run G;
+  // each thins what the powers draw and never takes away what they did to the world)
+  { id: 'power-particles', buys: 0.4, label: 'powers: half the particles a burst throws', live: (app) => (app.powers?.particles?.alive || 0) > 0, apply: (app, off) => { app.powers?.particles?.setShare?.(off ? 0.5 : 1); } },
+  { id: 'power-shapes', buys: 0.3, label: 'powers: one layer of noise in the shapes, no heat shimmer', live: (app) => !!app.powers?.fx?.active, apply: (app, off) => { app.powers?.fx?.setDetail?.(off ? 0.5 : 1); } },
+  { id: 'power-debris', buys: 0.3, hold: true, label: 'powers: half the things thrown', live: (app) => (app.powers?.debris?.count || 0) > 0, apply: (app, off) => { app.powers?.debris?.setShare?.(off ? 0.5 : 1); } },
+  { id: 'power-ground', buys: 0.3, label: "powers: their marks on the ground drawn plainer", live: (app) => !!app.powers?.damage?.drawnAny, apply: (app, off) => { app.powers?.damage?.thin?.(off); } },
+  { id: 'power-trees', buys: 0.3, hold: true, label: "powers: the far trees not bent by their winds, the thrown trees without shadows", live: (app) => (app.trees?.debris?.count ?? 0) > 0 || powersOnTrees(), apply: (app, off) => { app.trees?.setPowerSaving?.(off); } },
 ];
 const STRIDE_MS = 2.5;          // a stride down takes steps until they are expected to buy this much
 

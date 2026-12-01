@@ -37,6 +37,16 @@ Venus, Ceres, Io, Europa, Enceladus, Titan, Triton, Pluto, Charon, and Earth in 
 detail), every other planet and large moon in the sky at its true place for the date.
 They are no longer where the work goes. Keep everything that works.
 
+**Since 2026-11-30, powers** (the owner: "time to work on the power aspects of this game
+starting with 4 powers wind, fire, gravity, sword dao ... each power 4 distinctive abilities
+with easy controls i want to control how much and what direction ... highly destructive
+specially the latter 2 being the most powerful at least 10x stronger then each other with
+the sword dao being supreme ... trees and grass and everything should be affected by the
+powers even the sky and clouds"). The flier is a swordsman with four powers, each ten times
+the one before from gravity on, and the world answers them: woods felled, burnt and cut, the
+ground cratered and cleft, water thrown up, clouds punched, cut and swirled. Milestone 13 in
+`docs/ROADMAP.md`; the design and its rules in `docs/briefs/powers.md`.
+
 ## Ownership
 
 Claude is the owner and long-term maintainer of this codebase, and its design is Claude's
@@ -936,3 +946,10 @@ finished benchmark leaves its text in `window.__benchResult`.
   Before blaming a build for being slow, time an older frozen build beside it on the machine
   as it is now (seconds a frame at one view, parts switched in one page load); and give
   pictures a longer limit after a restart.
+- A helper's isolated worktree is a whole checkout (some 0.9 GB with the pictures and the map
+  data), and those of earlier workflows stay behind (`.claude/worktrees/`, detached, merged long
+  ago): thirteen of them had spent the session's disk, and four builders of eight failed to start
+  with "unable to write file" while the other four ran on. Before fanning out builders in
+  worktrees, `df -h /` and remove the merged, clean ones (`git worktree remove --force`), and the
+  scratchpad's old frozen builds; start them a few seconds apart and check each journal says
+  "started".

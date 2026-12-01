@@ -58,6 +58,7 @@ import { Hero } from './hero/hero.js';
 import { HeroSculpt } from './hero/heroSculpt.js';
 import { HeroRigMesh } from './hero/heroRigMesh.js';
 import { Dust } from './fx/dust.js';
+import { Powers } from './powers/powers.js';
 import { createHeightSource, loadRasters } from './terrain/height/heightSource.js';
 import { Terrain } from './terrain/terrain.js';
 
@@ -66,7 +67,7 @@ const C_LIGHT = 299792458;
 // resolution levels 0, 4, 8 and 12 (0.88 to those powers).
 const CANVAS_STEPS = [1, 0.5997, 0.3596, 0.2157];
 // What the camera reads while a full-screen panel is open: nothing is pressed.
-const NO_INPUT = { dx: 0, dy: 0, wheel: 0, moveX: 0, moveY: 0, down: () => false, hit: () => false };
+const NO_INPUT = { dx: 0, dy: 0, wheel: 0, moveX: 0, moveY: 0, aimX: 0, aimY: 0, down: () => false, hit: () => false, up: () => false, lost: () => false };
 
 function fmtDistance(m) {
   if (!Number.isFinite(m)) return '-';
@@ -188,7 +189,12 @@ export class App {
       // shader has it.)
       const up = h - (world.surface.sea.level ?? 0);
       const inland = up <= 2 ? 0 : up >= 6 ? 1 : ((up - 2) / 4) * ((up - 2) / 4) * (3 - 2 * (up - 2) / 4);
-      const drop = Math.min(mapped, -(this.tide || 0) * (1 - inland)), depth = mapped - drop;
+      // (the powers' water: rings from a strike lift it, a parted stretch draws it down to its bed;
+      // the same rule as the ground's shader, water/powerWater.js)
+      pos.set(d[0], d[1], d[2]).multiplyScalar(world.radius + h);
+      const pw = this.powers?.water, pwa = pw?.active ? pw.atPlace(pos, 0.6, this._pwAt || (this._pwAt = { lift: 0, slope: [0, 0, 0], part: 0 })) : null;
+      const tideDrop = Math.min(mapped, -(this.tide || 0) * (1 - inland)), left = mapped - tideDrop;
+      const drop = tideDrop + (pwa ? left * pwa.part : 0), depth = mapped - drop;
       this.depthAsked = depth;
       let sink = Math.min(depth, SWIM_DEPTH);
       this._under = sink;              // (how far under the still water's surface the walker's ground is: the camera's floor is the surface with its waves, which is that ground plus this)
@@ -196,9 +202,9 @@ export class App {
         // (the same share of the waves as the vertex shader lifts the water by: none at the
         // shore, a little on lakes and rivers)
         const u = this.terrain.shared.uWind.value, w = this.terrain.shared.uWave.value;
-        pos.set(d[0], d[1], d[2]).multiplyScalar(world.radius + h);
         sink -= waveHeightAt(pos, world.radius, w.z, u, u.w) * Math.min(1, (depth - 0.15) / 1.5) * (1 - 0.8 * inland) * w.y;
       }
+      if (pwa && left > 0.15) sink -= pwa.lift * Math.min(1, (left - 0.15) / 1.5);
       this._sink = sink + drop;
       return h - sink - drop;
     };
@@ -362,7 +368,18 @@ export class App {
     // rocks and lander in front of a lingering cloud still hide it)
     this.dustScene = new THREE.Scene();
     this.dustScene.add(this.dust.points);
+    // The powers (powers/powers.js, docs/briefs/powers.md): what the flier can do to the world, and
+    // the world's record of it. Its transparent effects are drawn after the weather (frame, step 6).
+    this.powers = new Powers(this);
+    this.trees.damage = this.powers.damage;          // (the damage map's JS twin: burnt trees drop no leaves, treesIn leaves out the gone)
+    // (grass, rocks and the kicked leaves read the same map; the kicked leaves run on the powers' clock)
+    for (const o of [this.grass, this.rocks, this.farRocks, this.kicked]) o.damage = this.powers.damage;
+    this.rocks.terrain = this.terrain; this.rocks.far = this.farRocks; this.kicked.petals = this.petals; this.kicked.clock = () => this.powers.clock;
+    this.farForest.scars = this.powers.scars;        // (the far forest reads the damage map only in the tiles the powers reach)
+    for (const m of this.trees.debris.meshes) this.nearScene.add(m);          // (thrown trees: life/treeDebris.js; in the scene before App.precompile)
+    for (const c of this.trees.debris.casters) this.nearShadow.addCaster(c.mesh, c.depthMaterial, c.on, c.fineCount);
     for (const m of this.hero.casters) this.nearShadow.addCaster(m, this.hero.depthMaterial, () => this.hero.group.visible && !this.hero.sculpt && !this.hero.rigMesh);
+    if (this.hero.sword) this.nearShadow.addCaster(this.hero.sword.mesh, this.hero.depthMaterial, () => this.hero.group.visible && this.hero.sword.mesh.visible && !this.hero.sword.light);      // (the jian, in the figure's own tile)
     // The owner's sculpt for the figure (hero/heroSculpt.js). Without the file, or on a
     // device that cannot make its shaders (asked in updateHero once they have been used),
     // the figure built in code is drawn (roughly: its joints are the sculpt's now).
@@ -443,6 +460,7 @@ export class App {
     this.stopTransfer();                  // a bookmark is a jump somewhere else: the trip is over
     if (this.carry) this.carry.w = 0;     // (and so is being carried along with another body)
     this.dust?.clear();
+    this.powers?.clearEffects();          // (what was done to the world stays; what was in flight ends)
     const sc = this.world.scene, s = sc.start, b = sc.bookmarks[name] || {};
     const p = this.params;
     this.rig.setLatLon(p.lat ?? b.lat ?? s.lat, p.lon ?? b.lon ?? s.lon, b.eye ?? s.eye, p.heading ?? b.heading ?? s.heading, p.pitch ?? b.pitch ?? s.pitch);
@@ -666,6 +684,7 @@ export class App {
         { label: this.audio.on ? 'Sound: on' : 'Sound: off', sub: 'tap to change', stay: true, on: this.audio.on, act: () => this.toggleSound() },
         { label: 'To the start', sub: `of ${this.world.name}`, act: () => this.applyBookmark(Object.keys(this.world.scene.bookmarks)[0]) },
       ] },
+      ...(this.powers ? [this.powers.menuSection()] : []),
       // (every view of this world's file, by its label: the keys 1 to 9 on a keyboard)
       { title: 'Views', items: Object.entries(this.world.scene.bookmarks).filter(([, b]) => b.label).map(([name, b], k) => (
         { label: b.label, sub: k < 9 ? `key ${k + 1}` : '', on: this.bookmark === name, act: () => this.applyBookmark(name) })) },
@@ -862,7 +881,7 @@ export class App {
     const r = this.renderer, cam = this.rig.camera, prev = r.getRenderTarget();
     try {
       r.setRenderTarget(this.post.scene);
-      for (const sc of [this.farScene, this.nearScene, this.weatherScene, this.heroScene, this.dustScene]) if (sc) r.compile(sc, cam);
+      for (const sc of [this.farScene, this.nearScene, this.weatherScene, this.heroScene, this.dustScene, this.powers?.scene]) if (sc) r.compile(sc, cam);
       if (this.pollen?.mesh) r.compile(this.pollen.mesh, cam);          // (drawn as a scene of its own)
       this.nearShadow?.precompile?.(r);
       this.sky?.precompile?.(r);          // (the weather field's blend: first drawn when its first snapshot arrives)
@@ -1168,20 +1187,22 @@ export class App {
     if (w < 1) q.slerp(this._carryI || (this._carryI = new THREE.Quaternion()), 1 - w);
     t.copy(rig.pos).sub(b0).applyQuaternion(q).add(b0).addScaledVector(b1.sub(b0), w);
     rig.pos.copy(t);
-    this.turnAxes((v) => v.applyQuaternion(q));
+    this.turnAxes((v) => v.applyQuaternion(q), true);
   }
 
   // Turns every vector that is kept in the home world's axes (the view, the velocity, a
   // trip's heading, the character's cloth and what it remembers of its motion). `turn`
   // changes a Vector3 in place. Used when the axes themselves change: at a world
   // hand-over and when the traveller is carried along with another body.
-  turnAxes(turn) {
+  turnAxes(turn, carry = false) {
     const rig = this.rig, hero = this.hero, tmp = this._taV || (this._taV = new THREE.Vector3());
     const f = (this._taF || (this._taF = new THREE.Vector3())).copy(rig.forward), u = (this._taU || (this._taU = new THREE.Vector3())).copy(rig.up);
     turn(rig.velocity);
     rig.lookAlong(turn(f)); rig.keepUp(turn(u));          // no jump of the horizon: see CameraRig.roll
     if (rig.auto?.dir) turn(rig.auto.dir).normalize();
+    if (!carry) this.powers?.turnAxes(turn);          // (a world hand-over ends what flies; being carried along beside a body every frame must not)
     for (const v of [hero.prevVel, hero.lag, hero.facing]) turn(v);
+    hero.turnCast?.(turn);
     for (const a of [hero.robe.pos, hero.robe.prev]) {
       for (let i = 0; i < a.length; i += 3) { turn(tmp.set(a[i], a[i + 1], a[i + 2])); a[i] = tmp.x; a[i + 1] = tmp.y; a[i + 2] = tmp.z; }
     }
@@ -1293,6 +1314,8 @@ export class App {
       this.farRocks.setWorld(w); this.addRockCasters();
       this.trees.setWorld(w); this.farForest.setWorld(w); this.look.setWorld(w); this.grass.setWorld(w);
       this.dust.setWorld(w);
+      this.powers.setWorld(w, data.hs);
+      this._deformSeen = this.terrain.deformSerial;
       this.placeLander(w, data.hs);
       this.bodies.setWorld(w);
       this.post.setExposureSettings(w.scene.exposure);
@@ -1352,6 +1375,12 @@ export class App {
       const day = this.lifeDay;                    // (the day of the life's year: life/season.js)
       const sunE = Math.max(G.uSunIrradiance.value.x, G.uSunIrradiance.value.y, G.uSunIrradiance.value.z, 1e-6) / Math.max(1e-3, 1 - (this.sunCover || 0));
       const speed = this.sky.weatherStep({ now, dt, jd, timeRate: this.timeRate, paused: this.paused, rig, day, sunE, viewW: this.post.viewW, viewH: this.post.viewH, bench, transfer: this.transfer, audio: this.audio });
+      // (a power changed the ground's shape: what stands there is stood again, only there)
+      if (this._deformSeen !== this.terrain.deformSerial) {
+        const since = this._deformSeen ?? this.terrain.deformSerial; this._deformSeen = this.terrain.deformSerial;
+        if (this.lander && this.terrain.deformedSince(since, this.lander.position, 40)) this.placeLander(this.world, this.terrain.hs);
+        if (this.rocks.anchor && this.terrain.deformedSince(since, this.rocks.anchor, this.rocks.def.radius * 1.5)) this.rocks.cellKey = '';
+      }
       // (streamed elevation has arrived or moved: what was stood on the old ground is stood again)
       if (this._ringsSeen !== this.terrain.ringSerial && !this.terrain.tiles.busy) {
         this._ringsSeen = this.terrain.ringSerial;
@@ -1366,7 +1395,7 @@ export class App {
       if (this.world.surface.sea) {
         const f = rig.travellerAt, l = f.length(), h = this.terrain.hs.height(f.x / l, f.y / l, f.z / l, 1), up = h - (this.world.surface.sea.level ?? 0);
         // (what the tide has left of it; lakes and rivers keep theirs)
-        rig.water = Math.max(0, this.terrain.hs.waterDepth + (up < 4 ? this.tide || 0 : 0));
+        rig.water = Math.max(0, this.terrain.hs.waterDepth + (up < 4 ? this.tide || 0 : 0)) * (1 - (this.powers?.water?.active ? this.powers.water.partAt(f) : 0));
         // (and how it runs there: a river carries what swims in it. East and north at the place.)
         const hs = this.terrain.hs, fe = hs.flowE, fn = hs.flowN, dx = f.x / l, dy = f.y / l, dz = f.z / l, el = 1 / (Math.hypot(dx, dy) || 1), ex = -dy * el, ey = dx * el;
         rig.current.set(ex * fe - dz * ey * fn, ey * fe + dz * ex * fn, (dx * ey - dy * ex) * fn);
@@ -1450,7 +1479,7 @@ export class App {
         const leavesLie = tl.lying.visible && tl.cur.some((c) => c && c.lie > 0.01), from = leavesLie ? tl : this.petals, thin = leavesLie ? 1 : 0.55;
         for (let s = 0; s < LEAF_SLOTS; s++) {
           const c = from.lying.visible ? from.cur[s] : null;
-          if (c && c.lie > 0.01) { T[s].set(c.abs[0] - P.x, c.abs[1] - P.y, c.abs[2] - P.z, c.rad); C[s].set(c.lieColour[0], c.lieColour[1], c.lieColour[2], c.lie * thin); any = true; }
+          if (c && c.lie > 0.01) { T[s].set(c.abs[0] - P.x, c.abs[1] - P.y, c.abs[2] - P.z, c.rad); C[s].set(c.lieColour[0], c.lieColour[1], c.lieColour[2], c.lie * thin * (1 - (from.blown?.[s] || 0))); any = true; }
           else T[s].w = 0;
         }
         const wu = w.x * up[0] + w.y * up[1] + w.z * up[2], wx = w.x - up[0] * wu, wy = w.y - up[1] * wu, wz = w.z - up[2] * wu, wl = Math.hypot(wx, wy, wz) || 1, k = 0.9 * Math.min(1, wl / 6) / wl;
@@ -1466,6 +1495,8 @@ export class App {
     this.lander.update(rig, eph.sunDir, sunHalf, this.terrain.workers);
     prof.mark(3);
     this.updateHero(dt, sunHalf);
+    // (the powers: input, aim from the hand, casts, the world's record; before any pass is drawn)
+    this.powers.update(dt, input, rig);
     this.updateOccluders();                         // (also with the character hidden: the lander and rocks)
     prof.mark(4);
 
@@ -1582,23 +1613,31 @@ export class App {
       this.pollen.material.depthTest = false; renderer.render(this.pollen.mesh, rig.camera); this.pollen.material.depthTest = true;
       rig.finalize(aspect, near, far);
     }
+    // (the powers' effects: fire, smoke, crescents, swords, the singularity; with the terrain's depth)
+    this.powers.drawWorld({ renderer, rig, aspect, near, far });
     if (this.hero.group.visible) {
       // Near the ground the hero shares the terrain's depth buffer (rocks can hide it);
       // higher up the terrain's near plane has moved past it, so it gets its own slice.
       if (near > 1.0) {
         renderer.render(this.dustScene, rig.camera);        // still the terrain's depth
-        renderer.clearDepth(); rig.finalize(aspect, 0.2, 400);
+        renderer.clearDepth(); rig.finalize(aspect, 0.2, Math.max(400, near * 1.02));      // (the eye slice reaches the terrain's near plane: the powers' effects between 400 m and it were drawn by nobody)
         renderer.render(this.heroScene, rig.camera);
+        this.powers.drawEye({ renderer, rig, aspect, near, far, slice: true });      // (effects nearer the eye than the terrain's near plane)
       } else {
         renderer.render(this.heroScene, rig.camera);
         renderer.render(this.dustScene, rig.camera);
       }
+    } else if (near > 1.0) {
+      // (no figure: the powers' effects nearer the eye than the terrain's near plane still drawn)
+      renderer.clearDepth(); rig.finalize(aspect, 0.2, Math.max(400, near * 1.02));
+      this.powers.drawEye({ renderer, rig, aspect, near, far, slice: true });
     }
     post.endScene();
     prof.mark(10);
 
     // 7. Post
     post.render(dt);
+    this.powers.endFrame(rig);              // (the view's shake taken back out: flight reads rig.forward)
     if (this.photoWanted) { this.photoWanted = false; this.savePhoto(); }
     governor.endFrame();
     if (bench && this.benchmark.cost) this.benchmark.cost.frameDone(frameStart);
@@ -1635,9 +1674,9 @@ export class App {
     }
 
     if (this.shotMode) {
-      const ready = this.frameCount > 6 && post.stableReads >= 3 && this.terrain.idle && !this.trees.busy && !this.farForest.busy && !this.farRocks.busy && !this.grass.busy && !this.sky.busy && !this.rocks.needVis && !this.rocks.pendingVis && !this.lander.pending && !this.atmosphere.airBusy && !this.bodies.pending && (!this.hero.group.visible || rig.agl >= 20000 || this.heroVisKnown === true);
+      const ready = this.frameCount > 6 && post.stableReads >= 3 && this.terrain.idle && !this.trees.busy && !this.farForest.busy && !this.farRocks.busy && !this.grass.busy && !this.sky.busy && !this.rocks.needVis && !this.rocks.pendingVis && !this.lander.pending && !this.atmosphere.airBusy && !this.bodies.pending && !this.powers.busy && (!this.hero.group.visible || rig.agl >= 20000 || this.heroVisKnown === true);
       window.__shotReady = ready;
-      window.__stats = { weather: this.weather.own ? `wind ${this.weather.windSpeed.toFixed(0)} m/s, rain ${this.weather.rain.toFixed(1)} mm/h, snow ${this.weather.snow.toFixed(1)}, ${this.weather.temp.toFixed(0)} C, sun ${this.weather.sunShade.toFixed(2)}, sky ${this.weather.skyShade.toFixed(2)}, top ${Math.round(this.weather.top)} m` : '', trees: `${this.trees.count} (${Math.round(this.trees.triangles / 1000)}k triangles)${this.trees.names ? ': ' + this.trees.names : ''}`, farTrees: `${this.farForest.count} standing (${this.farForest.held} handed to the GPU)`, farRocks: (() => { const f = this.farRocks, c = (ready || this.frameCount % 30 === 0) ? (f.lastTally = f.tally(rig.camera)) : (f.lastTally || f.tally(rig.camera)); return `${c.rocks} in view of ${c.all} all round, in ${c.tiles} tiles (${c.calls} draw calls, ${Math.round(c.triangles / 1000)}k triangles; ${c.handed} handed to the GPU${f.dropped ? ', ' + f.dropped + ' tiles dropped' : ''})`; })(), water: this.terrain.tiles.rings.map((r) => r.info ? `z${r.zoom}: ${r.info.rivers} rivers, ${Math.round(r.info.flow)} m3/s${r.info.inflow ? '' : ' (no inflow)'}` : null).filter(Boolean).join('; '), stale: this.terrain.staleData, tilesBusy: this.terrain.tiles.busy, refreshQ: this.terrain.readyRefresh.length, rings: this.terrain.ringSerial, tileFails: this.terrain.tiles.failures, busyW: this.terrain.workers.busy, calls: this.stats.calls, triangles: this.stats.triangles, chunks: this.terrain.drawList.length, loaded: this.terrain.loadedCount, visited: this.terrain.visited, wanted: this.terrain.wanted.length, lodScale: +this.terrain.lodScale.toFixed(3), avgBuildMs: +(this.terrain.buildMs / Math.max(1, this.terrain.built)).toFixed(1), exposure: +post.exposure.toPrecision(4), surface: [+(post.surfaceCover ?? 0).toFixed(3), +(post.surfaceBright ?? 0).toPrecision(3)], frame: this.frameCount, wait: `${post.stableReads >= 3 ? '' : 'exposure '}${this.terrain.idle ? '' : 'terrain '}${this.rocks.needVis || this.rocks.pendingVis ? 'rocks ' : ''}${this.lander.pending ? 'lander ' : ''}${this.atmosphere.airBusy ? 'air-shadow ' : ''}${this.sky.waiting}`, sky: this.sky.stats(rig) };
+      window.__stats = { weather: this.weather.own ? `wind ${this.weather.windSpeed.toFixed(0)} m/s, rain ${this.weather.rain.toFixed(1)} mm/h, snow ${this.weather.snow.toFixed(1)}, ${this.weather.temp.toFixed(0)} C, sun ${this.weather.sunShade.toFixed(2)}, sky ${this.weather.skyShade.toFixed(2)}, top ${Math.round(this.weather.top)} m` : '', trees: `${this.trees.count} (${Math.round(this.trees.triangles / 1000)}k triangles)${this.trees.debris?.count ? `, ${this.trees.debris.count} thrown` : ''}${this.trees.names ? ': ' + this.trees.names : ''}`, farTrees: `${this.farForest.count} standing (${this.farForest.held} handed to the GPU)`, farRocks: (() => { const f = this.farRocks, c = (ready || this.frameCount % 30 === 0) ? (f.lastTally = f.tally(rig.camera)) : (f.lastTally || f.tally(rig.camera)); return `${c.rocks} in view of ${c.all} all round, in ${c.tiles} tiles (${c.calls} draw calls, ${Math.round(c.triangles / 1000)}k triangles; ${c.handed} handed to the GPU${f.dropped ? ', ' + f.dropped + ' tiles dropped' : ''})`; })(), water: this.terrain.tiles.rings.map((r) => r.info ? `z${r.zoom}: ${r.info.rivers} rivers, ${Math.round(r.info.flow)} m3/s${r.info.inflow ? '' : ' (no inflow)'}` : null).filter(Boolean).join('; '), stale: this.terrain.staleData, tilesBusy: this.terrain.tiles.busy, refreshQ: this.terrain.readyRefresh.length, rings: this.terrain.ringSerial, tileFails: this.terrain.tiles.failures, busyW: this.terrain.workers.busy, calls: this.stats.calls, triangles: this.stats.triangles, chunks: this.terrain.drawList.length, loaded: this.terrain.loadedCount, visited: this.terrain.visited, wanted: this.terrain.wanted.length, lodScale: +this.terrain.lodScale.toFixed(3), avgBuildMs: +(this.terrain.buildMs / Math.max(1, this.terrain.built)).toFixed(1), exposure: +post.exposure.toPrecision(4), surface: [+(post.surfaceCover ?? 0).toFixed(3), +(post.surfaceBright ?? 0).toPrecision(3)], frame: this.frameCount, wait: `${post.stableReads >= 3 ? '' : 'exposure '}${this.terrain.idle ? '' : 'terrain '}${this.rocks.needVis || this.rocks.pendingVis ? 'rocks ' : ''}${this.lander.pending ? 'lander ' : ''}${this.atmosphere.airBusy ? 'air-shadow ' : ''}${this.powers.busy ? 'powers ' : ''}${this.sky.waiting}`, sky: this.sky.stats(rig) };
     }
   }
 
@@ -1701,6 +1740,7 @@ export class App {
         if (ok !== null) this.sculptChecked = true;
       }
     }
+    hero.updateHands?.(rig.pos);            // (the hands' places in the world, for the powers: hero.hands, hero.blade)
     this.updateDust(dt, env);
     // Terrain shadow on the character: eased toward the workers' last answer (requestHeroVis),
     // so stepping into a canyon's shadow dims it over a moment instead of in one frame.
@@ -1885,6 +1925,7 @@ export class App {
     const tg = this.resolveTarget(this.targetId, this._tgtH || (this._tgtH = {}));
     if (tg) target = `${tg.name} ${fmtDistance(Math.max(0, tg.kind === 'place' ? groundDistance(site, tg, world.radius) : gapTo(site, tg)))}${this.transfer ? ' (GO)' : ''}`;
     return {
+      powers: this.powers?.stats(),
       world: world.name, mode: rig.mode, shot: this.shotMode ? this.bookmark : '',
       build: BUILD.commit, governor: this.governor.summary, modeLabel: MODES[this.governor.mode].label,
       nativeW: post.width, nativeH: post.height, refresh: this.governor.vsyncMeasured ? Math.round(1000 / this.governor.vsync) : '?',
