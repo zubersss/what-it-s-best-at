@@ -120,7 +120,7 @@ class Stream extends Ability {
     // (the flame drawn narrower than the cone it burns: drawn whole, 12 degrees was a glowing tube 40 m
     // across that filled the view from behind the flier and took the picture's exposure down)
     this.shape = ctx.fx.flame({ from: this.from, dir: this.dir, reach: this.reach, half: FLAME_DRAWN * s.halfAngle * Math.PI / 180, glow: FLAME_GLOW });
-    this.flames = ctx.particles.emitter({ kind: 'flame', at: this.from, radius: 0.3, cone: { dir: this.dir, half: 0.7 * s.halfAngle * Math.PI / 180 }, vel: scale(this.dir, 1.4 * this.reach), spread: 2, rate: 160, size: [0.5, 2.5], life: [0.4, 0.75], wind: 0.2 });
+    this.flames = ctx.particles.emitter({ kind: 'flame', at: this.from, radius: 0.3, cone: { dir: this.dir, half: 0.7 * s.halfAngle * Math.PI / 180 }, vel: scale(this.dir, 1.4 * this.reach), spread: 2, rate: 60, size: [0.4, 1.8], life: [0.4, 0.75], wind: 0.2 });
     this.smoke = ctx.particles.emitter({ kind: 'smoke', at: this.end_, radius: 2, spread: 1.5, rate: 14, size: [2, 8], life: [3, 6] });
     const self = this;
     this.light = ctx.lights.add({ at: this.end_, colour: ORANGE, power: 2, reach: 25, life: 1e6, flicker: 0.6, follow: () => self.end_ });
@@ -142,7 +142,7 @@ class Stream extends Ability {
     this.end_ = along(this.from, this.dir, this.reach);
     this.wet = hitT > 0 && g.water; this.hit = hitT > 0;
     const sh = this.shape; sh.from = this.from; sh.dir = this.dir; sh.reach = this.reach; sh.half = FLAME_DRAWN * half;
-    const fl = this.flames; fl.at = this.from; fl.cone = { dir: this.dir, half: 0.7 * half }; fl.vel = scale(this.dir, 1.4 * this.reach); fl.rate = 120 + 2.5 * this.reach;
+    const fl = this.flames; fl.at = this.from; fl.cone = { dir: this.dir, half: 0.7 * half }; fl.vel = scale(this.dir, 1.4 * this.reach); fl.rate = 40 + 0.8 * this.reach;     // (at 120 + 2.5 per m some 300 glowing flames lay five deep: a white balloon over the view)
     this.smoke.at = this.end_; this.smoke.kind = this.wet ? 'steam' : 'smoke'; this.smoke.rate = this.hit ? 14 + 0.3 * this.reach : 3;
     this.light.power = 1 + 0.03 * this.reach; this.light.reach = 10 + 0.4 * this.reach;
     this.loop?.set?.(0.5 + 0.5 * cast.charge, heard(ctx, this.from));

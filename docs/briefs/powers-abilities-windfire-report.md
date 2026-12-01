@@ -76,7 +76,8 @@ from `s`, randomness only from `ctx.random()`, time only from `dt`. `src/powers/
 - The inferno at a small charge (r under 150 m) has no mushroom stem; its glow on the clouds grows
   with the charge (0.4 to 1.5).
 - The flame stream's drawn flame is 0.45 of the cone it burns and at 0.22 of its glow (the flame
-  particles carry the fire).
+  particles carry the fire), and its flame particles thinned to 40 + 0.8 a metre of reach a second
+  (from 120 + 2.5), each at most 1.8 m: some 300 glowing flames lay five deep, a white balloon.
 - Screenshot casts happen when the scene is in, not at frame 2 (all powers' pictures).
 
 ## Tests
