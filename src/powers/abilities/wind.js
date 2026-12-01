@@ -275,7 +275,7 @@ class Cyclone extends Ability {
     // what stays: every tree inside laid flat outward, the grass pressed out (rising over 40 s), the eye torn bare
     ctx.mark({ shape: 'disc', at, r: s.r, lean: { mode: 'out', amount: 1 }, grow: s.grow, edge: 0.08 * s.r });
     ctx.mark({ shape: 'disc', at, r: s.r, press: { mode: 'out', amount: 1, heal: 40 }, heal: 40, grow: s.grow, edge: 0.08 * s.r });
-    ctx.mark({ shape: 'disc', at, r: 0.5 * s.uprootK * s.r, gone: 1, edge: 0.06 * s.r });
+    ctx.mark({ shape: 'disc', at, r: 0.5 * s.uprootK * s.r, gone: 1, edge: 0.06 * s.r, grow: 0.5 * s.uprootK * s.grow });   // (torn bare as the front passes)
     // the ring: a lit wall of dust, and a thin pale jade line of wind ahead of it
     const speed = s.r / s.grow;
     this.wall = ctx.fx.ring({ at, up, radius: 2, width: 0.06 * s.r + 4, speed, maxRadius: s.r, life: s.grow + 1.5, dust: true, colour: DUST });
