@@ -8,6 +8,7 @@ changes behaviour.
 
 ### Powers sent 2026-12-01 (milestone 13 at checkpoint; read this first)
 
+- **The link is at main b2a4e1f** (pull request 50, merged 2026-12-01; the deploy succeeded at 07:13 UTC). The owner was asked for the big benchmark (its run G casts all sixteen).
 - **All sixteen abilities** built by three sessions on machines of their own (wind and fire
   `session_01XG1DZ6HcgucvhEQpwoVy5m`, gravity `session_01XG1DZ5bSDaT7CbrgMDTZ34`, the sword
   `session_01XG1DZ7MwBSsB8A66aNdhNo`), each with its Node test and pictures
