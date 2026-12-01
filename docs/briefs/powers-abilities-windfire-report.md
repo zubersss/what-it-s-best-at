@@ -128,6 +128,12 @@ Judged by looking, and fixed after it:
 
 ## Not done / notes
 
+- Known problems (for the thrown-tree drawing): round the cyclone, seen from above, the thrown trees
+  are large flat yellow ellipses tens of metres long (`cyclone_4_air`); and from 900 m the trees the
+  cyclone lays flat read as standing (the dust disc carries it there).
+- Shapes over the picture from behind the flier: the flame stream's was the one (trimmed, above); the
+  others are drawn where they strike, away from the eye.
+
 - At t=4 the sky over the wood is clear: the holes, cells and glow in the clouds (called as part H's
   interface says) are not in these pictures.
 - Firestorm: craters only for 8 comets (deformations few), spreading fires for 12.
