@@ -129,10 +129,12 @@ Judged by looking, and fixed after it:
 
 ## Not done / notes
 
-- The flame stream's shape (`fx.flame`, shared) is a smooth cone: bright, at any glow from 0.06 up, it
-  is a cream or yellow balloon over the view, with no tongues of flame. It is a faint haze here; a
-  flame of broken tongues belongs to that shape's shader.
-
+- The flame stream does not read as fire (`stream_strike`): its shape (`fx.flame`, shared) is a
+  smooth cone, drawn as a cream, yellow or khaki balloon over the view at every glow tried (0.6, 0.22,
+  0.06, 0.04; with the shape left out, a picture had no balloon); and its flame particles (an emitter
+  of 'flame', some 300 alive) did not show in any of the pictures, with the shape or without it. Left
+  as a faint shape at 0.04; a flame of broken tongues belongs to that shader, and why the emitter's
+  flames do not show to the particles.
 - Known problems (for the thrown-tree drawing): round the cyclone, seen from above, the thrown trees
   are large flat yellow ellipses tens of metres long (`cyclone_4_air`); and from 900 m the trees the
   cyclone lays flat read as standing (the dust disc carries it there).
