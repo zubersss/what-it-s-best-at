@@ -44,7 +44,7 @@ function makeCtx() {
     lights: { add(o) { log('light', { power: o.power, reach: o.reach }); return handle(o); }, flash(o) { log('flash', { power: o.power }); } },
     particles: { burst(o) { log('burst', { kind: o.kind, count: o.count }); return o.count; }, emitter(o) { log('emitter', { kind: o.kind }); return handle({ ...o, at: o.at.slice() }); } },
     fx: new Proxy({}, { get: (_, k) => (o) => { log('fx.' + String(k), { radius: o?.radius, maxRadius: o?.maxRadius }); return handle({ ...o, at: o?.at ? o.at.slice() : undefined }); } }),
-    sky: { hole(o) { log('sky.hole', { radius: o.radius }); return handle(o); }, cell(o) { log('sky.cell', { radius: o.radius }); return handle(o); }, glow(o) { log('sky.glow', o); return handle(o); }, cut(o) { log('sky.cut', o); return handle(o); } },
+    sky: { hole(o) { log('sky.hole', { radius: o.radius }); return handle(o); }, cell(o) { log('sky.cell', { radius: o.radius }); return handle(o); }, glow(o) { log('sky.glow', o); return handle(o); }, cut(o) { log('sky.cut', { halfWidth: o.halfWidth }); return handle(o); }, swirl(o) { log('sky.swirl', { radius: o.radius }); return handle(o); }, lattice(o) { log('sky.lattice', o); return handle(o); } },
     water: { ring(o) { log('water.ring', o); return handle(o); } },
     audio: { power(kind, o) { log('sound.' + kind, { dist: o.dist }); } },
     trees: {
@@ -143,7 +143,7 @@ for (const charge of [0.15, 1]) {
   // ---- Singularity
   {
     const r = run('singularity', charge), s = r.s, d = of(r, 'deform'), m = of(r, 'mark');
-    check(`singularity ${tag}: a black sphere, a pull, the clouds swirled into a disc over ${s.cloudK} R and holed`, of(r, 'fx.blackHole').length === 1 && of(r, 'debris.field').some((x) => x.kind === 'pull' && near(x.radius, s.r)) && of(r, 'sky.cell').length === 1 && near(of(r, 'sky.cell')[0].radius, 0.5 * s.cloudK * s.r) && of(r, 'sky.hole').length >= 1);
+    check(`singularity ${tag}: a black sphere, a pull, the clouds swirled into a disc over ${s.cloudK} R and holed`, of(r, 'fx.blackHole').length === 1 && of(r, 'debris.field').some((x) => x.kind === 'pull' && near(x.radius, s.r)) && of(r, 'sky.swirl').length === 1 && near(of(r, 'sky.swirl')[0].radius, s.cloudK * s.r) && of(r, 'sky.cell').length === 1 && near(of(r, 'sky.cell')[0].radius, 0.75 * s.cloudK * s.r) && of(r, 'sky.hole').length >= 1);
     check(`singularity ${tag}: the grass gone inside 0.5 R, growing from the middle`, m.some((x) => x.shape === 'disc' && x.gone === 1 && near(x.r, 0.5 * s.r) && x.grow > 0));
     check(`singularity ${tag}: collapses after ${s.life.toFixed(1)} s into a crater of ${s.craterK} R and a shock laying the land flat to ${s.shockK} R`,
       d.length === 1 && d[0].kind === 'crater' && near(d[0].radius, s.craterK * s.r) && near(d[0].depth, s.craterDepthK * s.r) && m.some((x) => x.shape === 'ring' && x.lean?.mode === 'out' && near(x.r1, s.shockK * s.r)) && of(r, 'sound.explosion').length === 1 && r.ended);
@@ -152,7 +152,7 @@ for (const charge of [0.15, 1]) {
   // ---- Starfall
   {
     const r = run('starfall', charge), s = r.s, d = of(r, 'deform'), m = of(r, 'mark');
-    check(`starfall ${tag}: a burning rock falls ${s.fall} s, punching through the clouds`, of(r, 'fx.meteor').length === 1 && of(r, 'sky.hole').length >= 2 && of(r, 'sound.starfall').length === 1);
+    check(`starfall ${tag}: a burning rock falls ${s.fall} s, punching through the clouds`, of(r, 'fx.meteor').length === 1 && of(r, 'sky.cut').length === 1 && of(r, 'sky.hole').length >= 1 && of(r, 'sound.starfall').length === 1);
     check(`starfall ${tag}: a crater of R ${s.r.toFixed(0)} m, ${(s.depthK * s.r).toFixed(0)} m deep, with a rim`, d.length === 1 && d[0]?.kind === 'crater' && near(d[0].radius, s.r) && near(d[0].depth, s.depthK * s.r) && d[0].rim > 0);
     check(`starfall ${tag}: gone inside, burnt to ${s.burnK} R with fires at its edge, laid flat outward to ${s.flattenK} R`,
       m.some((x) => x.shape === 'disc' && x.gone === 1) && m.some((x) => x.shape === 'ring' && x.burn === 1 && near(x.r1, s.burnK * s.r)) && m.some((x) => x.lean?.mode === 'out' && near(x.r1, s.flattenK * s.r)) && of(r, 'ignite').length >= 6);

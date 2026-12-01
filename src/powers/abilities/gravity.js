@@ -178,7 +178,7 @@ export class Crush extends GravityAbility {
     this.throwRocks(at, up, inner, Math.round(ROCKS_CAST * (0.3 + 0.7 * s.charge)), 16 + 0.04 * r);
     this.push(add(at, up, 10), outer, 30, 0.8);
     // the sky: a ring opened in the clouds over it
-    ctx.sky?.hole?.({ at: add(at, up, 2000), radius: s.cloudHoleK * r, life: 300, grow: 4 });
+    ctx.sky?.hole?.({ at, inner: 1.2 * r, radius: Math.max(1.8, s.cloudHoleK + 0.3) * r, life: 300, grow: 4 });
     // light, flash, sound, shake, water
     ctx.lights.flash({ colour: WHITE_V, power: 0.8 + 1.4 * s.charge, life: 0.5, at, reach: 6 * r });
     ctx.fx.flash?.({ colour: WHITE_V, power: 0.2 + 0.3 * s.charge, life: 0.35, at, reach: 8 * r });
@@ -304,9 +304,10 @@ export class Singularity extends GravityAbility {
     this.hole = ctx.fx.blackHole({ at: this.at, radius: s.core, disc: s.core * 7, colour: VIOLET, rise: 1.2 });
     this.field = ctx.debris?.field?.({ kind: 'pull', at: this.at, radius: r, strength: 35 + 45 * s.charge, axis: this.up, core: Math.max(4, 1.2 * s.core) });
     // the clouds over it swirled into a dark disc, drawn down; a hole opening in its middle
-    const cloud = ctx.app?.sky?.here?.field?.base || 1500;
-    this.cell = ctx.sky?.cell?.({ at: this.at, radius: s.cloudK * r * 0.5, base: Math.max(400, cloud - 300), top: cloud + 1200, spin: 0.25, tint: [0.22, 0.16, 0.3], life: s.life + 6, grow: 0.5 * s.life, kind: 'disc' });
-    ctx.sky?.hole?.({ at: add(this.at, this.up, 2000), radius: 0.35 * r, life: 240, grow: s.life });
+    // (the sky part's recipe: a swirl over 4 R and a dark disc of cloud 3 R round at the cloud base)
+    const cloud = Math.max(g.h + 600, ctx.app?.sky?.here?.field?.base || g.h + 1500);
+    this.swirl = ctx.sky?.swirl?.({ at: this.at, radius: s.cloudK * r, spin: 0.5, life: s.life, grow: 2 });
+    this.cell = ctx.sky?.cell?.({ at: this.at, radius: 0.75 * s.cloudK * r, base: cloud - 150, top: cloud + 150, spin: 0.8, tint: [0.25, 0.22, 0.3], life: s.life + 6, grow: 0.5 * s.life, drift: false });
     // the grass torn away from the middle out, the land round it pulled in
     ctx.mark({ shape: 'disc', at: this.ground0, r: 0.5 * r, gone: 1, grow: 0.8 * s.life, edge: Math.max(4, 0.04 * r) });
     ctx.mark({ shape: 'ring', at: this.ground0, r0: 0.4 * r, r1: r, press: { mode: 'in', amount: 1, heal: 0 }, lean: { mode: 'in', amount: 0.35 }, grow: s.life, edge: 6 });
@@ -367,7 +368,9 @@ export class Singularity extends GravityAbility {
     ctx.particles.burst({ kind: 'dust', at: g, shape: 'ring', radius: rc, count: 400, outward: 40 + 0.05 * r, upward: 12, size: [0.04 * rc, 0.15 * rc], life: [4, 8] });
     ctx.particles.burst({ kind: 'glint', at: this.at, count: 160, spread: 120, size: [1.2, 0.3], life: [0.4, 1.0], colour: [3, 2, 6] });
     this.throwRocks(g, up, rc, ROCKS_CAST, 25 + 0.03 * r);
-    ctx.sky?.hole?.({ at: add(g, up, 2000), radius: 0.6 * s.cloudK * r, life: 400, grow: 6 });
+    ctx.sky?.hole?.({ at: g, radius: 1.5 * r, life: 400, grow: 6 });
+    ctx.sky?.glow?.({ at: add(g, up, 800), radius: 3 * r, strength: 1.2, colour: WHITE_V, life: 3 });
+    this.cell?.end?.(4);
     ctx.lights.flash({ colour: WHITE_V, power: 2 + 3 * s.charge, life: 0.7, at: g, reach: 4 * r });
     ctx.fx.flash?.({ colour: WHITE_V, power: 0.4 + 0.6 * s.charge, life: 0.5, at: g, reach: 6 * r });
     ctx.lights.add({ at: add(g, up, 0.1 * r), colour: WHITE_V, power: 6 * (0.5 + s.charge), reach: r, life: 1.6, rise: 0.02 });
@@ -375,7 +378,7 @@ export class Singularity extends GravityAbility {
     this.shakeAt(g, 0.03 + 0.025 * s.charge, r, 1.8);
     this.waterRing(g, 1.5 + 4 * s.charge, 20 + 0.02 * r);
   }
-  end() { this.dust?.stop?.(); this.streaks?.stop?.(); if (this.field) this.field.alive = false; super.end(); }
+  end() { this.dust?.stop?.(); this.streaks?.stop?.(); this.swirl?.end?.(2); this.cell?.end?.(2); if (this.field) this.field.alive = false; super.end(); }
 }
 const key = (p) => `${Math.round(p[0] * 4)}:${Math.round(p[1] * 4)}:${Math.round(p[2] * 4)}`;
 
@@ -413,7 +416,12 @@ export class Starfall extends GravityAbility {
       for (const e of [this.trail, this.fire]) if (e) { e.at[0] = this.pos[0]; e.at[1] = this.pos[1]; e.at[2] = this.pos[2]; }
       // (a tunnel punched through the clouds as it passes their layer)
       const hgt = dot(sub(this.pos, this.at), this.up);
-      if (!this.punched && hgt < 5000) { this.punched = true; ctx.sky?.hole?.({ at: this.pos, radius: Math.max(300, 4 * this.rockR), life: 600, grow: 1 }); }
+      if (!this.punched && hgt < 5000) {
+        // (the tunnel: a cut along its path, from where it enters the clouds to the strike)
+        this.punched = true;
+        const path = norm(sub(this.at, this.from)), n = norm(cross(path, this.up));
+        ctx.sky?.cut?.({ a: this.pos, b: this.at, n, halfWidth: 0.3 * s.r, span: 0.3 * s.r, grow: 0.3, life: 120 });
+      }
       if (this.age >= s.fall) this.strike();
     }
     this.tick();
@@ -452,7 +460,9 @@ export class Starfall extends GravityAbility {
     this.throwRocks(at, up, r, ROCKS_CAST, 40 + 0.03 * r);
     this.push(at, outer, 80, 1.2);
     // the sky: a hole in the clouds 6 R wide, spreading
-    ctx.sky?.hole?.({ at: add(at, up, 2000), radius: 0.5 * s.cloudHoleK * r, life: 900, grow: 20 });
+    ctx.sky?.hole?.({ at, radius: 0.5 * s.cloudHoleK * r, life: 180, grow: 8 });
+    const gh = this.ground(at).h;
+    ctx.sky?.cell?.({ at, radius: 1.2 * r, base: gh, top: gh + 1.5 * r + 600, tint: [0.42, 0.36, 0.3], life: 60, grow: 10, drift: true });
     ctx.sky?.glow?.({ at: add(at, up, 1500), radius: 3 * r, strength: 2, colour: FIRE });
     // light, flash, sound, shake, water
     ctx.lights.flash({ colour: [1, 0.92, 0.8], power: 10 * (0.4 + 0.6 * s.charge), life: 1.2, at, reach: 10 * r });
