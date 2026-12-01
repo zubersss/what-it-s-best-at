@@ -80,15 +80,26 @@ export function jianGeometry() {
 // place). alpha: how far the blade is turned from the thumb's side toward the fingers (GRIP_ANGLE).
 export function gripMatrix(W, j, root, alpha, out = new Float64Array(16)) {
   const m = j * 12, s = root[0], ca = Math.cos(alpha), sa = Math.sin(alpha);
-  const X = [W[m], W[m + 4], W[m + 8]], Y = [W[m + 1], W[m + 5], W[m + 9]], Z = [W[m + 2], W[m + 6], W[m + 10]];
   for (let e = 0; e < 3; e++) {
-    out[e] = ca * Y[e] - sa * Z[e];          // the edge
-    out[4 + e] = sa * Y[e] + ca * Z[e];      // the blade
-    out[8 + e] = X[e];                       // the flat
-    out[12 + e] = s * W[m + 3 + 4 * e] + root[12 + e] + GRIP_AT[0] * X[e] + GRIP_AT[1] * Y[e] + GRIP_AT[2] * Z[e];
+    const X = W[m + 4 * e], Y = W[m + 4 * e + 1], Z = W[m + 4 * e + 2];      // (row e of the hand's turn: its axes' e-th parts)
+    out[e] = ca * Y - sa * Z;          // the edge
+    out[4 + e] = sa * Y + ca * Z;      // the blade
+    out[8 + e] = X;                    // the flat
+    out[12 + e] = s * W[m + 3 + 4 * e] + root[12 + e] + GRIP_AT[0] * X + GRIP_AT[1] * Y + GRIP_AT[2] * Z;
   }
   out[3] = out[7] = out[11] = 0; out[15] = 1;
   return out;
+}
+// The grip's angle that keeps the point clear of the ground (on foot): the angle wanted if its
+// point is above `floor` (m, the figure's frame: the soles are at -0.93), else turned toward the
+// thumb's side (the blade forward of a hanging hand) just as far as clears it.
+export function clearGrip(W, j, root, alpha, floor, tmp = new Float64Array(16)) {
+  const tipY = (a) => { const m = gripMatrix(W, j, root, a, tmp); return m[13] + m[5] * JIAN.tip; };
+  if (tipY(alpha) >= floor) return alpha;
+  let lo = -0.9, hi = alpha;
+  if (tipY(lo) < floor) return tipY(lo) > tipY(hi) ? lo : hi;
+  for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (tipY(mid) >= floor) lo = mid; else hi = mid; }
+  return lo;
 }
 
 const VERT = /* glsl */`

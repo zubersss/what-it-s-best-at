@@ -1,6 +1,6 @@
 // The character's cast poses, its hands and its jian (docs/briefs/powers.md, part B), without a
 // browser (some 10 s):
-//   node scripts/hero-cast-test.mjs [--write] [--break none|arm|hand|face|stance|chase|hands|grip|shot|blend]
+//   node scripts/hero-cast-test.mjs [--write] [--break none|arm|hand|face|stance|chase|turn|hands|grip|ground|shot|blend]
 //   1. With no power at work the figure is what it was before the powers, to the last bit: twelve
 //      set motions (stand, walk, run, side, super, jump, land, hover, fly, fast, climb, bank) give
 //      the skeleton's joints, the body's turn, the figure's place, the chase distance, the cloth's
@@ -180,6 +180,16 @@ function play(kind, seconds, castAt, cast, each = null) {
   check(lag > 0.05 && lag <= 0.8, `a cast throws the figure back a little (${lag.toFixed(2)} m, eased back as any lag)`);
 }
 
+// a world hand-over turns the aim kept with the planet's axes
+{
+  const { hero } = makeFigure();
+  hero.cast = { power: 'fire', ability: 'fireball', t: 0, dir: [1, 0, 0], weight: 1 };
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+  if (BREAK !== 'turn') hero.turnCast((v) => v.applyQuaternion(q));
+  const none = makeFigure().hero; none.turnCast((v) => v.applyQuaternion(q));
+  check(Math.abs(hero.cast.dir[1] - 1) < 1e-9 && none.cast === null, `a world hand-over turns the cast's aim with the axes (${hero.cast.dir.map((v) => v.toFixed(2)).join(', ')})`);
+}
+
 // ---- 5. a screenshot's cast: stepped to an age, frames of 0 s after --------------------------------
 {
   const AGE = 0.1, cast = { power: 'sword', ability: 'cleave', dir: [0, -0.3, 0.954] };      // (mid-strike)
@@ -238,6 +248,18 @@ function play(kind, seconds, castAt, cast, each = null) {
   check(!!b && sw.visible && Math.abs(len(sub(b.tip, b.base)) - JIAN.blade) < 1e-3, `chosen, the sword is in the hand and hero.blade runs from the guard to the point (${b ? len(sub(b.tip, b.base)).toFixed(3) : '-'} m)`);
   hero.power = 'fire'; hero.update(1 / 60, r, ENV); hero.updateHands(r.pos);
   check(!sw.visible && hero.blade === null, 'another power chosen: no sword');
+  // on foot the point stays out of the ground: a hard landing's deep crouch, a run, a stand
+  let low = 1e9, where = '';
+  for (const kind of ['land', 'run', 'stand', 'walk']) {
+    const f = makeFigure(), rr = makeRig(kind); f.hero.power = 'sword';
+    if (BREAK === 'ground') { const own = f.hero.updateHands; f.hero.updateHands = function (cam) { const k = this.foot; this.foot = 0; own.call(this, cam); this.foot = k; }; }
+    for (let i = 0; i < 240; i++) {
+      rr.clock += 1 / 60; f.hero.update(1 / 60, rr, ENV); f.hero.body.updateMatrix(); f.hero.group.updateMatrixWorld(true); f.hero.updateHands(rr.pos);
+      const B = f.hero.body.matrix.elements, sole = rr.pos.y + f.hero.group.position.y + B[5] * -0.93 + B[13], above = f.hero.blade.tip[1] - sole;
+      if (above < low) { low = above; where = `${kind} at ${(i / 60).toFixed(2)} s`; }
+    }
+  }
+  check(low > 0.02, `on foot the jian's point never goes into the ground (lowest ${(low * 100).toFixed(1)} cm over the soles, ${where})`);
 }
 
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');

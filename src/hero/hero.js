@@ -11,7 +11,7 @@ import { lightingUniforms } from '../render/lightingGlsl.js';
 import { torsoGeometry, upperArmGeometry, forearmGeometry, thighGeometry, shinGeometry, ELBOW, HAND, KNEE, ANKLE, SHOULDER, HIP, SCULPT_ARM, SCULPT_LEG, HERO_VERT, HERO_FRAG } from './heroModel.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { Robe } from './robe.js';
-import { Sword, JIAN } from './sword.js';
+import { Sword, JIAN, clearGrip } from './sword.js';
 import { GESTURES, castWeight, castStance, castLength, GRIP_ANGLE, PALM_SIDE } from './heroAnim.js';
 import { GUST_UNIFORMS, gustAtJS } from '../powers/gusts.js';
 
@@ -31,6 +31,7 @@ const BLAST = { wind: 0.10, fire: 0.08, gravity: 0.14, sword: 0.16 };
 // (Measured on the owner's model: the mean of the vertices bound to the hand; the hand has no
 // finger bones, so it is the same in every pose.)
 const HAND_MID = { R: [-0.013, 0.133, 0.009], L: [0.015, 0.112, -0.001] };
+const SOLE_Y = -0.93;                            // the soles under the figure's origin (m, its own frame)
 
 export class Hero {
   constructor() {
@@ -120,9 +121,11 @@ export class Hero {
   // A push on the figure from a power (m: thrown back along -dir, planet axes; eased back as the
   // figure's lag is, never more than 0.8 m). Each cast gives one by its power; an ability may add.
   shove(dir, m) { this.lag.x -= dir[0] * m; this.lag.y -= dir[1] * m; this.lag.z -= dir[2] * m; }
-  // A world hand-over turns the planet axes (App.turnAxes): the aims kept are turned with them.
+  // A world hand-over turns the planet axes (App.turnAxes; also every frame while carried along
+  // with another body): the aims kept are turned with them. (A new array for a cast's aim, which
+  // its ability may share: an ability turns its own.)
   turnCast(turn) {
-    for (const o of [this.cast, this.charging]) if (o?.dir) { const v = turn(this._tv.set(o.dir[0], o.dir[1], o.dir[2])); o.dir = [v.x, v.y, v.z]; }
+    for (let i = 0; i < 2; i++) { const o = i ? this.charging : this.cast; if (o?.dir) { const v = turn(this._tv.set(o.dir[0], o.dir[1], o.dir[2])); o.dir = [v.x, v.y, v.z]; } }
     turn(this._aimP);
   }
 
@@ -133,7 +136,7 @@ export class Hero {
     const c = this.cast, ch = this.charging;
     if (c && !this._stepped) c.t = (c.t || 0) + dt;          // (Powers did not step it: the figure's own clock)
     this._stepped = false;
-    const idC = c ? `${c.power}.${c.ability}` : '', idH = ch ? `${ch.power}.${ch.ability}` : '';
+    const idC = c ? this._idOf(c, 0) : '', idH = ch ? this._idOf(ch, 1) : '';
     const gc = GESTURES[idC] || null, gh = GESTURES[idH] || null;
     // the button of a gesture that acts while held is still held (the flame stream), or the ability holds it
     const held = !!(gc && ((gc.held && idH === idC) || c.hold));
@@ -165,6 +168,12 @@ export class Hero {
     const d = phase === 'cast' ? c.dir : ch.dir;
     if (d) this._aimP.set(d[0], d[1], d[2]).normalize(); else this._aimP.copy(rig.forward);
     cs.g = id; cs.phase = phase; cs.t = tt; cs.charge = phase === 'charge' ? (ch.charge ?? 1) : 1; cs.w = this.castW;
+  }
+  // A cast's or a charge's gesture id ('fire.fireball'), made again only when it changes (k: which).
+  _idOf(o, k) {
+    const m = this._ids || (this._ids = [{ p: null, a: null, id: '' }, { p: null, a: null, id: '' }]), e = m[k];
+    if (e.p !== o.power || e.a !== o.ability) { e.p = o.power; e.a = o.ability; e.id = `${o.power}.${o.ability}`; }
+    return e.id;
   }
   // The aim along the ground, while a cast on foot turns the whole figure to it (slow, or
   // standing), or null.
@@ -230,7 +239,9 @@ export class Hero {
     const sw = this.sword, on = this._wield && this.shown && !!rm?.rig;
     sw.mesh.visible = on;
     if (!on) { this.blade = null; return; }
-    sw.place(B, rm.rig.world, this._handIx.R, rm.rig.root, this._swordAlpha, this.group.matrixWorld);
+    // (on foot the point never goes into the ground: a deep landing crouch put half the blade in it)
+    const alpha = this.foot > 0.5 ? clearGrip(rm.rig.world, this._handIx.R, rm.rig.root, this._swordAlpha, SOLE_Y + 0.06, this._gm || (this._gm = new Float64Array(16))) : this._swordAlpha;
+    sw.place(B, rm.rig.world, this._handIx.R, rm.rig.root, alpha, this.group.matrixWorld);
     const e = sw.mesh.matrix.elements, bl = this._blade;
     for (let k = 0; k < 3; k++) {
       const o = cam.getComponent(k) + g.getComponent(k) + e[12 + k], d = e[4 + k];
