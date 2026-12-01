@@ -41,7 +41,7 @@ powers and when im not its around 8fps".** What was measured (nothing of it on t
   near plane is not drawn again (each was shaded a second time and thrown away pixel by pixel).
 - **Sent**: pull request 53, main 6b6c2e7, deployed 11:52 UTC. The owner was told to play on the
   plain link (no `?scale=`) and asked for the big benchmark.
-- **The wind and fire session's last work** (POWERS-DONE for both, branch at a9f4406, joined here
+- **The wind and fire session's last work** (pull request 54, main 9d85940, deployed 19:03 UTC; POWERS-DONE for both, branch at a9f4406, joined here
   as it was: main and this branch merged into it, its Node checks and smoke passed): the flame
   stream's shape drawn at 0.45 of the cone it burns and dimmer (it had been a glowing tube 40 m
   across that filled the view from behind the flier), the inferno at a small charge without a
