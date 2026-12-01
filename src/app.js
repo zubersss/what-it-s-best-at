@@ -372,6 +372,9 @@ export class App {
     // the world's record of it. Its transparent effects are drawn after the weather (frame, step 6).
     this.powers = new Powers(this);
     this.trees.damage = this.powers.damage;          // (the damage map's JS twin: burnt trees drop no leaves, treesIn leaves out the gone)
+    // (grass, rocks and the kicked leaves read the same map; the kicked leaves run on the powers' clock)
+    for (const o of [this.grass, this.rocks, this.farRocks, this.kicked]) o.damage = this.powers.damage;
+    this.rocks.terrain = this.terrain; this.rocks.far = this.farRocks; this.kicked.petals = this.petals; this.kicked.clock = () => this.powers.clock;
     this.farForest.scars = this.powers.scars;        // (the far forest reads the damage map only in the tiles the powers reach)
     for (const m of this.trees.debris.meshes) this.nearScene.add(m);          // (thrown trees: life/treeDebris.js; in the scene before App.precompile)
     for (const c of this.trees.debris.casters) this.nearShadow.addCaster(c.mesh, c.depthMaterial, c.on, c.fineCount);
@@ -1476,7 +1479,7 @@ export class App {
         const leavesLie = tl.lying.visible && tl.cur.some((c) => c && c.lie > 0.01), from = leavesLie ? tl : this.petals, thin = leavesLie ? 1 : 0.55;
         for (let s = 0; s < LEAF_SLOTS; s++) {
           const c = from.lying.visible ? from.cur[s] : null;
-          if (c && c.lie > 0.01) { T[s].set(c.abs[0] - P.x, c.abs[1] - P.y, c.abs[2] - P.z, c.rad); C[s].set(c.lieColour[0], c.lieColour[1], c.lieColour[2], c.lie * thin); any = true; }
+          if (c && c.lie > 0.01) { T[s].set(c.abs[0] - P.x, c.abs[1] - P.y, c.abs[2] - P.z, c.rad); C[s].set(c.lieColour[0], c.lieColour[1], c.lieColour[2], c.lie * thin * (1 - (from.blown?.[s] || 0))); any = true; }
           else T[s].w = 0;
         }
         const wu = w.x * up[0] + w.y * up[1] + w.z * up[2], wx = w.x - up[0] * wu, wy = w.y - up[1] * wu, wz = w.z - up[2] * wu, wl = Math.hypot(wx, wy, wz) || 1, k = 0.9 * Math.min(1, wl / 6) / wl;

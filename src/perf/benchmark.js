@@ -391,6 +391,7 @@ export const PARTS_OUT = [
   { id: 'crown-tones-off', label: 'far trees from the air lit as soft round masses instead of in two tones, the canopy between them as lit as they are (what it adds)', adds: true, has: (app) => !!app.farForest?.def, set: (app, out) => { app.farForest.shared.uCrown.value.x = out ? 0 : 1; app.terrain.shared.uCrownTones.value = out ? 0 : 1; } },
   // (last: what is left with nothing drawn at all)
   // (and every pass the sky makes into targets of its own: with the scenes alone hidden those all ran)
+  { id: 'powers-read', label: 'what the powers have done, read by the grass, flowers, pollen, leaves and rocks', has: (app) => !!app.powers?.damage?.drawnAny, set: (app, out) => { for (const o of [app.grass, app.rocks, app.farRocks, app.treeLeaves, app.petals]) if (o) o.powersOff = out; } },
   { id: 'powers', label: "the powers (effects, things thrown, their marks)", has: (app) => !!app.powers?.active || !!app.powers?.damage?.drawnAny, set: (app, out) => { app.powers?.partOut(out); } },
   { id: 'everything', label: 'everything', set: (app, out) => { app.nearScene.visible = app.farScene.visible = app.heroScene.visible = app.dustScene.visible = !out; if (app.sky?.hasPart('sky-all')) app.sky.partOut('sky-all', out); app.powers?.partOut(out); } },
 ];

@@ -37,7 +37,7 @@ export const GROUPS = [
 // be looked into; one that buys much is, by its "one saving alone" numbers. Every saving but
 // the terrain's two is in exactly one (scripts/cost-plan-test.mjs holds the list to that).
 export const SAVING_GROUPS = [
-  { id: 'grass', label: 'the grass (grass-mid, grass, pollen)', steps: ['grass-mid', 'grass', 'pollen'] },
+  { id: 'grass', label: 'the grass (grass-mid, grass, pollen, grass-powers)', steps: ['grass-mid', 'grass', 'pollen', 'grass-powers'] },
   { id: 'trees', label: 'the trees and leaves (trees-far, far-trees, tree-leaves, tree-shadows, leaves, leaf-carpet)', steps: ['trees-far', 'far-trees', 'tree-leaves', 'tree-shadows', 'leaves', 'leaf-carpet'] },
   { id: 'sky', label: "the sky's (the twelve cloud, fog, rain and lightning savings)", steps: ['cloud-far', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'cloud-shade-coarse', 'clouds', 'cloud-volume', 'cloud-steps', 'rain', 'bolt-glow'] },
   { id: 'shadows', label: 'the shadows (fine-shadows, soft-shadows, contact, far-rock-shadows, air-shadow)', steps: ['fine-shadows', 'soft-shadows', 'contact', 'far-rock-shadows', 'air-shadow'] },
