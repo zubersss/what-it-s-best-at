@@ -18,7 +18,7 @@
 // of the distance: many short steps where a line of sight grazes a heap (its outline is found to
 // the pixel, with no grain to hide the steps), few long ones through clear air.
 import { ENC } from '../weather/sky/format.js';
-import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyFormQJS, skyMassLowJS, skyMassOfJS, skyLowNoise2JS, skyCarveJS, skyHeapTopKJS, skyHeapYKJS } from './skyGlsl.js';
+import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyFormQJS, skyMassLowJS, skyMassOfJS, skyLowNoise2JS, skyCarveJS, skyHeapTopKJS, skyHeapYKJS, skyDistOf, skyDistOnJS, skyGapSDJS, skySwirlJS } from './skyGlsl.js';
 
 
 export const HULL = Object.freeze({
@@ -115,7 +115,11 @@ export function hullLowJS(maps, noise, u, p, fine = true, reach = 0, t = 0, held
   if (o.none) return o;
   if (y <= 0 || y >= 1) { o.gap = y <= 0 ? -y * depth : (y - 1) * depth; return o; }
   const share = skyLowShareJS(a, L);
-  const qs = skyToLowJS(u.uCloudSteer, p); qs[0] *= k[0]; qs[1] *= k[0]; qs[2] *= k[0];
+  const pl = skyToLowJS(u.uCloudSteer, p);
+  let qs = [pl[0] * k[0], pl[1] * k[0], pl[2] * k[0]];
+  // (the powers' marks: hullMarkJS below; a swirl turns the pattern first)
+  const dist = skyDistOf(u), marks = skyDistOnJS(dist), sw = {};
+  if (marks) qs = skySwirlJS(dist, qs, k[0], undefined, sw);
   const ql = Math.hypot(qs[0], qs[1], qs[2]) || 1;
   const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share, k[1] * k[0]);
   const lowN = skyMassLowJS(noise, q), n = skyMassOfJS(skyLowNoise2JS(noise, q, r, u.uCloudRise?.[0] ?? 0), lowN);
@@ -127,11 +131,24 @@ export function hullLowJS(maps, noise, u, p, fine = true, reach = 0, t = 0, held
   // (the heaps alone: a sheet is not the surface's, HULL's note on the deck)
   o.heapG = g; o.share = share; o.g = g;
   if (o.g <= 0) o.far = hullFarJS(Math.max(n[0], nc), nTop, L[0], y, depth, sinE);
+  if (marks) { const m = hullMarkJS(o.g, o.far, skyGapSDJS(dist, pl), sw.stretch, sw.near, sw.cap); o.g = m[0]; o.far = m[1]; o.heapG = o.g; }
   // (how far inside its heap's outline the place's column stands: the body's own measure, whatever the height; a deck has no outline of its own)
   const kc = skyCarveJS(L[0]);
   o.inn = Math.max((n[0] - (1 - kc) * C.CUT) / Math.max(kc * C.CUT + C.FLOOR, C.FLOOR_MIN) * C.GAIN, 3 * sstep(C.SHEET_BODY0, C.SHEET_BODY1, L[1]));
   o.d = Math.max(o.g, 0) > 0 ? clamp(o.g * HULL_SOLID, 0, 1) : 0;
   return o;
+}
+// THE POWERS' MARKS (sky/skyGlsl.js SKY_DIST). A gap is a signed distance sd (m, under nought
+// inside it): the cloud is g = min(g, sd / RIM_G), so the surface is found exactly on a cut's face
+// and the edge's ramp there is the one a heap's outline has. Inside a gap no cloud can stand nearer
+// than its wall (-sd away), so a step may go that far; where a swirl turns the pattern it changes
+// faster, by its stretch, and the step is that much shorter (and never runs into a swirl's edge).
+// [g, far] from the heap's g and far there, the gap's sd, the swirl's stretch and how far off it is.
+export function hullMarkJS(g, far, sd, stretch = 1, near = 1e9, cap = 1e9) {
+  far = Math.min(far / stretch, cap);
+  if (near < far) far = Math.max(near, HULL.STEP_MIN);
+  if (sd < 1e8 && sd / HULL.RIM_G < g) { const gs = sd / HULL.RIM_G; far = g > 0 ? -sd : Math.max(far, -sd); g = gs; }
+  return [g, far];
 }
 // how solid the cloud is a little way inside its hull, for each unit of g
 const HULL_SOLID = 1.6;
@@ -394,6 +411,10 @@ float hullFar(float n, float nTop, float c, float y, float depth, float sinE) {
 // as hullAt last found it
 float hullG(vec3 q, float r, float y, bool fine) {
   if (y <= 0.0 || y >= 1.0) return -4.0;
+  // (the powers' marks, those this line of sight passes near: hullMarkJS)
+  bool marks = gSkyMask > 0.0 && skyDistOn();
+  float sd = 1e9;
+  if (marks) { sd = skyGapSD(q / uCloud.z); q = skySwirl(q, uCloud.z); }
   vec3 qf = skyFormQ(q, normalize(q), gHullShare, uSkyLow.y * uCloud.z);
   float low = skyMassLow(tCloudNoise, qf);
   vec2 n = skyMassOf(skyLowNoise2(tCloudNoise, qf, r, uCloudRise.x), low);
@@ -401,6 +422,11 @@ float hullG(vec3 q, float r, float y, bool fine) {
   float g = hullHeap(n.x, nTop, gHullCover, y, fine ? n.y : 0.0, gHullDepth, nc);
   // (the heaps alone: a sheet is not the surface's, HULL's note on the deck)
   gHullFar = g > 0.0 ? 0.0 : hullFar(max(n.x, nc), nTop, gHullCover, y, gHullDepth, gHullSinE);
+  if (marks) {
+    gHullFar = min(gHullFar / gSkyStretch, gSkyCap);
+    if (gSkyNear < gHullFar) gHullFar = max(gSkyNear, ${glf(HULL.STEP_MIN)});
+    if (sd < 1e8 && sd * ${glf(1 / HULL.RIM_G)} < g) { gHullFar = g > 0.0 ? -sd : max(gHullFar, -sd); g = sd * ${glf(1 / HULL.RIM_G)}; }
+  }
   float kc = skyCarve(gHullCover);
   gHullIn = max((n.x - (1.0 - kc) * ${glf(C.CUT)}) / max(kc * ${glf(C.CUT)} + ${glf(C.FLOOR)}, ${glf(C.FLOOR_MIN)}) * ${glf(C.GAIN)}, 3.0 * smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, gHullSheet));
   return g;
@@ -452,7 +478,7 @@ vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a,
   int steps = 0;
   for (int hit = 0; hit < ${HULL.HITS}; hit++) {
     bool found = false;
-    for (int i = 0; i < ${HULL.STEPS}; i++) {
+    for (int i = 0; i < ${2 * HULL.STEPS}; i++) {
       if (float(steps) >= budget || t >= b) break;
       steps++; gHullSteps += 1.0;
       float g = hullAt(o + dir * t, (oQ + dQ * t) * uCloud.z, t, true);

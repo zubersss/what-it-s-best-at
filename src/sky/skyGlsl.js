@@ -81,6 +81,9 @@ export const SKY_STEER_GLSL = glslOnce('SKY_TO_LOW', /* glsl */`
 // the low layer's motion; q is SKY_UNIFORMS.uCloudSteer (src/sky/skyGlsl.js)
 vec3 skyToLow(vec4 q, vec3 p) { vec3 t = 2.0 * cross(q.xyz, p); return p + q.w * t + cross(q.xyz, t); }`);
 
+// ... and back: a point of the low pattern (low axes) turned out to the planet's axes (the conjugate)
+export function skyFromLowJS(q, p, out = [0, 0, 0]) { return skyToLowJS([-q[0], -q[1], -q[2], q[3]], p, out); }
+
 // The uniforms the shared texts read, each declared once however many texts a shader takes.
 export const SKY_STEER_UNIFORM_GLSL = glslOnce('SKY_U_STEER', "uniform vec4 uCloudSteer;      // the low layer's motion as a quaternion of M_low(t)^-1 (src/sky/skyGlsl.js)");
 export const SKY_NOISE_UNIFORM_GLSL = glslOnce('SKY_U_NOISE', "uniform highp sampler3D tCloudNoise;  // the clouds' noise (src/sky/cloudNoiseData.js)");
@@ -107,8 +110,328 @@ export function makeSkyUniforms() {
     ...makeCellUniforms(),
     // 1: the storm's own tones (sky/cloudLook.js STORM_*), 0: a cell and its anvil toned as before (?debug=stormold)
     uStormLook: { value: 1 },
+    // the powers' marks on the clouds (sky/powerSky.js fills them each frame: SKY_DISTURB below),
+    // their glows on the clouds' undersides and the tints of the cells they made
+    ...skyDistUniforms(),
   };
 }
+
+// ---- the powers' marks on the clouds -------------------------------------------------------
+// (docs/briefs/powers.md, part H; sky/powerSky.js writes them) A short list of gaps put into the
+// clouds' one rule: a HOLE (a column round an axis through the world's middle: a disc, or a ring
+// between two radii), a CUT (a box: long along a line, thin across it, and as deep as asked: a
+// sword's cut through every layer), a LATTICE (gaps on a square lattice inside a column: the clouds
+// diced into blocks) and a SWIRL (the pattern turned round an axis, most at the axis and none at its
+// radius: a vortex). All of them are kept in the low layer's own axes (skyToLow), so they ride away
+// with the clouds as the clouds go, at any rate of the clock. Every reader of the rule takes them:
+// the march (its steps, its look toward the Sun, the storm cells), the surface (the hull's g as a
+// signed distance, so a cut's face is found exactly), the far shell, the shade atlas, the mid and
+// high shells and the anvils, the fog; and on the CPU the weather at the traveller (powerSky.js).
+export const SKY_DIST = Object.freeze({
+  MAX: 6,                  // entries in the list (holes, then cuts, then lattices, then swirls: 18 vec4; the march is near a phone's 224)
+  VEC4: 3,                 // vec4 an entry
+  CUT_EDGE: 0.5, CUT_EDGE_MIN: 20, CUT_EDGE_MAX: 200,   // a cut's soft edge: this share of its half-width, within these (m)
+  MARGIN: 320,             // m: a line of sight takes an entry it passes within this of (the march's look toward the Sun is 280 m off it)
+  // A SWIRL STRETCHES ITS PATTERN: turned by th (1 - smoothstep(0, r, d)) at d from its axis, a place
+  // moved across it is moved round it by th 6 x x (1 - x) for each metre (x = d / r; at most 0.89 th,
+  // at two thirds of the radius). The surface's search steps by how fast the cloud can change, so a
+  // step inside a swirl is shortened by 1 + that, taken as the most it reaches within SWIRL_WIN of
+  // the radius either way, and is never longer than SWIRL_WIN of the radius.
+  SWIRL_WIN: 0.15,
+  ALL: 63,                 // the mask with every entry in it
+});
+// Each entry, 3 vec4 (low axes, m):
+//   hole     (axis u, outer radius), (inner radius: 0 a disc, soft edge m, 0, 0), (0)
+//   cut      (middle, half length), (thin axis n, half width), (long axis l, half depth along n x l)
+//   lattice  (axis u, radius), (lattice axis e, period m), (half width of a gap, soft edge, 0, 0)
+//   swirl    (axis u, radius), (turn at the axis, radians; 0, 0, 0), (0)
+// uSkyDistN: how many of each, in that order. uSkyGlow: two glows lighting the clouds (place -
+// camera, reach m), (colour x power, irradiance like uSunIrradiance; 0). uSkyTint: the first four
+// storm-cell slots: (rgb, 1) where a power made the cell (it is tinted and no gap cuts it), else 0.
+export function skyDistUniforms() {
+  return {
+    uSkyDist: { value: new Float32Array(SKY_DIST.MAX * SKY_DIST.VEC4 * 4) },
+    uSkyDistN: { value: new Float32Array(4) },
+    uSkyGlow: { value: new Float32Array(16) },
+    uSkyTint: { value: new Float32Array(16) },
+  };
+}
+// What the readers on the CPU need to know of the list: `version` changes when the marks have
+// changed enough to move a shadow (sky/powerSky.js sets it; sky/cloudShade.js draws its near and
+// middle windows again then).
+export const SKY_DIST_STATE = { version: 0 };
+// (the values alone, for a test's runGlsl)
+export function skyDistValues(u = null) {
+  const s = u || skyDistUniforms();
+  return { uSkyDist: s.uSkyDist.value ?? s.uSkyDist, uSkyDistN: s.uSkyDistN.value ?? s.uSkyDistN, uSkyGlow: s.uSkyGlow.value ?? s.uSkyGlow, uSkyTint: s.uSkyTint.value ?? s.uSkyTint };
+}
+export const SKY_DISTURB_UNIFORM_GLSL = glslOnce('SKY_U_DISTURB', /* glsl */`
+uniform vec4 uSkyDist[${SKY_DIST.MAX * SKY_DIST.VEC4}];   // the powers' marks on the clouds (src/sky/skyGlsl.js SKY_DIST, src/sky/powerSky.js), low axes (m)
+uniform vec4 uSkyDistN;        // how many: x holes, y cuts, z lattices, w swirls (packed in that order)`);
+export const SKY_POWER_UNIFORM_GLSL = glslOnce('SKY_U_POWER', /* glsl */`
+uniform vec4 uSkyGlow[4];      // two glows on the clouds (place - camera, reach m), (colour x power, 0) (src/sky/powerSky.js)
+uniform vec4 uSkyTint[4];      // the first four storm-cell slots: (tint, 1) where a power made the cell`);
+
+// The GLSL: needs SKY_STEER_GLSL and the uniforms above (SKY_FIELD_GLSL takes it in).
+//   skyGap(k, pl)      entry k at pl (low axes, m): x the signed distance to its gap (m, under 0 inside), y its soft edge (m)
+//   skyKeepL(pl)       how much of the cloud at pl the marks leave (0..1): every selected hole, cut and lattice
+//   skyKeepP(p)        ... at p in the planet's axes
+//   skyGapSD(pl)       the signed distance to the nearest gap (m; 1e9 with none): the surface's search
+//   skySwirl(q, s)     the pattern point q (noise units, low axes; s noise units a metre) turned by every selected swirl;
+//                      gSkyStretch how much it stretched the pattern there, gSkyNear how far (m) the nearest swirl is from outside it
+//   skySelect(o, d, t0, t1, margin)  the entries a line of sight passes near: gSkyMask (one bit each; all of them unless a ray chose)
+//   skyGapShare(o, d, a, b)  the share of the stretch [a, b] of the line inside the gaps of the selected holes and cuts
+// (The march keeps a line of sight's own mask; every other reader takes all of them.)
+export const SKY_DISTURB_GLSL = glslOnce('SKY_DISTURB', /* glsl */`
+float gSkyMask = ${glf(SKY_DIST.ALL)};   // the marks this line of sight passes near (skySelect), one bit each
+float gSkyStretch = 1.0;       // how much the last skySwirl stretched the pattern near where it was asked (SKY_DIST.SWIRL_WIN)
+float gSkyNear = 1e9;          // ... how far (m) the nearest swirl it was outside of stands from that place
+float gSkyCap = 1e9;           // ... and the longest step (m) the swirls it was inside allow
+float gSkySwirls = 0.0;        // 1 when a line of sight's choice (skySelect) took a swirl
+bool skyDistOn() { return uSkyDistN.x + uSkyDistN.y + uSkyDistN.z + uSkyDistN.w > 0.5; }
+bool skySel(int k) { return mod(floor(gSkyMask / exp2(float(k))), 2.0) > 0.5; }
+vec2 skyGap(int k, vec3 pl) {
+  vec4 a = uSkyDist[k * ${SKY_DIST.VEC4}], b = uSkyDist[k * ${SKY_DIST.VEC4} + 1], c = uSkyDist[k * ${SKY_DIST.VEC4} + 2];
+  float fk = float(k), nh = uSkyDistN.x, nc = nh + uSkyDistN.y;
+  if (fk >= nh && fk < nc) {
+    // a cut: a box round a.xyz
+    vec3 d = pl - a.xyz;
+    float sd = max(max(abs(dot(d, b.xyz)) - b.w, abs(dot(d, c.xyz)) - a.w), abs(dot(d, cross(b.xyz, c.xyz))) - c.w);
+    return vec2(sd, clamp(${glf(SKY_DIST.CUT_EDGE)} * b.w, ${glf(SKY_DIST.CUT_EDGE_MIN)}, ${glf(SKY_DIST.CUT_EDGE_MAX)}));
+  }
+  float along = dot(pl, a.xyz);
+  if (along <= 0.0) return vec2(1e9, 1.0);
+  float dA = length(pl - a.xyz * along);
+  // a hole: a disc, or a ring from b.x out to a.w
+  if (fk < nh) return vec2(b.x > 0.0 ? max(b.x - dA, dA - a.w) : dA - a.w, b.y);
+  // a lattice: gaps c.x wide either side of the lines a period b.w apart along e = b.xyz and along u x e
+  float x = dot(pl, b.xyz) / b.w, y = dot(pl, cross(a.xyz, b.xyz)) / b.w;
+  float g = min(abs(fract(x + 0.5) - 0.5), abs(fract(y + 0.5) - 0.5)) * b.w - c.x;
+  return vec2(max(g, dA - a.w), c.y);
+}
+int skyKeepN() { return int(uSkyDistN.x + uSkyDistN.y + uSkyDistN.z + 0.5); }
+float skyKeepIn(vec3 pl, int k0, int k1) {
+  float keep = 1.0;
+  for (int i = 0; i < ${SKY_DIST.MAX}; i++) {
+    int k = k0 + i;
+    if (k >= k1) break;
+    if (!skySel(k)) continue;
+    vec2 g = skyGap(k, pl);
+    keep = min(keep, smoothstep(-0.5 * g.y, 0.5 * g.y, g.x));
+  }
+  return keep;
+}
+float skyKeepL(vec3 pl) { return skyKeepIn(pl, 0, skyKeepN()); }
+float skyKeepP(vec3 p) { return skyKeepN() > 0 ? skyKeepL(skyToLow(uCloudSteer, p)) : 1.0; }
+float skyGapSD(vec3 pl) {
+  float sd = 1e9;
+  int n = skyKeepN();
+  for (int k = 0; k < ${SKY_DIST.MAX}; k++) {
+    if (k >= n) break;
+    if (!skySel(k)) continue;
+    sd = min(sd, skyGap(k, pl).x);
+  }
+  return sd;
+}
+vec3 skySwirl(vec3 q, float s) {
+  gSkyStretch = 1.0; gSkyNear = 1e9; gSkyCap = 1e9;
+  int k0 = skyKeepN(), k1 = k0 + int(uSkyDistN.w + 0.5);
+  for (int i = 0; i < ${SKY_DIST.MAX}; i++) {
+    int k = k0 + i;
+    if (k >= k1) break;
+    if (!skySel(k)) continue;
+    vec4 a = uSkyDist[k * ${SKY_DIST.VEC4}];
+    float along = dot(q, a.xyz);
+    if (along <= 0.0) continue;
+    float dA = length(q - a.xyz * along) / s;
+    if (dA >= a.w) { gSkyNear = min(gSkyNear, dA - a.w); continue; }
+    float th = uSkyDist[k * ${SKY_DIST.VEC4} + 1].x, ang = th * (1.0 - smoothstep(0.0, a.w, dA));
+    float co = cos(ang), si = sin(ang);
+    q = q * co + cross(a.xyz, q) * si + a.xyz * (along * (1.0 - co));
+    float x = dA / a.w, lo = max(x - ${glf(SKY_DIST.SWIRL_WIN)}, 0.0), hi = min(x + ${glf(SKY_DIST.SWIRL_WIN)}, 1.0);
+    gSkyStretch += abs(th) * (lo <= 0.6666667 && hi >= 0.6666667 ? 0.8888889 : max(6.0 * lo * lo * (1.0 - lo), 6.0 * hi * hi * (1.0 - hi)));
+    gSkyCap = min(gSkyCap, ${glf(SKY_DIST.SWIRL_WIN)} * a.w);
+  }
+  return q;
+}
+// where a line (o, d: d a unit vector) is within r of the axis u through the world's middle: [in, out] (in > out: never)
+vec2 skyTubeSpan(vec3 o, vec3 d, vec3 u, float r) {
+  vec3 op = o - u * dot(o, u), dp = d - u * dot(d, u);
+  float A = dot(dp, dp);
+  if (A < 1e-9) return dot(op, op) <= r * r ? vec2(-1e30, 1e30) : vec2(1e30, -1e30);
+  float tc = -dot(op, dp) / A;
+  vec3 pc = op + dp * tc;
+  float h = r * r - dot(pc, pc);
+  if (h <= 0.0) return vec2(1e30, -1e30);
+  h = sqrt(h / A);
+  return vec2(tc - h, tc + h);
+}
+// ... within h of the plane through the box's middle across the axis ax (o: from the box's middle)
+vec2 skySlab(vec3 o, vec3 d, vec3 ax, float h) {
+  float oo = dot(o, ax), dd = dot(d, ax);
+  if (abs(dd) < 1e-7) return abs(oo) <= h ? vec2(-1e30, 1e30) : vec2(1e30, -1e30);
+  float ta = (-h - oo) / dd, tb = (h - oo) / dd;
+  return vec2(min(ta, tb), max(ta, tb));
+}
+// ... inside cut k's box, grown by m every way
+vec2 skyBoxSpan(int k, vec3 o, vec3 d, float m) {
+  vec4 a = uSkyDist[k * ${SKY_DIST.VEC4}], b = uSkyDist[k * ${SKY_DIST.VEC4} + 1], c = uSkyDist[k * ${SKY_DIST.VEC4} + 2];
+  vec3 oc = o - a.xyz;
+  vec2 s1 = skySlab(oc, d, b.xyz, b.w + m), s2 = skySlab(oc, d, c.xyz, a.w + m), s3 = skySlab(oc, d, cross(b.xyz, c.xyz), c.w + m);
+  return vec2(max(max(s1.x, s2.x), s3.x), min(min(s1.y, s2.y), s3.y));
+}
+void skySelect(vec3 o, vec3 d, float t0, float t1, float m) {
+  gSkyMask = 0.0; gSkySwirls = 0.0;
+  float nh = uSkyDistN.x, nc = nh + uSkyDistN.y;
+  int n = skyKeepN() + int(uSkyDistN.w + 0.5);
+  for (int k = 0; k < ${SKY_DIST.MAX}; k++) {
+    if (k >= n) break;
+    float fk = float(k);
+    vec4 a = uSkyDist[k * ${SKY_DIST.VEC4}];
+    vec2 s = fk >= nh && fk < nc ? skyBoxSpan(k, o, d, m) : skyTubeSpan(o, d, a.xyz, a.w + m + (fk < nh ? 0.5 * uSkyDist[k * ${SKY_DIST.VEC4} + 1].y : 0.0));
+    if (max(s.x, t0) < min(s.y, t1)) { gSkyMask += exp2(fk); if (k >= skyKeepN()) gSkySwirls = 1.0; }
+  }
+}
+float skyGapShare(vec3 o, vec3 d, float a, float b) {
+  float share = 0.0, L = max(b - a, 1e-3), nh = uSkyDistN.x;
+  int n = int(uSkyDistN.x + uSkyDistN.y + 0.5);
+  for (int k = 0; k < ${SKY_DIST.MAX}; k++) {
+    if (k >= n) break;
+    if (!skySel(k)) continue;
+    vec2 s;
+    float inner = 0.0;
+    if (float(k) < nh) {
+      vec4 e0 = uSkyDist[k * ${SKY_DIST.VEC4}], e1 = uSkyDist[k * ${SKY_DIST.VEC4} + 1];
+      s = skyTubeSpan(o, d, e0.xyz, e0.w);
+      if (e1.x > 0.0) { vec2 si = skyTubeSpan(o, d, e0.xyz, e1.x); inner = max(0.0, min(si.y, b) - max(si.x, a)); }
+    } else s = skyBoxSpan(k, o, d, 0.0);
+    share = max(share, (max(0.0, min(s.y, b) - max(s.x, a)) - inner) / L);
+  }
+  return clamp(share, 0.0, 1.0);
+}
+// the lattices alone, at a point (the march's steps take holes and cuts by their share of the step)
+float skyLatticeKeep(vec3 pl) { int n = skyKeepN(); return skyKeepIn(pl, n - int(uSkyDistN.z + 0.5), n); }`);
+// The glows and the made cells' tints (the march, the surface, the far shell and the upper shells).
+export const SKY_POWER_GLSL = SKY_POWER_UNIFORM_GLSL + glslOnce('SKY_POWER', /* glsl */`
+// the powers' glows on cloud at rel (from the camera, m): irradiance to add to the Sun's and the sky's
+vec3 skyGlowAt(vec3 rel) {
+  vec3 E = vec3(0.0);
+  for (int i = 0; i < 2; i++) {
+    vec4 a = uSkyGlow[2 * i];
+    if (a.w <= 0.0) continue;
+    vec3 d = rel - a.xyz;
+    E += uSkyGlow[2 * i + 1].rgb / (1.0 + dot(d, d) / (a.w * a.w));
+  }
+  return E;
+}`);
+
+// ---- the JS twins of the marks (the parity test runs the GLSL above against these) -----------
+// dist: { uSkyDist, uSkyDistN } (flat arrays as the uniforms hold them); pl: low axes (m)
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vec4At = (D, i) => [D[4 * i], D[4 * i + 1], D[4 * i + 2], D[4 * i + 3]];
+const sel = (mask, k) => Math.floor(mask / 2 ** k) % 2 >= 0.5;
+const nKeep = (N) => Math.trunc(N[0] + N[1] + N[2] + 0.5);
+export const skyDistOnJS = (dist) => !!dist && dist.uSkyDistN[0] + dist.uSkyDistN[1] + dist.uSkyDistN[2] + dist.uSkyDistN[3] > 0.5;
+export function skyGapJS(dist, k, pl) {
+  const D = dist.uSkyDist, N = dist.uSkyDistN, V = SKY_DIST.VEC4;
+  const a = vec4At(D, k * V), b = vec4At(D, k * V + 1), c = vec4At(D, k * V + 2), nh = N[0], nc = nh + N[1];
+  if (k >= nh && k < nc) {
+    const d = [pl[0] - a[0], pl[1] - a[1], pl[2] - a[2]];
+    const sd = Math.max(Math.abs(dot3(d, b)) - b[3], Math.abs(dot3(d, c)) - a[3], Math.abs(dot3(d, cross3(b, c))) - c[3]);
+    return [sd, clamp(SKY_DIST.CUT_EDGE * b[3], SKY_DIST.CUT_EDGE_MIN, SKY_DIST.CUT_EDGE_MAX)];
+  }
+  const along = dot3(pl, a);
+  if (along <= 0) return [1e9, 1];
+  const dA = Math.hypot(pl[0] - a[0] * along, pl[1] - a[1] * along, pl[2] - a[2] * along);
+  if (k < nh) return [b[0] > 0 ? Math.max(b[0] - dA, dA - a[3]) : dA - a[3], b[1]];
+  const x = dot3(pl, b) / b[3], y = dot3(pl, cross3(a, b)) / b[3], fr = (v) => v - Math.floor(v);
+  const g = Math.min(Math.abs(fr(x + 0.5) - 0.5), Math.abs(fr(y + 0.5) - 0.5)) * b[3] - c[0];
+  return [Math.max(g, dA - a[3]), c[1]];
+}
+function skyKeepInJS(dist, pl, k0, k1, mask) {
+  let keep = 1;
+  for (let k = k0; k < k1; k++) { if (!sel(mask, k)) continue; const g = skyGapJS(dist, k, pl); keep = Math.min(keep, sstep(-0.5 * g[1], 0.5 * g[1], g[0])); }
+  return keep;
+}
+export const skyKeepJS = (dist, pl, mask = SKY_DIST.ALL) => (dist ? skyKeepInJS(dist, pl, 0, nKeep(dist.uSkyDistN), mask) : 1);
+export const skyLatticeKeepJS = (dist, pl, mask = SKY_DIST.ALL) => { const n = nKeep(dist.uSkyDistN); return skyKeepInJS(dist, pl, n - Math.trunc(dist.uSkyDistN[2] + 0.5), n, mask); };
+export const skyKeepPJS = (dist, steerQ, p) => (dist && nKeep(dist.uSkyDistN) > 0 ? skyKeepJS(dist, skyToLowJS(steerQ, p)) : 1);
+export function skyGapSDJS(dist, pl, mask = SKY_DIST.ALL) {
+  if (!dist) return 1e9;
+  let sd = 1e9;
+  for (let k = 0, n = nKeep(dist.uSkyDistN); k < n; k++) if (sel(mask, k)) sd = Math.min(sd, skyGapJS(dist, k, pl)[0]);
+  return sd;
+}
+// q turned by the swirls (returns a new array); out.stretch, out.near, out.cap as the GLSL's gSkyStretch, gSkyNear, gSkyCap
+export function skySwirlJS(dist, q, s, mask = SKY_DIST.ALL, out = {}) {
+  out.stretch = 1; out.near = 1e9; out.cap = 1e9;
+  if (!dist) return q;
+  const D = dist.uSkyDist, N = dist.uSkyDistN, V = SKY_DIST.VEC4, k0 = nKeep(N), k1 = k0 + Math.trunc(N[3] + 0.5);
+  let x = q[0], y = q[1], z = q[2];
+  for (let k = k0; k < k1; k++) {
+    if (!sel(mask, k)) continue;
+    const a = vec4At(D, k * V), along = a[0] * x + a[1] * y + a[2] * z;
+    if (along <= 0) continue;
+    const dA = Math.hypot(x - a[0] * along, y - a[1] * along, z - a[2] * along) / s;
+    if (dA >= a[3]) { out.near = Math.min(out.near, dA - a[3]); continue; }
+    const th = D[4 * (k * V + 1)], ang = th * (1 - sstep(0, a[3], dA)), co = Math.cos(ang), si = Math.sin(ang);
+    const cx = a[1] * z - a[2] * y, cy = a[2] * x - a[0] * z, cz = a[0] * y - a[1] * x;
+    x = x * co + cx * si + a[0] * along * (1 - co); y = y * co + cy * si + a[1] * along * (1 - co); z = z * co + cz * si + a[2] * along * (1 - co);
+    const xr = dA / a[3], lo = Math.max(xr - SKY_DIST.SWIRL_WIN, 0), hi = Math.min(xr + SKY_DIST.SWIRL_WIN, 1);
+    out.stretch += Math.abs(th) * (lo <= 2 / 3 && hi >= 2 / 3 ? 8 / 9 : Math.max(6 * lo * lo * (1 - lo), 6 * hi * hi * (1 - hi)));
+    out.cap = Math.min(out.cap, SKY_DIST.SWIRL_WIN * a[3]);
+  }
+  return [x, y, z];
+}
+export function skyTubeSpanJS(o, d, u, r) {
+  const ou = dot3(o, u), du = dot3(d, u), op = [o[0] - u[0] * ou, o[1] - u[1] * ou, o[2] - u[2] * ou], dp = [d[0] - u[0] * du, d[1] - u[1] * du, d[2] - u[2] * du];
+  const A = dot3(dp, dp);
+  if (A < 1e-9) return dot3(op, op) <= r * r ? [-1e30, 1e30] : [1e30, -1e30];
+  const tc = -dot3(op, dp) / A, pc = [op[0] + dp[0] * tc, op[1] + dp[1] * tc, op[2] + dp[2] * tc];
+  let h = r * r - dot3(pc, pc);
+  if (h <= 0) return [1e30, -1e30];
+  h = Math.sqrt(h / A);
+  return [tc - h, tc + h];
+}
+const slabJS = (o, d, ax, h) => {
+  const oo = dot3(o, ax), dd = dot3(d, ax);
+  if (Math.abs(dd) < 1e-7) return Math.abs(oo) <= h ? [-1e30, 1e30] : [1e30, -1e30];
+  const ta = (-h - oo) / dd, tb = (h - oo) / dd;
+  return [Math.min(ta, tb), Math.max(ta, tb)];
+};
+export function skyBoxSpanJS(dist, k, o, d, m) {
+  const D = dist.uSkyDist, V = SKY_DIST.VEC4, a = vec4At(D, k * V), b = vec4At(D, k * V + 1), c = vec4At(D, k * V + 2);
+  const oc = [o[0] - a[0], o[1] - a[1], o[2] - a[2]];
+  const s1 = slabJS(oc, d, b, b[3] + m), s2 = slabJS(oc, d, c, a[3] + m), s3 = slabJS(oc, d, cross3(b, c), c[3] + m);
+  return [Math.max(s1[0], s2[0], s3[0]), Math.min(s1[1], s2[1], s3[1])];
+}
+export function skySelectJS(dist, o, d, t0, t1, m) {
+  const D = dist.uSkyDist, N = dist.uSkyDistN, V = SKY_DIST.VEC4, nh = N[0], nc = nh + N[1], n = nKeep(N) + Math.trunc(N[3] + 0.5);
+  let mask = 0;
+  for (let k = 0; k < n; k++) {
+    const a = vec4At(D, k * V);
+    const s = k >= nh && k < nc ? skyBoxSpanJS(dist, k, o, d, m) : skyTubeSpanJS(o, d, a, a[3] + m + (k < nh ? 0.5 * D[4 * (k * V + 1) + 1] : 0));
+    if (Math.max(s[0], t0) < Math.min(s[1], t1)) mask += 2 ** k;
+  }
+  return mask;
+}
+export function skyGapShareJS(dist, o, d, a, b, mask = SKY_DIST.ALL) {
+  const D = dist.uSkyDist, N = dist.uSkyDistN, V = SKY_DIST.VEC4, nh = N[0], n = Math.trunc(N[0] + N[1] + 0.5), L = Math.max(b - a, 1e-3);
+  let share = 0;
+  for (let k = 0; k < n; k++) {
+    if (!sel(mask, k)) continue;
+    let s, inner = 0;
+    if (k < nh) {
+      const e0 = vec4At(D, k * V), e1 = vec4At(D, k * V + 1);
+      s = skyTubeSpanJS(o, d, e0, e0[3]);
+      if (e1[0] > 0) { const si = skyTubeSpanJS(o, d, e0, e1[0]); inner = Math.max(0, Math.min(si[1], b) - Math.max(si[0], a)); }
+    } else s = skyBoxSpanJS(dist, k, o, d, 0);
+    share = Math.max(share, (Math.max(0, Math.min(s[1], b) - Math.max(s[0], a)) - inner) / L);
+  }
+  return clamp(share, 0, 1);
+}
+
 export const SKY_UNIFORMS = makeSkyUniforms();
 
 // ---- the numbers the low cloud's shapes are cut by -------------------------------------------
@@ -435,11 +758,17 @@ export const SKY_V0 = Object.freeze({
 export const SKY_FIELD_UNIFORMS_GLSL = glslOnce('SKY_U_FIELD', /* glsl */`
 uniform sampler2D tWxA, tWxB, tWxC;   // the field's 'now' maps (src/weather/sky/format.js; src/sky/skyField.js)
 uniform vec4 uSkyLow;                 // x 1 / the noise's scale (1/m), y the world's radius (m), z the shadow's strength, w 1: a field is there`)
-  + SKY_STEER_UNIFORM_GLSL + SKY_NOISE_UNIFORM_GLSL + SKY_RISE_UNIFORM_GLSL;
+  + SKY_STEER_UNIFORM_GLSL + SKY_NOISE_UNIFORM_GLSL + SKY_RISE_UNIFORM_GLSL + SKY_DISTURB_UNIFORM_GLSL;
 
 const V = SKY_V0;
+// the heights of the mid and high layers (m above the sea: sky/upperClouds.js UPPER_LOOK MID_H, HIGH_H;
+// the atlas's channel of the Sun they leave takes a gap where the Sun's ray crosses them)
+export const SKY_MID_H = 5000, SKY_HIGH_H = 9000;
+// (the JS twins take the marks from the uniforms' values they are handed, where there are any)
+const distOf = (u) => (u && u.uSkyDist && u.uSkyDistN ? { uSkyDist: u.uSkyDist, uSkyDistN: u.uSkyDistN } : null);
+export { distOf as skyDistOf };
 // (its uniforms, FIELD_GLSL's decoders, the steering and the rise, then:)
-export const SKY_FIELD_GLSL = SKY_FIELD_UNIFORMS_GLSL + FIELD_GLSL + SKY_STEER_GLSL + SKY_RISE_GLSL + glslOnce('SKY_FIELD_RULE', /* glsl */`
+export const SKY_FIELD_GLSL = SKY_FIELD_UNIFORMS_GLSL + FIELD_GLSL + SKY_STEER_GLSL + SKY_RISE_GLSL + SKY_DISTURB_GLSL + glslOnce('SKY_FIELD_RULE', /* glsl */`
 // The low cloud over a place (dir: a unit direction, planet axes), from field A:
 // x heap cover, y sheet cover, z its base, w its top (m above the sea).
 // (from a read of A already in hand; skyLow(dir) reads it. The sheet's own depth and the share
@@ -462,8 +791,11 @@ float skyLowDensity(vec3 p) {
   float depth = max(L.w - L.z, 1.0), y = (r - uSkyLow.y - L.z) / depth;
   if (y <= 0.0 || y >= 1.0) return 0.0;
   float share = skyLowShare(a, L);
-  vec3 qr = skyToLow(uCloudSteer, p) * uSkyLow.x;
-  return skyLowAt(tCloudNoise, skyFormQ(qr, normalize(qr), share, uSkyLow.y * uSkyLow.x), r, uCloudRise.x, L.x, L.y, share, y, true) * uSkyLow.w;
+  vec3 pl = skyToLow(uCloudSteer, p), qr = pl * uSkyLow.x;
+  // (the powers' marks: a gap's keep, and the pattern turned by a swirl)
+  float keep = 1.0;
+  if (skyDistOn()) { keep = skyKeepL(pl); qr = skySwirl(qr, uSkyLow.x); }
+  return skyLowAt(tCloudNoise, skyFormQ(qr, normalize(qr), share, uSkyLow.y * uSkyLow.x), r, uCloudRise.x, L.x, L.y, share, y, true) * uSkyLow.w * keep;
 }
 // The cloud-shade atlas at a point p (planet axes, m) for the Sun's direction toSun (unit):
 //   x the raw shade of the low cloud along the ray toward the Sun (0 none .. 1 full: readers
@@ -488,13 +820,27 @@ vec4 skyShadeOf(vec3 p, vec3 toSun, float heaps) {
   vec3 uq = normalize(p + toSun * s);
   vec4 L = skyLow(uq);
   float raw = L.y;
+  // THE POWERS' MARKS: the cloud that casts the shadow is where the Sun's ray crosses the height the
+  // heaps are widest at: a gap there is a gap in the shadow (and a swirl turns the heaps it casts)
+  bool marks = skyDistOn();
+  vec3 ul = skyToLow(uCloudSteer, uq), qw = ul * ((uSkyLow.y + widest) * uSkyLow.x);
+  if (marks) qw = skySwirl(qw, uSkyLow.x);
   if (heaps > 0.5) {
-    float n = skyMass(tCloudNoise, skyToLow(uCloudSteer, uq) * ((uSkyLow.y + widest) * uSkyLow.x), uSkyLow.y + widest, uCloudRise.x);
+    float n = skyMass(tCloudNoise, qw, uSkyLow.y + widest, uCloudRise.x);
     raw = max(skyHeapBody(n, L.x), L.y);
   }
   vec4 b = wxRead(tWxB, uq);
-  float upper = exp(-${glf(V.MID_K)} * wxMid(b) - ${glf(V.HIGH_K)} * wxHigh(b));
-  float sky = 1.0 - ${glf(V.SKY_K)} * max(L0.y, 0.6 * L0.x);
+  float mid = wxMid(b), high = wxHigh(b), over = max(L0.y, 0.6 * L0.x);
+  if (marks) {
+    raw *= skyKeepL(ul * (uSkyLow.y + widest));
+    // (the mid and high layers where the Sun's ray crosses them; the sky over p by the column over it)
+    float mu = max(dot(up, toSun), ${glf(V.MU_MIN)});
+    mid *= skyKeepP(normalize(p + toSun * ((${glf(SKY_MID_H)} - h) / mu)) * (uSkyLow.y + ${glf(SKY_MID_H)}));
+    high *= skyKeepP(normalize(p + toSun * ((${glf(SKY_HIGH_H)} - h) / mu)) * (uSkyLow.y + ${glf(SKY_HIGH_H)}));
+    over *= skyKeepL(skyToLow(uCloudSteer, up) * (uSkyLow.y + mix(L0.z, L0.w, ${glf(V.WIDEST)})));
+  }
+  float upper = exp(-${glf(V.MID_K)} * mid - ${glf(V.HIGH_K)} * high);
+  float sky = 1.0 - ${glf(V.SKY_K)} * over;
   return vec4(raw * uSkyLow.w, mix(1.0, upper, uSkyLow.w), mix(1.0, sky, uSkyLow.w), clamp(L.w / ${glf(V.TOP_M)}, 0.0, 1.0) * uSkyLow.w);
 }
 vec4 skyShade(vec3 p, vec3 toSun) { return skyShadeOf(p, toSun, 1.0); }
@@ -528,10 +874,13 @@ export function skyLowDensityJS(maps, noise, u, p) {
   const depth = Math.max(L[3] - L[2], 1), y = (r - k[1] - L[2]) / depth;
   if (y <= 0 || y >= 1) return 0;
   const share = skyLowShareJS(a, L);
-  const qs = skyToLowJS(u.uCloudSteer, p); qs[0] *= k[0]; qs[1] *= k[0]; qs[2] *= k[0];
+  const pl = skyToLowJS(u.uCloudSteer, p);
+  let qs = [pl[0] * k[0], pl[1] * k[0], pl[2] * k[0]], keep = 1;
+  const dist = distOf(u);
+  if (skyDistOnJS(dist)) { keep = skyKeepJS(dist, pl); qs = skySwirlJS(dist, qs, k[0]); }
   const ql = Math.hypot(qs[0], qs[1], qs[2]) || 1;
   const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share, k[1] * k[0]);
-  return skyLowAtJS(noise, q, r, u.uCloudRise?.[0] ?? 0, L[0], L[1], share, y, true) * k[3];
+  return skyLowAtJS(noise, q, r, u.uCloudRise?.[0] ?? 0, L[0], L[1], share, y, true) * k[3] * keep;
 }
 // (opts.upOnly: a test's fault put back - the ray followed upward only, scripts/sky-review-test.mjs;
 // opts.heaps false: skyShadeOf's heaps 0)
@@ -541,10 +890,24 @@ export function skyShadeJS(maps, noise, u, p, toSun, opts = {}) {
   const h = r - k[1], widest = L0[2] + (L0[3] - L0[2]) * V.WIDEST;
   const s = (upOnly ? Math.max(widest - h, 0) : widest - h) / Math.max(up[0] * toSun[0] + up[1] * toSun[1] + up[2] * toSun[2], V.MU_MIN);
   const qp = [p[0] + toSun[0] * s, p[1] + toSun[1] * s, p[2] + toSun[2] * s], ql = Math.hypot(qp[0], qp[1], qp[2]), uq = [qp[0] / ql, qp[1] / ql, qp[2] / ql];
-  const L = skyLowJS(maps, uq), q = skyToLowJS(u.uCloudSteer, uq), sc = (k[1] + widest) * k[0];
-  q[0] *= sc; q[1] *= sc; q[2] *= sc;
-  const raw = heaps ? Math.max(skyHeapBodyJS(skyMassJS(noise, q, k[1] + widest, u.uCloudRise?.[0] ?? 0), L[0]), L[1]) : L[1];
-  const b = readMap(maps.B, uq), upper = Math.exp(-V.MID_K * b[0] - V.HIGH_K * b[1]), sky = 1 - V.SKY_K * Math.max(L0[1], 0.6 * L0[0]);
+  const L = skyLowJS(maps, uq), ul = skyToLowJS(u.uCloudSteer, uq), sc = (k[1] + widest) * k[0];
+  const dist = distOf(u), marks = skyDistOnJS(dist);
+  let q = [ul[0] * sc, ul[1] * sc, ul[2] * sc];
+  if (marks) q = skySwirlJS(dist, q, k[0]);
+  let raw = heaps ? Math.max(skyHeapBodyJS(skyMassJS(noise, q, k[1] + widest, u.uCloudRise?.[0] ?? 0), L[0]), L[1]) : L[1];
+  const b = readMap(maps.B, uq);
+  let mid = b[0], high = b[1], over = Math.max(L0[1], 0.6 * L0[0]);
+  if (marks) {
+    const rw = k[1] + widest;
+    raw *= skyKeepJS(dist, [ul[0] * rw, ul[1] * rw, ul[2] * rw]);
+    const mu = Math.max(up[0] * toSun[0] + up[1] * toSun[1] + up[2] * toSun[2], V.MU_MIN);
+    const at = (H) => { const s2 = (H - h) / mu, v = [p[0] + toSun[0] * s2, p[1] + toSun[1] * s2, p[2] + toSun[2] * s2], l = Math.hypot(v[0], v[1], v[2]), R = k[1] + H; return [v[0] / l * R, v[1] / l * R, v[2] / l * R]; };
+    mid *= skyKeepPJS(dist, u.uCloudSteer, at(SKY_MID_H));
+    high *= skyKeepPJS(dist, u.uCloudSteer, at(SKY_HIGH_H));
+    const u0 = skyToLowJS(u.uCloudSteer, up), r0 = k[1] + L0[2] + (L0[3] - L0[2]) * V.WIDEST;
+    over *= skyKeepJS(dist, [u0[0] * r0, u0[1] * r0, u0[2] * r0]);
+  }
+  const upper = Math.exp(-V.MID_K * mid - V.HIGH_K * high), sky = 1 - V.SKY_K * over;
   return [raw * k[3], 1 + (upper - 1) * k[3], 1 + (sky - 1) * k[3], clamp(L[3] / V.TOP_M, 0, 1) * k[3]];
 }
 export const skyShadeCrispJS = (x) => V.SHADOW * sstep(V.CRISP0, V.CRISP1, x);

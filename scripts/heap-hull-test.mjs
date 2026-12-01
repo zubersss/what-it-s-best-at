@@ -23,7 +23,7 @@ import { SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, steerQuat, skyRiseOf, skyLowJS
 import { Steer } from '../src/weather/sky/steer.js';
 import { HULL, HULL_GLSL, hullLowJS, hullSightJS, hullBoundsJS, hullTurnJS, marchStepsJS, hullStretchJS, sheetStandJS, SHEET_STAND_GLSL, BENT_LOOKS, BENT_K } from '../src/sky/heapHull.js';
 import { FIELD_GLSL, ENC } from '../src/weather/sky/format.js';
-import { skyLowDensityJS } from '../src/sky/skyGlsl.js';
+import { skyLowDensityJS, skyDistValues } from '../src/sky/skyGlsl.js';
 import { shaftStreakQJS } from '../src/sky/cloudLook.js';
 import haven from '../src/worlds/haven.js';
 
@@ -49,7 +49,7 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
 {
   const head = 'uniform vec4 uCloud;\n' + SKY_FIELD_UNIFORMS_GLSL + SKY_FIELD_GLSL;
   let g = null, err = '';
-  try { g = runGlsl(head + HULL_GLSL, { uCloud: [0.5, 0, u.uSkyLow[0], REACH], uSkyLow: u.uSkyLow, uCloudSteer: u.uCloudSteer, uCloudRise: u.uCloudRise, tWxA: maps.A, tWxB: maps.A, tWxC: maps.A, tCloudNoise: noise }); } catch (e) { err = e.message; }
+  try { g = runGlsl(head + HULL_GLSL, { uCloud: [0.5, 0, u.uSkyLow[0], REACH], uSkyLow: u.uSkyLow, uCloudSteer: u.uCloudSteer, uCloudRise: u.uCloudRise, tWxA: maps.A, tWxB: maps.A, tWxC: maps.A, tCloudNoise: noise, ...skyDistValues() }); } catch (e) { err = e.message; }
   check(!!g && !HULL_GLSL.includes('`'), `the surface's GLSL runs as GLSL ES 3${err ? ': ' + err : ''}`);
   if (g) {
     const oQ = skyToLowJS(u.uCloudSteer, cam), sunQ = skyToLowJS(u.uCloudSteer, sun);
@@ -73,7 +73,7 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
   const t2 = tWeather(33), snap2 = prod.snapshot(Math.floor(t2 / 120) * 120), maps2 = { A: sampler2D(snap2.A, snap2.width, snap2.height, 4) };
   const rise2 = skyRiseOf(steer, t2), u2 = { uSkyLow: u.uSkyLow, uCloudSteer: steerQuat(steer.motion('low', t2)), uCloudRise: [rise2[0], rise2[1], rise2[2], 0] };
   const F2 = frame(-48.51554 * D, 48.64021 * D), cam2 = add([0, 0, 0], F2.up, R + 1500), sun2 = aim(F2, 300 * D, 12 * D), ctx2 = { maps: maps2, noise, u: u2, sun: sun2, reach: REACH };
-  const g = runGlsl('uniform vec4 uCloud;\n' + SKY_FIELD_UNIFORMS_GLSL + SKY_FIELD_GLSL + HULL_GLSL, { uCloud: [0.5, 0, u.uSkyLow[0], REACH], uSkyLow: u2.uSkyLow, uCloudSteer: u2.uCloudSteer, uCloudRise: u2.uCloudRise, tWxA: maps2.A, tWxB: maps2.A, tWxC: maps2.A, tCloudNoise: noise });
+  const g = runGlsl('uniform vec4 uCloud;\n' + SKY_FIELD_UNIFORMS_GLSL + SKY_FIELD_GLSL + HULL_GLSL, { uCloud: [0.5, 0, u.uSkyLow[0], REACH], uSkyLow: u2.uSkyLow, uCloudSteer: u2.uCloudSteer, uCloudRise: u2.uCloudRise, tWxA: maps2.A, tWxB: maps2.A, tWxC: maps2.A, tCloudNoise: noise, ...skyDistValues() });
   const oQ = skyToLowJS(u2.uCloudSteer, cam2), sunQ = skyToLowJS(u2.uCloudSteer, sun2);
   let worst = [0, 0, 0, 0], hits = 0, n = 0, inSheet = 0, onHeap = 0, bare = 0, hulls = 0, veiled = 0;
   const VEIL = BREAK === 'veil' ? null : { k: 0.08, z: [3000, 7500] };

@@ -323,9 +323,14 @@ const fieldLive = (on) => { SKY_UNIFORMS.uSkyLow.value[1] = R; SKY_UNIFORMS.uSky
   check(sky.probe === cs.probe, "the sky system's probe is the shade map's own (it was a stand-in that never had a value)");
   // every sky step of the governor's ladder is a saving the sky knows, is built, and can be pulled and put back
   const app = { sky }, skyIds = Object.keys(SKY_SAVINGS);
+  // (the powers' marks on the clouds, sky/powerSky.js: built with the powers, its step on the ladder
+  // is the governor's to add - docs/briefs/powers-sky-report.md. Until it is there it is pulled and
+  // put back through the sky's own setter.)
+  const AWAITING = new Set(['power-sky']);
   let thrown = '', unbuilt = [];
   for (const id of skyIds) {
-    const f = FEATURE_STEPS.find((x) => x.id === id);
+    let f = FEATURE_STEPS.find((x) => x.id === id);
+    if (!f && AWAITING.has(id)) f = { apply: (a, off) => a.sky.setSaving(id, off) };
     if (!f) { thrown += ` ${id}: no step`; continue; }
     try { f.apply(app, true); f.apply(app, false); } catch (e) { thrown += ` ${id}: ${e.message}`; }
     if (id !== 'cloud-far' && !sky.hasSaving(id)) unbuilt.push(id);          // (cloud-far is the shell's, stood in here)

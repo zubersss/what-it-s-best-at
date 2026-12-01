@@ -56,7 +56,7 @@ import * as THREE from 'three';
 import { localFrame } from '../core/ephemeris.js';
 import { makePassMaterial, fullscreenGeometry } from '../render/fullscreen.js';
 import { glslOnce, FIELD_GLSL } from '../weather/sky/format.js';
-import { HEAP_GLSL, SKY_FIELD_GLSL, SKY_V0, SKY_UNIFORMS } from './skyGlsl.js';
+import { HEAP_GLSL, SKY_FIELD_GLSL, SKY_V0, SKY_UNIFORMS, SKY_DIST_STATE, SKY_POWER_UNIFORM_GLSL } from './skyGlsl.js';
 import { CELL_GLSL, ANVIL_GLSL, CELL_VEC4, ANVIL_MAX } from '../weather/sky/cellShape.js';
 
 // The atlas's numbers (the GLSL below and the JS twins are made from them; change them here).
@@ -449,6 +449,7 @@ uniform vec4 uCloud;           // x how dark the shadow is, y the cloud layer's 
 uniform vec4 uCloudHeap;       // x 1 - the layer's cover, y the fair-weather cover, w 1: shade by the heaps
 uniform vec4 uCloudVol;        // the heaps' scales, w the low pattern's rise (m)
 uniform vec4 uShadeLayer;      // x the radius the cloud rule's pattern is read at (m), held still against the world; y 1: the heaps' own shadows too (0: the saving 'clouds')
+${SKY_POWER_UNIFORM_GLSL}
 const float SHADE_CELL_LEN = ${glf(S.CELL_LEN)};
 const float SHADE_FOG_K = ${glf(S.FOG_K)};
 // The share of the Sun the storm towers take along the ray: each tower's exact chord
@@ -462,7 +463,10 @@ float shadeCells(vec3 P, vec3 toSun, float mu) {
     vec3 Pm = P + toSun * max((a.w + 0.5 * dd.x - length(P)) / mu, 0.0);
     float hd = length(Pm - a.xyz * dot(Pm, a.xyz));
     if (hd > b.w * 2.2 + dd.x) continue;
-    take = 1.0 - (1.0 - take) * exp(-cellLight(k, P, toSun) / SHADE_CELL_LEN);
+    // (the powers' gaps through a tower: its chord cannot be cut exactly, so it is thinned by the gap
+    // at its middle; a cell a power made is not cut by them - sky/skyGlsl.js SKY_DIST)
+    float keep = k < 4 && uSkyTint[k].w > 0.5 ? 1.0 : skyKeepP(Pm);
+    take = 1.0 - (1.0 - take) * exp(-cellLight(k, P, toSun) * keep / SHADE_CELL_LEN);
   }
   return take;
 }
@@ -480,7 +484,8 @@ float shadeAnvils(vec3 P, vec3 toSun) {
     float ds = (ch.y - ch.x) / float(looks);
     for (int i = 0; i < ${S.ANVIL_LOOKS}; i++) {
       if (i >= looks) break;
-      len += anvilDensity(k, P + toSun * (ch.x + (float(i) + 0.5) * ds)) * ds;
+      vec3 pa = P + toSun * (ch.x + (float(i) + 0.5) * ds);
+      len += anvilDensity(k, pa) * skyKeepP(pa) * ds;
     }
   }
   return 1.0 - exp(-len / ${glf(S.ANVIL_LEN)});
@@ -513,6 +518,8 @@ vec4 shadeChannels(vec3 P, vec3 toSun) {
   float raw = uCloudHeap.w > 0.5 && uShadeLayer.y > 0.5
     ? cloudHeap(tCloudNoise, uc, cd, uCloudHeap.x, uCloudHeap.y, uCloudVol, uCloudSteer, 0.0).x
     : shadeRaw(smoothstep(0.2, 0.7, cd) * SHADE_SHADOW);
+  // (the powers' gaps where the Sun's ray crosses the layer, sky/skyGlsl.js SKY_DIST)
+  raw *= skyKeepP(uc * uShadeLayer.x);
   return vec4(raw, 1.0, 1.0, clamp((uShadeLayer.x - uShadeA.w) / SHADE_TOP_M, 0.0, 1.0));
 }`;
 
@@ -611,6 +618,8 @@ export class CloudShade {
       tCloudNoise: sh.tCloudNoise, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC, uSkyLow: SKY_UNIFORMS.uSkyLow,
       uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount, uStormLook: SKY_UNIFORMS.uStormLook,
+      // (the powers' marks: sky/powerSky.js)
+      uSkyDist: SKY_UNIFORMS.uSkyDist, uSkyDistN: SKY_UNIFORMS.uSkyDistN, uSkyTint: SKY_UNIFORMS.uSkyTint,
       uShadeDraw: { value: new THREE.Vector4() },
       uShadeLayer: { value: new THREE.Vector4() },
     };
@@ -665,7 +674,12 @@ export class CloudShade {
     const st = this.st, lat = u.uShadeA.join(',') + '|' + u.uShadeE.join(',') + '|' + u.uShadeN.join(',');
     const sunMoved = !this._sun || Math.hypot(sun.x - this._sun[0], sun.y - this._sun[1], sun.z - this._sun[2]) > S.SUN_MOVE;
     const every = (n) => Math.max(1, Math.round(n / Math.max(1, rate)));
-    const all = whole || sunMoved || this._all;
+    // (the powers' marks changed enough to move a shadow, sky/powerSky.js: both windows drawn again
+    // now, or every shadow under a hole opening would follow it 8 and 24 frames late; the world
+    // window takes it in its strips)
+    const marks = SKY_DIST_STATE.version !== this._marks;
+    if (marks) this._marks = SKY_DIST_STATE.version;
+    const all = whole || sunMoved || this._all || marks;
     const kN = `${st.nx},${st.ny},${lat}`, kM = `${st.mx},${st.my},${lat}`;
     const needN = this.near && (all || kN !== this._kN || this.frames - (this._fN || 0) >= every(S.NEAR_EVERY));
     // (the saving cloud-shade-rate: the middle window drawn anew for the clouds' drift half as

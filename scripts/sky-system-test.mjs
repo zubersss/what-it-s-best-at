@@ -70,6 +70,7 @@ import {
   steerQuat, skyToLowJS, SKY_STEER_GLSL, HEAP_GLSL, FAIR_GLSL, cloudHeapJS, SKY_UNIFORMS, makeSkyUniforms,
   SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, skyLowJS, skyLowDensityJS, skyShadeJS, skyShadeLightJS,
   SKY_RISE_GLSL, SKY_RISE_UNIFORM_GLSL, SKY_STEER_UNIFORM_GLSL, SKY_NOISE_UNIFORM_GLSL, RISE_RULE, skyRiseOf, skyLowNoiseJS,
+  skyDistValues, SKY_DISTURB_GLSL, SKY_DISTURB_UNIFORM_GLSL, SKY_POWER_GLSL, SKY_POWER_UNIFORM_GLSL,
 } from '../src/sky/skyGlsl.js';
 import { Steer, mulMT, STEER_GLSL, RISE, riseWeight } from '../src/weather/sky/steer.js';
 import { landFromI16, STUB_PRESETS } from '../src/weather/sky/stub.js';
@@ -216,6 +217,8 @@ function uField(s, steerQ = [0, 0, 0, 1], on = 1, rise = 0) {
   return {
     tWxA: s ? sampler2D(s.A, s.width, s.height, 4) : blank, tWxB: s ? sampler2D(s.B, s.width, s.height, 4) : blank, tWxC: s ? sampler2D(s.C, s.cWidth, s.cHeight, 2) : blankC,
     uSkyLow: [1 / SCALE, R, haven.clouds.shadow, on], uCloudSteer: steerQ, uCloudRise: [rise, riseWeight(rise), 0.5, 0],
+    // (the powers' marks on the clouds: none here; scripts/power-sky-test.mjs puts some in)
+    ...skyDistValues(),
   };
 }
 
@@ -488,6 +491,9 @@ if (BREAK === 'clock') {
   // steps first, the trees', the Sun's beams, the ground's; the depth of sky and land; then what
   // bought nothing, the sky's small steps among it until the sky helper's cuts are measured)
   const LADDER = ['cloud-steps', 'trees-far', 'far-trees', 'tree-leaves', 'leaf-carpet', 'sun-beams', 'detail', 'terrain-1', 'terrain-2', 'cloud-shade-coarse', 'clouds', 'cloud-volume', 'far-relief', 'ground-far', 'cloud-far', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'rain', 'bolt-glow', 'leaves', 'bloom', 'edge-glow', 'water', 'snow-edge', 'fine-shadows', 'soft-shadows', 'contact', 'far-rock-shadows', 'air-shadow', 'grass-mid', 'grass', 'pollen', 'cloak', 'figure', 'dust', 'rocks', 'far-rocks', 'tree-shadows'];
+  // (the powers' marks on the clouds, sky/powerSky.js: its step goes in after the strokes' glow, among
+  // the sky's small ones, when the governor takes it - docs/briefs/powers-sky-report.md)
+  if (FEATURE_STEPS.some((f) => f.id === 'power-sky')) LADDER.splice(LADDER.indexOf('bolt-glow') + 1, 0, 'power-sky');
   check(FEATURE_STEPS.map((f) => f.id).join(',') === LADDER.join(','), "the governor's ladder: as set from the thirteenth results, every step of the plan and of living water in it ('cloud-shade-coarse' before 'clouds', the strokes' 'bolt-glow' after the rain)");
   check(LADDER.indexOf('cloud-shade-coarse') < LADDER.indexOf('clouds') && LADDER.indexOf('cloud-steps') < LADDER.indexOf('cloud-volume'), "the governor's ladder: the clouds' shadows coarser before they go, the cloud volume's steps coarser before the volume goes");
   // the plan's four: through the sky's setters; not live and not built while their parts are stand-ins
@@ -643,7 +649,8 @@ if (BREAK === 'clock') {
   const unguard = (t) => t.replace(/^#(ifndef|define|endif)\b.*$/gm, '');
   const g = (t) => (BREAK === 'guards' ? unguard(t) : t);
   // every shared text twice, in the order a reader might take them (the shared rule, then the field's, then the cells', then again)
-  const all = [SKY_STEER_UNIFORM_GLSL, SKY_NOISE_UNIFORM_GLSL, SKY_RISE_UNIFORM_GLSL, SKY_FIELD_UNIFORMS_GLSL, HEAP_GLSL, SKY_FIELD_GLSL, SKY_RISE_GLSL, SKY_STEER_GLSL, FAIR_GLSL, FIELD_GLSL, STEER_GLSL, CELL_GLSL, ANVIL_GLSL];
+  // (the powers' marks, their uniforms and the glows' text among them: sky/skyGlsl.js SKY_DIST)
+  const all = [SKY_STEER_UNIFORM_GLSL, SKY_NOISE_UNIFORM_GLSL, SKY_RISE_UNIFORM_GLSL, SKY_DISTURB_UNIFORM_GLSL, SKY_FIELD_UNIFORMS_GLSL, HEAP_GLSL, SKY_FIELD_GLSL, SKY_RISE_GLSL, SKY_STEER_GLSL, SKY_DISTURB_GLSL, SKY_POWER_UNIFORM_GLSL, SKY_POWER_GLSL, FAIR_GLSL, FIELD_GLSL, STEER_GLSL, CELL_GLSL, ANVIL_GLSL];
   const prog = [...all, ...all].map(g).join('\n');
   const u = { ...uField(null), tCloudNoise: noise, ...Object.fromEntries(Object.entries(SKY_UNIFORMS).filter(([k]) => /^u(Steer|Cell|Anvil)/.test(k)).map(([k, v]) => [k, v.value])) };
   let err = '';
@@ -653,8 +660,8 @@ if (BREAK === 'clock') {
   try { runGlsl([...all, ...all].map(unguard).join('\n'), u); } catch (e) { err2 = e.message; }
   check(/defined twice/.test(err2), `... and without the guards the same program is refused, as a GPU would refuse it (${err2.slice(0, 70)})`);
   // the programs the volume, the shell and the trees' shade map build: each sky name declared once
-  const names = ['uCloudSteer', 'tCloudNoise', 'uCloudRise', 'uSkyLow', 'tWxA', 'uCells', 'uSteerInv'];
-  const fns = ['skyToLow', 'fairCover', 'cloudHeap', 'skyLowNoise', 'skyRiseWeight', 'skyLow', 'wxRead', 'steerLow', 'cellDensity'];
+  const names = ['uCloudSteer', 'tCloudNoise', 'uCloudRise', 'uSkyLow', 'tWxA', 'uCells', 'uSteerInv', 'uSkyDist', 'uSkyDistN', 'uSkyGlow', 'uSkyTint'];
+  const fns = ['skyToLow', 'fairCover', 'cloudHeap', 'skyLowNoise', 'skyRiseWeight', 'skyLow', 'wxRead', 'steerLow', 'cellDensity', 'skyGap', 'skyKeepL', 'skySwirl', 'skySelect', 'skyGlowAt'];
   const once = (src) => {
     // (the sky's own guards resolved; nothing else in these programs is guarded by SKY_ names)
     const out = [], defs = new Set(), live = [];
