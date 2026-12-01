@@ -111,7 +111,7 @@ class Fireball extends Ability {
 // ---- F2 Flame Stream: held, a stream of fire from the hand along the aim, setting alight what it touches
 const STREAM_SAMPLES = 10;
 const FLAME_DRAWN = 0.45;        // the drawn flame's half angle, of the cone it burns
-const FLAME_GLOW = 0.22;         // and its glow: the flame particles carry the fire; the shape is its heat haze (at 0.6 a white balloon)
+const FLAME_GLOW = 0.06;         // and its glow: its fire is 3 to 4 times a white surface, and at 0.6 or 0.22 the tone curve flattened all of it to a cream balloon; here its tongues and their orange show
 class Stream extends Ability {
   constructor(ctx, s, cast, def) {
     super(ctx, s, cast);
