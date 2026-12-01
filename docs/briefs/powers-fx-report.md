@@ -188,7 +188,7 @@ heavy one: the dome, swords, rings and particles at once).
   look of every kind. Breaks: `decay`, `ring`, `ghost`, `anchor`, `streak` each fail it.
 - `node scripts/fx-test.mjs`: the 20 materials of the part against a phone's limits (largest: the
   rings at 211 of 256 vertex vectors, the crescents at 180; at most 6 varyings; 7 textures); no
-  gl_FragColor, reserved names or bare integers; every shader's own text parsed and run in Node with
+  gl_FragColor, reserved names, bare integers or `pow()` of a base that may be under nought; every shader's own text parsed and run in Node with
   the lighting chunk stood in for, a vertex of each shape through both stages (in front, finite, light
   added with alpha 0, lit things blended or alpha 1, the black core opaque black, a dead particle
   thrown out); the composite pass itself run (unchanged with nothing asked, the bend moves what is
@@ -197,7 +197,9 @@ heavy one: the dome, swords, rings and particles at once).
   picture; the governor's post step; handles (lives and fades, a crescent's range, a ring's growth and
   its ground, the sword pool handed out and given back whole, the marker of every kind, a flash's
   fade, the sky's slot, clear); the lights' cap (failed on the skeleton's lights: 8 000 000).
-  Breaks: `limits`, `typo` (a misspelt function: its run fails), `bend`, `pool`, `fade`.
+  Breaks: `limits`, `typo` (a misspelt function: its run fails), `pow` (a square taken by `pow()` of
+  a base that may be under nought, undefined in GLSL and NaN on some phones: the lint finds it),
+  `bend`, `pool`, `fade`.
 - `node scripts/debris-test.mjs` on a made-up ground with a lake: 232 bodies thrown come to rest in
   22 s, their lowest points within -0.07..0.05 m of the ground, all thrown trees lying; wood floats,
   stone sinks; at most 128 ground questions a frame; a crater under a body at rest drops it 12 m; the

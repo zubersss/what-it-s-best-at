@@ -11,7 +11,7 @@
 //  4. the shapes' handles: lives and fades, crescents flying their range, rings growing and hugging
 //     the ground, the sword pool handed out and given back whole, the marker of every kind, flashes
 //     fading, the sky's slot found.
-//   node scripts/fx-test.mjs [--break limits|typo|bend|pool|fade]
+//   node scripts/fx-test.mjs [--break limits|typo|pow|bend|pool|fade]
 import * as THREE from 'three';
 import { runGlsl, GLSL_RESERVED } from './lib/glslRun.mjs';
 import { countVaryings, PHONE } from './lib/glLimits.mjs';
@@ -70,6 +70,8 @@ deb.island({ at: at(170, -30, -50), radius: 15 });
 deb.update(0.016, rig, 0);
 
 // (a name misspelt in a shader: its run in Node must fail)
+// (a square taken by pow() of a base that may be under nought: the lint must find it)
+if (brk === 'pow') fx.holeRing.material.fragmentShader = fx.holeRing.material.fragmentShader.replace('exp(-d1 * d1)', 'exp(-pow(r - 1.06, 2.0))');
 if (brk === 'typo') fx.crescentMesh.material.fragmentShader = fx.crescentMesh.material.fragmentShader.replace('fxNoise(vec2(vC.z', 'fxNoize(vec2(vC.z');
 
 // ---- 1. the limits
@@ -116,6 +118,14 @@ function lint(t) {
     // a word GLSL ES 3 reserves, declared as a name
     for (const m of line.matchAll(/\b(?:float|int|bool|vec[234]|mat[234]|ivec[234])\s+(\w+)/g)) if (GLSL_RESERVED.has(m[1])) out.push(`reserved name ${m[1]}: ${line.trim()}`);
     // a bare integer where a float belongs (GLSL ES 3 has no implicit conversion): outside [] and the int-typed lines
+    // pow() of a number under nought is undefined (NaN on some phones): a base with a minus in it must be held at nought
+    for (let k = line.indexOf('pow('); k >= 0; k = line.indexOf('pow(', k + 4)) {
+      if (k > 0 && /[\w.]/.test(line[k - 1])) continue;
+      let d = 0, j = k + 4;
+      for (; j < line.length; j++) { const ch = line[j]; if (ch === '(') d++; else if (ch === ')') { if (d === 0) break; d--; } else if (ch === ',' && d === 0) break; }
+      const base = line.slice(k + 4, j).trim();
+      if (base.includes('-') && !/^(max|abs|clamp|exp|sqrt)\(/.test(base)) out.push(`pow of a base that may be under nought (${base}): ${line.trim()}`);
+    }
     if (/\bint\s+\w+\s*=|\bfor\s*\(/.test(line)) continue;
     const bare = line.replace(/\[[^\]]*\]/g, '[]').replace(/layout\s*\([^)]*\)/g, '').replace(/\bint\s*\([^()]*\)/g, 'int()');
     for (const m of bare.matchAll(/(?<![\w.])(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?(?![\w.])/g)) if (!/[.eE]/.test(m[0])) out.push(`bare integer ${m[0]}: ${line.trim()}`);

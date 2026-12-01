@@ -141,7 +141,8 @@ void main() {
   vC = vec4(0.0); vCol = vec3(0.0); vEdge = vec3(0.0); vStreak = 0.0;
   if (Cu.w <= 0.0) FX_OUT
   float s = position.x, tr = position.y, sd = position.z;
-  vec3 dir = B.xyz, side = normalize(cross(dir, Cu.xyz));
+  vec3 dir = B.xyz, side = cross(dir, Cu.xyz);
+  side = length(side) > 1e-4 ? normalize(side) : fxOther(dir);
   float hs = 0.5 * A.w, bow = E.w * hs, body = max(1.0 - s * s, 0.0);
   vec3 p = A.xyz + side * (s * hs) + dir * (bow * body - tr * D.w * (0.3 + 0.7 * body));
   vec3 tng = normalize(side * hs - dir * (2.0 * bow * s));
@@ -165,7 +166,7 @@ void main() {
   float core = 1.0 - smoothstep(0.05, 0.5, across);
   float glow = (1.0 - across) * (1.0 - across);
   float st = mix(1.0, 0.3 + 1.2 * fxNoise(vec2(vC.z * 16.0, tr * 2.5 - uFxClock * 5.0)), vStreak);
-  float k = pow(1.0 - tr, 1.5) * vC.w * st;
+  float k = pow(max(1.0 - tr, 0.0), 1.5) * vC.w * st;
   vec3 c = (vCol * (core + 0.3 * glow) + vEdge * glow * (1.0 - core)) * k;
   fragColor = vec4(fxClamp(c), 0.0);
 }`,
@@ -248,7 +249,7 @@ void main() {
   float u = vFl.x, a = vFl.y * 6.2831853;
   float n = fxNoise3(vec3(cos(a) * 1.6, sin(a) * 1.6, u * 7.0 - uFxClock * 6.0));
   float n2 = uFxDetail > 0.5 ? fxNoise3(vec3(cos(a) * 3.1 + 5.0, sin(a) * 3.1, u * 13.0 - uFxClock * 9.0)) : 0.5;
-  float dens = pow(vFl.z, 0.6) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.7, 1.0, u)) * (0.35 + 0.8 * n + 0.3 * n2);
+  float dens = pow(max(vFl.z, 0.0), 0.6) * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.7, 1.0, u)) * (0.35 + 0.8 * n + 0.3 * n2);
   float heat = clamp(1.0 - u * 0.85 + (n - 0.5) * 0.5, 0.0, 1.0);
   fragColor = vec4(fxClamp(fxFire(heat) * dens * vCol * vFl.w), 0.0);
 }`,
@@ -362,7 +363,8 @@ void main() {
   if (r >= 1.6 || r < 0.9) discard;
   // (the disc's far side, bent over the top and under the bottom of the core: brightest across the disc's line)
   float across = abs(dot(vQ.xy / r, vQ.zw));
-  float ring = exp(-pow((r - 1.06) / 0.04, 2.0)) + 0.35 * exp(-pow((r - 1.22) / 0.14, 2.0)) * (0.3 + 0.7 * across);
+  float d1 = (r - 1.06) / 0.04, d2 = (r - 1.22) / 0.14;
+  float ring = exp(-d1 * d1) + 0.35 * exp(-d2 * d2) * (0.3 + 0.7 * across);
   fragColor = vec4(fxClamp(vCol * ring * (0.45 + 0.55 * across)), 0.0);
 }`,
 };
@@ -398,7 +400,7 @@ void main() {
   float aa = vDisc.y * 6.2831853 - vSpin.x / pow(0.3 + x, 1.5);
   float n = fxNoise3(vec3(cos(aa) * 3.0, sin(aa) * 3.0, x * 9.0 + vSpin.y * 5.0));
   float streaks = 0.5 + 0.5 * sin(aa * 2.0 + x * 40.0 + n * 3.0);
-  float hot = pow(1.0 - x, 2.2);
+  float hot = pow(max(1.0 - x, 0.0), 2.2);
   vec3 ramp = mix(vec3(0.55, 0.25, 1.0), vec3(1.6, 1.4, 2.2), hot);
   float edge = smoothstep(0.0, 0.08, x) * (1.0 - smoothstep(0.75, 1.0, x));
   vec3 c = vCol * ramp * (0.25 + 0.75 * mix(n, streaks, 0.5)) * edge * (0.3 + 1.7 * hot) * vDisc.z * vDisc.w;
@@ -421,7 +423,7 @@ void main() {
   float L = iS0.w, al = iS1.w;
   vSw = vec4(0.0); vSc = vec4(0.0);
   if (L <= 0.0 || al <= 0.0) FX_OUT
-  vec3 X = normalize(iS1.xyz), Z = iS2.xyz - X * dot(iS2.xyz, X);
+  vec3 X = length(iS1.xyz) > 1e-6 ? normalize(iS1.xyz) : vec3(0.0, 0.0, 1.0), Z = iS2.xyz - X * dot(iS2.xyz, X);
   Z = length(Z) > 1e-4 ? normalize(Z) : fxOther(X);
   vec3 Y = cross(Z, X);
   float W = L * max(iS2.w, 0.01);
@@ -439,7 +441,8 @@ in vec4 vSc;
 void main() {
   if (fxCut()) discard;
   float rim = (1.0 - vSw.z) * (1.0 - vSw.z);
-  float sweep = exp(-pow((fract(vSw.x * 0.9 - uFxClock * 0.8) - 0.5) * 9.0, 2.0));
+  float sw = (fract(vSw.x * 0.9 - uFxClock * 0.8) - 0.5) * 9.0;
+  float sweep = exp(-sw * sw);
   float blade = 1.0 - step(0.5, vSc.w);
   vec3 c = vSc.rgb * (blade * (0.3 + 0.6 * sweep) + (1.0 - blade) * 0.3) + vSc.rgb * uSwEdge * (blade * (1.2 * vSw.y + 0.9 * rim) + (1.0 - blade) * 0.4 * rim);
   fragColor = vec4(fxClamp(c * vSw.w), 0.0);
@@ -487,7 +490,7 @@ void main() {
     // a trail of fire: white at the head, through orange to red, torn as it goes
     float core = exp(-4.0 * across * across);
     float n = fxNoise(vec2(s * 30.0 - uFxClock * 20.0, vRb.y * 2.0));
-    c = vRc.rgb * fxFire(vRc.w * (1.0 - s) * 0.9 + 0.1) * pow(1.0 - s, 1.3) * core * (0.7 + 0.5 * n);
+    c = vRc.rgb * fxFire(vRc.w * (1.0 - s) * 0.9 + 0.1) * pow(max(1.0 - s, 0.0), 1.3) * core * (0.7 + 0.5 * n);
   }
   fragColor = vec4(fxClamp(c * vRb.w), 0.0);
 }`,
@@ -524,7 +527,7 @@ in vec2 vDm;
 void main() {
   if (fxCut()) discard;
   vec3 N = normalize(vP), V = normalize(vRel);
-  float rim = pow(1.0 - abs(dot(N, V)), 3.0);
+  float rim = pow(max(1.0 - abs(dot(N, V)), 0.0), 3.0);
   vec3 e = fxOther(vUp), nn = cross(vUp, e);
   float lat = asin(clamp(dot(N, vUp), -1.0, 1.0)) * 5.7296, lon = atan(dot(N, nn), dot(N, e)) * 3.8197;
   // (a lattice of sword light: meridians, parallels and two families of spirals crossing them)

@@ -115,7 +115,7 @@ vec4 pLitLook(vec2 q, float kind, float age, float seed, vec3 L) {
   float r2 = dot(q, q);
   if (r2 >= 1.0) return vec4(0.0);
   vec3 n = vec3(q, sqrt(1.0 - r2));
-  float fade = smoothstep(0.0, 0.08, age) * pow(1.0 - age, 1.3);
+  float fade = smoothstep(0.0, 0.08, age) * pow(max(1.0 - age, 0.0), 1.3);
   float cover = 0.0, sun = 0.0, sky = 1.0;
   if (kind > 6.5 && kind < 7.5 || kind > 10.5) {
     // a chip or a leaf: a small flat card turning over (its face catches the Sun now and then)
@@ -155,7 +155,7 @@ vec3 pGlowLook(vec2 q, float kind, float age, float seed, float time) {
   if (kind < 0.5) {
     // a tongue of flame: a hot white-yellow heart while it is young, deep red as it dies, torn by noise
     float nn = pNoise(q * 2.3 + vec2(seed * 13.0, -time * 3.0 - seed * 7.0));
-    float body = pow(1.0 - r2, 1.5) * (0.6 + 0.8 * nn);
+    float body = pow(max(1.0 - r2, 0.0), 1.5) * (0.6 + 0.8 * nn);
     float hot = (1.0 - age) * (1.0 - age) * (1.0 - r2) * (1.0 - r2);
     vec3 tint = mix(vec3(1.0), vec3(0.75, 0.32, 0.16), age);
     return tint * body * (vec3(1.0) + hot * vec3(0.35, 1.5, 2.8)) * (1.0 - smoothstep(0.7, 1.0, age));
