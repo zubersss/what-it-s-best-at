@@ -66,6 +66,10 @@ from `s`, randomness only from `ctx.random()`, time only from `dt`. `src/powers/
   frames) instead of casting at frame 2. At frame 2 a cast over the lake by the opening wood struck the
   lake's BED (the water had not streamed in) and `treesIn` found no trees (0 thrown); after it, 40.
 
+- `src/powers/powers.js`, `src/core/params.js` (commit b055cf1): `?castturn=<deg>` aims a screenshot
+  cast that far to the right of the view (the view restored after), so that a picture sees an
+  ability from the side (a gale seen from behind shows nothing of the trees it bends).
+
 ## Behaviour changes
 
 - The eight wind and fire abilities replace their placeholders.
