@@ -10,8 +10,10 @@
 // about its foot), burnt 0..1), remove(slot)); without it, by a trunk and a crown of our own. Rocks,
 // clods and chunks by a rock make of our own (instanced, lit through the shared lighting chunk, a
 // caster in the near shadow map); the island by a mesh built from the ground it was, its trees riding
-// on it. Burning bodies throw flame, smoke and embers. Bodies at rest cost nothing; a body in the air
-// asks the height function only when it may be near the ground (a budget a frame).
+// on it; each drawn again in the eye's slice (drawEye: what is nearer than the terrain's near plane,
+// which the near scene's camera cuts away). Burning bodies throw flame, smoke and embers. Bodies at
+// rest cost nothing (a deformation wakes only those it reaches, terrain.deformedSince); a body in the
+// air asks the height function only when it may be near the ground (a budget a frame).
 import * as THREE from 'three';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
@@ -25,6 +27,7 @@ const SINK_S = 2.5;                   // s a body takes to sink away
 // ground questions a frame (the rest use what they knew); an object so that a test can change it
 export const DEBRIS_LIMITS = { queries: 128 };
 const FIELDS = 8;
+const WAKE_FRAMES = 60;               // a body at rest asks again whether its ground is there once in this many frames
 export const BODY = Object.freeze({ rock: 0, clod: 1, chunk: 2, tree: 3 });
 export const STATE = Object.freeze({ free: 0, flying: 1, resting: 2, sinking: 3, riding: 4 });
 // how each kind is: restitution, friction, how much the wind takes it, how much the powers' fields take it
@@ -131,12 +134,18 @@ vec3 debrisLight(vec3 albedo, vec3 Ns, vec3 rel, float burn, vec3 loc) {
 `;
 const ROCK_FRAG = /* glsl */`${LIGHTING_PARS}
 ${DEBRIS_LIGHT}
+#ifdef DEB_EYE
+uniform float uDebNear;   // the eye's slice: only what is nearer than the terrain's near plane (m along the view)
+#endif
 in vec3 vRel;
 in vec3 vN;
 in vec4 vCol;
 in vec4 vLoc;
 layout(location = 0) out vec4 fragColor;
 void main() {
+#ifdef DEB_EYE
+  if (1.0 / gl_FragCoord.w > uDebNear) discard;
+#endif
   vec3 col = debrisLight(vCol.rgb, vN, vRel, vCol.w, vLoc.xyz + vLoc.w * 13.0);
   fragColor = vec4(col * uExposure, 1.0);
 }`;
@@ -173,6 +182,26 @@ void main() {
   vRel = rel; vN = qrotG(normal, uIsQ); vCol = vec4(aCol, 0.0); vLoc = vec4(position * 0.6, 0.0);
   gl_Position = projectionMatrix * viewMatrix * vec4(rel, 1.0);
 }`;
+// Its corners, in a fixed order: the middle of its top, rings of the top (0 the innermost; the last its
+// rim), then round the rim a corner of its earthen side and one of its rock under it, and the tip under
+// all. The triangles between them are the same for every island: one index, filled once and shared (the
+// upload stand-in hands over attributes, not an index, which three sends at the draw itself, inside the
+// picture: flagged at each island it went up in the middle of the shadow pass or the picture's).
+const IS_RINGS = 7, IS_SEGS = 36;
+const isTop = (r, s) => 1 + r * IS_SEGS + s, isSide = (s) => 1 + IS_RINGS * IS_SEGS + 2 * s, isUnder = (s) => isSide(s) + 1;
+const IS_TIP = 1 + IS_RINGS * IS_SEGS + 2 * IS_SEGS, IS_VERTS = IS_TIP + 1;
+function islandIndex() {
+  const I = [], tri = (a, b, c) => I.push(a, b, c);
+  for (let s = 0; s < IS_SEGS; s++) tri(0, isTop(0, s), isTop(0, (s + 1) % IS_SEGS));
+  for (let r = 0; r < IS_RINGS - 1; r++) for (let s = 0; s < IS_SEGS; s++) { const s2 = (s + 1) % IS_SEGS, a = isTop(r, s), b = isTop(r, s2), c = isTop(r + 1, s), d = isTop(r + 1, s2); tri(a, c, d); tri(a, d, b); }
+  for (let s = 0; s < IS_SEGS; s++) {
+    const s2 = (s + 1) % IS_SEGS, rim = isTop(IS_RINGS - 1, s), rim2 = isTop(IS_RINGS - 1, s2);
+    tri(rim, isSide(s), isSide(s2)); tri(rim, isSide(s2), rim2);
+    tri(isSide(s), isUnder(s), isUnder(s2)); tri(isSide(s), isUnder(s2), isSide(s2));
+    tri(isUnder(s), IS_TIP, isUnder(s2));
+  }
+  return new Uint16Array(I);
+}
 
 // ---- the pool
 
@@ -205,7 +234,7 @@ export class Debris {
     this.cam = [0, 0, 0];
     this.anchor = [0, 0, 0]; this.anchored = false;
     this._t = [0, 0, 0]; this._t2 = [0, 0, 0]; this._q = [0, 0, 0, 1]; this._g = [0, 0, 0];
-    this._rel = [0, 0, 0]; this._up = [0, 0, 0]; this._n = [0, 0, 0];
+    this._rel = [0, 0, 0]; this._up = [0, 0, 0]; this._n = [0, 0, 0]; this._iq = [0, 0, 0, 1];
     this._w = { foot: [0, 0, 0], quat: [0, 0, 0, 1], al: [0, 0, 0, 1], qa: [0, 0, 0, 1], p: [0, 0, 0], s: [0, 0, 0], c: [0, 0, 0] };
     // (the bursts a burning body throws, made once and filled again each time)
     this._bF = { kind: 'flame', at: [0, 0, 0], count: 2, radius: 1, size: [1, 2], spread: 1 };
@@ -230,19 +259,37 @@ export class Debris {
     for (const k of ['iP', 'iQ', 'iC', 'iS']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); this.inst[k] = a; }
     geo.instanceCount = 0;
     this.rockGeo = geo; this.trianglesPerRock = tpl.attributes.position.count / 3;
+    // (the make's corners, each once: a rock touches the ground where the drawn one does, _points)
+    {
+      const p = tpl.attributes.position, seen = new Set(), hull = [];
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), key = `${x.toFixed(5)},${y.toFixed(5)},${z.toFixed(5)}`; if (!seen.has(key)) { seen.add(key); hull.push(x, y, z); } }
+      this.hull = new Float32Array(hull); this.hullN = hull.length / 3;
+      let far = 0; for (let k = 0; k < this.hullN; k++) far = Math.max(far, Math.hypot(hull[k * 3], hull[k * 3 + 1], hull[k * 3 + 2]));
+      this.hullR = far;
+    }
     const anchorU = { value: new THREE.Vector3() };
-    this.uniforms = { ...lightingUniforms(), uDebAnchor: anchorU, uRoughness: { value: 0.6 } };
+    this.uniforms = { ...lightingUniforms(), uDebAnchor: anchorU, uRoughness: { value: 0.6 }, uDebNear: { value: 0 } };
     this.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: atmosphereDefines(), uniforms: this.uniforms, vertexShader: ROCK_VERT, fragmentShader: ROCK_FRAG });
     this.depthMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { DEB_DEPTH: 1 }, uniforms: { uDebAnchor: anchorU }, vertexShader: ROCK_VERT, fragmentShader: DEPTH_FRAG, colorWrite: false });
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = -15; this.mesh.name = 'powers-debris';
+    // (the same in the eye's slice: what lies beyond the terrain's near plane thrown away; a mesh of
+    // its own, in the near scene and never shown there, so that App.precompile makes its program)
+    const eye = (g, u, vert, name) => {
+      const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), DEB_EYE: 1 }, uniforms: { ...u, uDebNear: this.uniforms.uDebNear }, vertexShader: vert, fragmentShader: ROCK_FRAG });
+      const m = new THREE.Mesh(g, mat);
+      m.frustumCulled = false; m.visible = false; m.renderOrder = -15; m.name = name;
+      return m;
+    };
+    this.eyeMesh = eye(geo, this.uniforms, ROCK_VERT, 'powers-debris-eye');
     uploadProxy(geo);
     // the islands
+    const index = new THREE.BufferAttribute(islandIndex(), 1);
     for (let k = 0; k < ISLANDS; k++) {
-      const g = new THREE.BufferGeometry(), V = 1200;
+      const g = new THREE.BufferGeometry(), V = IS_VERTS;
       const pos = new THREE.BufferAttribute(new Float32Array(V * 3), 3), nrm = new THREE.BufferAttribute(new Float32Array(V * 3), 3), col = new THREE.BufferAttribute(new Float32Array(V * 3), 3);
       g.setAttribute('position', pos); g.setAttribute('normal', nrm); g.setAttribute('aCol', col);
-      g.setIndex(new THREE.BufferAttribute(new Uint16Array(V * 6), 1));
+      g.setIndex(index);
       g.setDrawRange(0, 0);
       const u = { ...lightingUniforms(), uIsRel: { value: new THREE.Vector3() }, uIsQ: { value: new THREE.Vector4(0, 0, 0, 1) }, uRoughness: this.uniforms.uRoughness };
       const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: atmosphereDefines(), uniforms: u, vertexShader: ISLAND_VERT, fragmentShader: ROCK_FRAG });
@@ -250,7 +297,7 @@ export class Debris {
       const m = new THREE.Mesh(g, mat);
       m.frustumCulled = false; m.visible = false; m.renderOrder = -15; m.name = `powers-island-${k}`;
       uploadProxy(g);
-      this.islands.push({ k, mesh: m, depthMaterial: dmat, geo: g, u, on: false, handle: null, pos: [0, 0, 0], vel: [0, 0, 0], q: [0, 0, 0, 1], up: [0, 0, 1], radius: 0, bottom: 0, riders: [], spin: 0 });
+      this.islands.push({ k, mesh: m, eyeMesh: eye(g, u, ISLAND_VERT, `powers-island-eye-${k}`), depthMaterial: dmat, geo: g, u, on: false, handle: null, pos: [0, 0, 0], vel: [0, 0, 0], q: [0, 0, 0, 1], up: [0, 0, 1], radius: 0, bottom: 0, riders: [], spin: 0 });
     }
   }
 
@@ -259,9 +306,9 @@ export class Debris {
   attach(app) {
     if (this.attached || !app?.nearScene) return;
     this.attached = true;
-    app.nearScene.add(this.mesh);
+    app.nearScene.add(this.mesh, this.eyeMesh);
     app.nearShadow?.addCaster?.(this.mesh, this.depthMaterial, () => this.mesh.visible);
-    for (const isl of this.islands) { app.nearScene.add(isl.mesh); app.nearShadow?.addCaster?.(isl.mesh, isl.depthMaterial, () => isl.mesh.visible); }
+    for (const isl of this.islands) { app.nearScene.add(isl.mesh, isl.eyeMesh); app.nearShadow?.addCaster?.(isl.mesh, isl.depthMaterial, () => isl.mesh.visible); }
   }
 
   setWorld(world, hs) {
@@ -333,11 +380,14 @@ export class Debris {
 
   // A tree from trees.treesIn(): { tree, vel: [x,y,z], spin: [x,y,z] rad/s, burning?, cut?: m (only the
   // part above), pull?: field id } -> a handle (.alive, .at, .end()). tree: { at (its foot), height, crown,
-  // leaf, trunk, ... } as the trees list them.
+  // leaf, trunk, burnt, cut, ... } as the trees list them. What the damage map did to it goes with it: as
+  // burnt as the map says (never less, and never green again once charred), and a tree the map cut
+  // (tree.cut, m up it) is its stump, only what stood below the cut, unless a cut is given.
   tree(o) {
     const t = o.tree || {}, foot = t.at || o.at;
     if (!foot) return { alive: false };
-    const H = Math.max(1, t.height || 12), base = Math.max(0, Math.min(H - 0.5, o.cut || 0)), L = H - base;
+    const stump = o.cut == null && t.cut >= 0;
+    const H = stump ? Math.max(0.6, t.cut) : Math.max(1, t.height || 12), base = stump ? 0 : Math.max(0, Math.min(H - 0.5, o.cut || 0)), L = H - base;
     const up = norm3(foot), cmUp = base + 0.42 * L;
     const at = [foot[0] + up[0] * cmUp, foot[1] + up[1] * cmUp, foot[2] + up[2] * cmUp];
     const i = this._new(BODY.tree, at, o.vel, o.spin, L);
@@ -350,11 +400,14 @@ export class Debris {
     const al = qFromTo([0, 0, 1], up); for (let k = 0; k < 4; k++) this.align[i * 4 + k] = al[k];
     this.burn[i] = o.burning ? 1 : 0;
     const crown = t.crown || H * 0.22;
+    // (how charred it is: the map's char, or its own fire's, whichever is more; it only grows, _write.
+    // Passed as 0 for a tree not thrown burning, the map's char was lost: a burnt wood flew green.)
+    const burnt = Math.max(Math.min(1, this.burn[i] * 2), Math.min(1, Math.max(0, t.burnt || 0)));
     // (a whole tree is taken out of the wood by the trees' make itself; a cut top leaves its stump.
     // The make answers -1 when it has no room: then our own trunk and crown draw it.)
-    const s0 = this.treeMake?.add?.(t, { cut: base > 0 ? base : undefined, burnt: this.burn[i] });
+    const s0 = this.treeMake?.add?.(t, { cut: base > 0 ? base : undefined, below: stump ? t.cut : undefined, burnt });
     const slot = s0 != null && s0 >= 0 ? s0 : null;
-    this.meta[i] = { tree: t, slot, base, crown: Math.max(0.5, crown), trunk: t.trunk || [0.2, 0.13, 0.08], leaf: t.leaf || [0.14, 0.24, 0.07], pull: o.pull ?? null };
+    this.meta[i] = { tree: t, slot, base, stump, burnt, crown: Math.max(0.5, crown), trunk: t.trunk || [0.2, 0.13, 0.08], leaf: t.leaf || [0.14, 0.24, 0.07], pull: o.pull ?? null };
     this._write(i);
     return this._handle(i, { kind: 'tree' });
   }
@@ -430,10 +483,9 @@ export class Debris {
   // (earth) and its underside (rock, a rough cone)
   _islandBuild(isl, at, radius, depth) {
     const up = isl.up, e = norm3(cross3([0, 0, 1], up).map((x, k) => x || (k === 0 ? 1e-6 : 0))), n = cross3(up, e);
-    const RINGS = 7, SEGS = 36, P = isl.geo.attributes.position.array, NR = isl.geo.attributes.normal.array, C = isl.geo.attributes.aCol.array, I = isl.geo.index.array;
-    let v = 0, t = 0;
-    const put = (x, y, h, col) => { P[v * 3] = e[0] * x + n[0] * y + up[0] * h; P[v * 3 + 1] = e[1] * x + n[1] * y + up[1] * h; P[v * 3 + 2] = e[2] * x + n[2] * y + up[2] * h; C[v * 3] = col[0]; C[v * 3 + 1] = col[1]; C[v * 3 + 2] = col[2]; return v++; };
-    const tri = (a, b, c) => { I[t++] = a; I[t++] = b; I[t++] = c; };
+    const P = isl.geo.attributes.position.array, NR = isl.geo.attributes.normal.array, C = isl.geo.attributes.aCol.array, I = isl.geo.index.array;
+    // (corner v at x east, y north, h up from its middle; the order is the one the shared index is made for)
+    const put = (v, x, y, h, col) => { P[v * 3] = e[0] * x + n[0] * y + up[0] * h; P[v * 3 + 1] = e[1] * x + n[1] * y + up[1] * h; P[v * 3 + 2] = e[2] * x + n[2] * y + up[2] * h; C[v * 3] = col[0]; C[v * 3 + 1] = col[1]; C[v * 3 + 2] = col[2]; };
     const ground = (x, y) => {
       if (!this.hs) return 0;
       const p = [at[0] + e[0] * x + n[0] * y, at[1] + e[1] * x + n[1] * y, at[2] + e[2] * x + n[2] * y], r = Math.hypot(...p);
@@ -442,35 +494,27 @@ export class Debris {
       return (p[0] / r * g - at[0]) * up[0] + (p[1] / r * g - at[1]) * up[1] + (p[2] / r * g - at[2]) * up[2];
     };
     const rnd = rngOf((at[0] * 7 + at[1] * 13) | 0);
-    const top = [], gr = this.grassAlbedo, du = this.dustAlbedo, ro = this.rockAlbedo;
-    const centre = put(0, 0, ground(0, 0), gr);
+    const gr = this.grassAlbedo, du = this.dustAlbedo, ro = this.rockAlbedo;
+    put(0, 0, 0, ground(0, 0), gr);
     let low = Infinity;
-    for (let r = 1; r <= RINGS; r++) {
-      const row = [];
-      for (let s = 0; s < SEGS; s++) {
-        const a = 2 * Math.PI * s / SEGS, rr = radius * r / RINGS * (r === RINGS ? 0.94 + 0.12 * rnd() : 1), x = rr * Math.cos(a), y = rr * Math.sin(a);
+    for (let r = 0; r < IS_RINGS; r++) {
+      const rim = r === IS_RINGS - 1;
+      for (let s = 0; s < IS_SEGS; s++) {
+        const a = 2 * Math.PI * s / IS_SEGS, rr = radius * (r + 1) / IS_RINGS * (rim ? 0.94 + 0.12 * rnd() : 1), x = rr * Math.cos(a), y = rr * Math.sin(a);
         const h = ground(x, y);
         low = Math.min(low, h);
-        row.push(put(x, y, h, r === RINGS ? du : gr));
+        put(isTop(r, s), x, y, h, rim ? du : gr);
       }
-      top.push(row);
     }
-    for (let s = 0; s < SEGS; s++) tri(centre, top[0][s], top[0][(s + 1) % SEGS]);
-    for (let r = 0; r < RINGS - 1; r++) for (let s = 0; s < SEGS; s++) { const s2 = (s + 1) % SEGS, a = top[r][s], b = top[r][s2], c = top[r + 1][s], d = top[r + 1][s2]; tri(a, c, d); tri(a, d, b); }
     // the sides: earth, a little in from the rim and down; then the rock underneath, to a point
-    const rim = top[RINGS - 1], side = [], under = [];
-    for (let s = 0; s < SEGS; s++) {
-      const p = [P[rim[s] * 3], P[rim[s] * 3 + 1], P[rim[s] * 3 + 2]], x = p[0] * e[0] + p[1] * e[1] + p[2] * e[2], y = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
-      side.push(put(x * 0.9, y * 0.9, low - 0.18 * depth * (0.8 + 0.4 * rnd()), du.map((c) => c * 0.75)));
-      under.push(put(x * 0.55, y * 0.55, low - 0.6 * depth * (0.8 + 0.4 * rnd()), ro));
+    const side = du.map((c) => c * 0.75);
+    for (let s = 0; s < IS_SEGS; s++) {
+      const v = isTop(IS_RINGS - 1, s), p = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], x = p[0] * e[0] + p[1] * e[1] + p[2] * e[2], y = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
+      put(isSide(s), x * 0.9, y * 0.9, low - 0.18 * depth * (0.8 + 0.4 * rnd()), side);
+      put(isUnder(s), x * 0.55, y * 0.55, low - 0.6 * depth * (0.8 + 0.4 * rnd()), ro);
     }
-    const tip = put(radius * 0.08 * (rnd() - 0.5), radius * 0.08 * (rnd() - 0.5), low - depth, ro.map((c) => c * 0.8));
-    for (let s = 0; s < SEGS; s++) {
-      const s2 = (s + 1) % SEGS;
-      tri(rim[s], side[s], side[s2]); tri(rim[s], side[s2], rim[s2]);
-      tri(side[s], under[s], under[s2]); tri(side[s], under[s2], side[s2]);
-      tri(under[s], tip, under[s2]);
-    }
+    put(IS_TIP, radius * 0.08 * (rnd() - 0.5), radius * 0.08 * (rnd() - 0.5), low - depth, ro.map((c) => c * 0.8));
+    const v = IS_VERTS, t = I.length;
     // normals by faces, gathered at the corners (the painted look takes the faces from the picture itself)
     NR.fill(0, 0, v * 3);
     for (let k = 0; k < t; k += 3) {
@@ -480,9 +524,9 @@ export class Debris {
       for (const x of [a, b, c]) { NR[x * 3] += f[0]; NR[x * 3 + 1] += f[1]; NR[x * 3 + 2] += f[2]; }
     }
     for (let k = 0; k < v; k++) { const l = Math.hypot(NR[k * 3], NR[k * 3 + 1], NR[k * 3 + 2]) || 1; NR[k * 3] /= l; NR[k * 3 + 1] /= l; NR[k * 3 + 2] /= l; }
+    // (the corners only: the index is the shared one, never handed over again)
     isl.geo.setDrawRange(0, t);
     for (const name of ['position', 'normal', 'aCol']) { const a = isl.geo.attributes[name]; a.clearUpdateRanges(); a.addUpdateRange(0, v * 3); a.needsUpdate = true; }
-    isl.geo.index.clearUpdateRanges(); isl.geo.index.addUpdateRange(0, t); isl.geo.index.needsUpdate = true;
     isl.bottom = -(low - depth);       // m from its middle down to its lowest point
     isl.top = -low;
     markUpload();
@@ -585,10 +629,22 @@ export class Debris {
     if (rig?.pos) { this.cam[0] = rig.pos.x; this.cam[1] = rig.pos.y; this.cam[2] = rig.pos.z; }
     if (!this.attached && this._app) this.attach(this._app);
     this.queriesLeft = DEBRIS_LIMITS.queries; this.queries = 0; this._thuds = 0;
-    // (the ground's shape changed somewhere: every body at rest asks again whether its ground is still there)
-    const serial = this._app?.terrain?.deformSerial;
+    // (the ground's shape changed somewhere: the bodies at rest it reached ask again whether their
+    // ground is still there. Only those: a crater 100 km off woke every body on the world, each settled
+    // again over a dozen frames and a deformation every few frames kept them all stepping)
+    const terrain = this._app?.terrain, serial = terrain?.deformSerial;
     if (serial !== undefined && serial !== this._deformSerial) {
-      if (this._deformSerial !== undefined) for (let i = 0; i < DEBRIS_N; i++) if (this.state[i] === STATE.resting) { this.state[i] = STATE.flying; this.gOk[i] = 0; this.still[i] = 0; }
+      if (this._deformSerial !== undefined) {
+        const since = this._deformSerial, local = typeof terrain.deformedSince === 'function', c = this._t;
+        for (let i = 0; i < DEBRIS_N; i++) {
+          if (this.state[i] !== STATE.resting) continue;
+          if (local) {
+            c[0] = this.pos[i * 3]; c[1] = this.pos[i * 3 + 1]; c[2] = this.pos[i * 3 + 2];
+            if (!terrain.deformedSince(since, c, this._extent(i) + 2)) continue;
+          }
+          this.state[i] = STATE.flying; this.gOk[i] = 0; this.still[i] = 0;
+        }
+      }
       this._deformSerial = serial;
     }
     for (let i = this.fields.length - 1; i >= 0; i--) if (!this.fields[i].alive) this.fields.splice(i, 1);
@@ -597,6 +653,9 @@ export class Debris {
     if (this.count > DEBRIS_N - HEADROOM) this._sinkOldest(this.count - (DEBRIS_N - HEADROOM));
     if (dt > 0) {
       let budgetFire = 24;
+      // (a body at rest asks again once in WAKE_FRAMES frames, a share of them each frame: for what else
+      // may change its ground, water risen or streamed elevation; a deformation wakes it at once, above)
+      const tick = this._tick = ((this._tick || 0) + 1) % WAKE_FRAMES;
       // (begun at a different body each frame: the ground's questions are shared out fairly)
       const start = this._start = ((this._start || 0) + 37) % DEBRIS_N;
       for (let n = 0; n < DEBRIS_N; n++) {
@@ -604,7 +663,7 @@ export class Debris {
         if (st === STATE.free || st === STATE.riding) continue;
         this.age[i] += dt;
         if (this.burn[i] > 0) budgetFire = this._burning(i, dt, budgetFire);
-        if (st === STATE.resting) { if ((i + Math.floor(this.clock * 4)) % 8 === 0) this._wake(i); continue; }
+        if (st === STATE.resting) { if ((i + tick) % WAKE_FRAMES === 0) this._wake(i); continue; }
         if (st === STATE.sinking) { this._sink(i, dt); continue; }
         this._step(i, dt);
       }
@@ -630,6 +689,12 @@ export class Debris {
     for (let j = 0; j < 3; j++) this.pos[o + j] -= this.pos[o + j] * v;
     this._write(i);
     if (this.sinkT[i] >= SINK_S) this._free(i);
+  }
+  // how far body i reaches from its middle (m)
+  _extent(i) {
+    if (this.kind[i] === BODY.tree) return Math.max(this.cm[i], this.len[i] - this.cm[i]) + 0.5 * (this.meta[i]?.crown || 0);
+    const o = i * 3;
+    return this.size[i] * this.hullR * Math.max(this.stretch[o], this.stretch[o + 1], this.stretch[o + 2]);
   }
   // a body at rest asks now and then whether its ground is still there (a crater under it)
   _wake(i) {
@@ -696,17 +761,20 @@ export class Debris {
     if (!this.gOk[i] && this.queriesLeft <= 0) return;          // (its ground not known yet: next frame)
     const r = Math.hypot(P[o], P[o + 1], P[o + 2]), n = this._n; n[0] = P[o] / r; n[1] = P[o + 1] / r; n[2] = P[o + 2] / r;
     const tree = this.kind[i] === BODY.tree;
-    // where it may touch: a rock its lowest point; a tree both ends of its trunk and its middle
-    const np = this._points(i, n, tree), pts = this._pts;
     const gh = this._groundOf(i, false);
     const water = this.gWater[i], surface = gh + (water > 0 ? water : 0);
+    // (wood takes the water's surface for its floor; stone the bed)
+    const floorK = K.float ? surface : gh;
+    const vDown = -(V[o] * n[0] + V[o + 1] * n[1] + V[o + 2] * n[2]);
+    const reach = 2 + Math.max(0, vDown) * dt * 3;
+    // (far over its floor, with no fall in reach this step, whichever way it is turned: nothing more to ask)
+    if (r - this._extent(i) - this.R - floorK > reach) { this.still[i] = 0; return; }
+    // where it may touch: a rock the three lowest corners of the drawn one; a tree both ends of its trunk and its middle
+    const np = this._points(i, n, tree), pts = this._pts;
     let minH = Infinity;
     for (let k = 0; k < np; k++) minH = Math.min(minH, pts[k].h);
-    // (wood takes the water's surface for its floor; stone the bed)
-    const above = minH - this.R - (K.float ? surface : gh);
-    const vDown = -(V[o] * n[0] + V[o + 1] * n[1] + V[o + 2] * n[2]);
-    // (far over its floor, with no fall in reach this step: nothing more to ask)
-    if (above > 2 + Math.max(0, vDown) * dt * 3) { this.still[i] = 0; return; }
+    const above = minH - this.R - floorK;
+    if (above > reach) { this.still[i] = 0; return; }
     let touched = false;
     const I = tree ? Math.max(0.5, this.len[i] * this.len[i] / 12) : 0.4 * this.size[i] * this.size[i];
     for (let k = 0; k < np; k++) {
@@ -768,11 +836,29 @@ export class Debris {
   // distance from the world's middle) }; returns how many
   _points(i, up, tree) {
     const o = i * 3, P = this.pos, out = this._pts;
-    const r0 = Math.hypot(P[o], P[o + 1], P[o + 2]);
     if (!tree) {
-      const s = this.size[i] * (this.kind[i] === BODY.chunk ? 0.5 : 0.8);
-      out[0].r[0] = -up[0] * s; out[0].r[1] = -up[1] * s; out[0].r[2] = -up[2] * s; out[0].h = r0 - s;
-      return 1;
+      // (the three corners of the drawn rock (the make's template times its stretch and size, turned by
+      // its turn) lowest along -up: where it touches is where it is drawn. A point straight under the
+      // middle at a set depth drew a slab half buried on its edge, or a rock hanging over the ground;
+      // and an impulse there could never turn it, so nothing toppled onto a face.)
+      const q = this._qOf(i), d = this._t, S0 = this.stretch[o], S1 = this.stretch[o + 1], S2 = this.stretch[o + 2], sz = this.size[i];
+      // down in its own axes: the inverse turn of -up
+      const iq = this._iq; iq[0] = -q[0]; iq[1] = -q[1]; iq[2] = -q[2]; iq[3] = q[3];
+      const m = this._t2; m[0] = -up[0]; m[1] = -up[1]; m[2] = -up[2];
+      qrot(iq, m, d);
+      const dx = d[0] * S0, dy = d[1] * S1, dz = d[2] * S2, H = this.hull;
+      let k0 = 0, k1 = 0, k2 = 0, e0 = -Infinity, e1 = -Infinity, e2 = -Infinity;
+      for (let k = 0, j = 0; k < this.hullN; k++, j += 3) {
+        const e = H[j] * dx + H[j + 1] * dy + H[j + 2] * dz;
+        if (e > e0) { e2 = e1; k2 = k1; e1 = e0; k1 = k0; e0 = e; k0 = k; } else if (e > e1) { e2 = e1; k2 = k1; e1 = e; k1 = k; } else if (e > e2) { e2 = e; k2 = k; }
+      }
+      for (let c = 0; c < 3; c++) {
+        const k = (c === 0 ? k0 : c === 1 ? k1 : k2) * 3, pt = out[c];
+        m[0] = H[k] * S0 * sz; m[1] = H[k + 1] * S1 * sz; m[2] = H[k + 2] * S2 * sz;
+        qrot(q, m, pt.r);
+        pt.h = Math.hypot(P[o] + pt.r[0], P[o + 1] + pt.r[1], P[o + 2] + pt.r[2]);
+      }
+      return 3;
     }
     const a0 = this._t; a0[0] = this.axis0[o]; a0[1] = this.axis0[o + 1]; a0[2] = this.axis0[o + 2];
     const ax = qrot(this._qOf(i), a0, this._t2), L = this.len[i], cm = this.cm[i];
@@ -831,10 +917,13 @@ export class Debris {
       // the whole tree's foot (the make's origin): its middle less (cut + 0.42 L) along its axis
       const back = base + cm, foot = W.foot;
       foot[0] = this.pos[o] - ax[0] * back; foot[1] = this.pos[o + 1] - ax[1] * back; foot[2] = this.pos[o + 2] - ax[2] * back;
+      // (charred: what it was thrown with, or more as its fire burns; never less, so a tree whose fire
+      // has died is black, not green again)
+      const burnt = m ? (m.burnt = Math.max(m.burnt || 0, Math.min(1, this.burn[i] * 2))) : 0;
       if (m?.slot !== null && m?.slot !== undefined) {
         // (the trees' make reads these at once; it keeps nothing of the arrays)
         W.quat[0] = q[0]; W.quat[1] = q[1]; W.quat[2] = q[2]; W.quat[3] = q[3];
-        this.treeMake?.set?.(m.slot, foot, W.quat, Math.min(1, this.burn[i] * 2 + (m.burnt || 0)));
+        this.treeMake?.set?.(m.slot, foot, W.quat, burnt);
         P[i * 8 + 3] = 0; P[i * 8 + 7] = 0; this._dirty(i);
         return;
       }
@@ -844,10 +933,12 @@ export class Debris {
       const tr = Math.max(0.12, 0.035 * (L + base));
       const mid = base + 0.5 * L, cr = m?.crown || 2, cH = Math.max(base + 0.3 * L, base + L - cr * 0.9), p = W.p, s = W.s;
       p[0] = foot[0] + ax[0] * mid; p[1] = foot[1] + ax[1] * mid; p[2] = foot[2] + ax[2] * mid; s[0] = tr; s[1] = tr; s[2] = 0.5 * L;
-      this._inst(2 * i, p, qa, 1, s, m?.trunk || BARK, this.burn[i], 0.3);
-      if (base + L > cH) {
+      // (char without embers once its own fire is under half: the make's cracks glow only above a half)
+      const ch = Math.max(this.burn[i], Math.min(0.5, burnt));
+      this._inst(2 * i, p, qa, 1, s, m?.trunk || BARK, ch, 0.3);
+      if (!m?.stump && base + L > cH) {
         p[0] = foot[0] + ax[0] * cH; p[1] = foot[1] + ax[1] * cH; p[2] = foot[2] + ax[2] * cH; s[0] = cr; s[1] = cr; s[2] = cr * 0.85;
-        this._inst(2 * i + 1, p, qa, 1, s, this.burn[i] > 0.4 ? CHAR : m?.leaf || LEAF, this.burn[i] * 0.6, 0.7);
+        this._inst(2 * i + 1, p, qa, 1, s, ch > 0.4 ? CHAR : m?.leaf || LEAF, ch * 0.6, 0.7);
       } else P[(2 * i + 1) * 4 + 3] = 0;
     } else {
       const p = W.p, s = W.s, c = W.c;
@@ -887,6 +978,36 @@ export class Debris {
     }
     flushUploads();
   }
+
+  // Drawn again in the eye's slice (Powers.drawEye: the camera at 0.2 m, the terrain's depth cleared;
+  // c = { renderer, rig, near }): only what is nearer than the terrain's near plane, which the near
+  // scene's camera cut away (an island under a flier hovering over it was a hole down to the ground; a
+  // tree whirled past a flier was cut in half). Opaque: before the effects of the slice, which blend
+  // over it. Nothing is drawn when no body and no island reaches that near.
+  drawEye(c) {
+    if (this.hidden || !c?.renderer || !(c.near > 0)) return;
+    const cam = this._eyeCam || (this._eyeCam = [0, 0, 0]), near = c.near;
+    if (c.rig?.pos) { cam[0] = c.rig.pos.x; cam[1] = c.rig.pos.y; cam[2] = c.rig.pos.z; } else { cam[0] = this.cam[0]; cam[1] = this.cam[1]; cam[2] = this.cam[2]; }
+    this.uniforms.uDebNear.value = near;
+    let rocks = false;
+    if (this.mesh.visible) {
+      for (let i = 0; i < DEBRIS_N && !rocks; i++) {
+        const st = this.state[i];
+        if (st === STATE.free) continue;
+        const m = this.meta[i];
+        if (this.kind[i] === BODY.tree && m?.slot !== null && m?.slot !== undefined) continue;      // (drawn by the trees' make)
+        const o = i * 3;
+        if (Math.hypot(this.pos[o] - cam[0], this.pos[o + 1] - cam[1], this.pos[o + 2] - cam[2]) - this._extent(i) < near) rocks = true;
+      }
+    }
+    if (rocks) this._drawEyeMesh(c, this.eyeMesh);
+    for (const isl of this.islands) {
+      if (!isl.on || !isl.mesh.visible) continue;
+      const reach = isl.radius * 1.1 + Math.max(isl.bottom, isl.top || 0);
+      if (Math.hypot(isl.pos[0] - cam[0], isl.pos[1] - cam[1], isl.pos[2] - cam[2]) - reach < near) this._drawEyeMesh(c, isl.eyeMesh);
+    }
+  }
+  _drawEyeMesh(c, mesh) { mesh.visible = true; c.renderer.render(mesh, c.rig.camera); mesh.visible = false; }
 
   // The governor: this share of the bodies asked for is made (the rest are not thrown; the trees the
   // ability takes away are gone from the damage map all the same).

@@ -12,22 +12,29 @@
 //      stretched; seen from above it is no solid (measured against its own up)
 //   5. bent by a power's wind: a turn about the foot growing up the tree (its foot stays), not a shear
 //   6. cut: what stands above the cut is thrown away pixel by pixel (both passes); the far
-//      forest's pictures end at the cut with their picture cut, not squashed
+//      forest's pictures end at the cut with their picture cut, not squashed; a tree cut through or
+//      laid over has no solid and its pictures draw it, by one rule near and far (treeStands)
 //   7. the fine shadow tile's rule while the powers turn trees (Trees.fineCount): every vertex of
 //      every near make turned lies within treeReachTurned of its trunk
 //   8. treesIn: every tree in a disc, a strip and a sector, from the near blocks and a far tile,
-//      each once, nearest first; none taken out
+//      each once, nearest first; none taken out; what the map did to each (burnt, cut, laid over)
 //   9. remove: flagged where they stand the next frame, in the near lists and the far tiles, and
-//      never back in a list or a tile made again; a world keeps its own record
+//      never back in a list or a tile made again, nor in the close and near lists made again as
+//      one walks; a world keeps its own record; nor when the ground under them is reshaped (the
+//      same sites put back metres lower)
 //  10. the debris make: a thrown tree drawn exactly where and as it stood, then as the debris turns
-//      it; the same after the place it is measured from is taken again; slots kept apart
+//      it; the same after the place it is measured from is taken again, also when that is done in
+//      the frame a tree is thrown; slots kept apart; its buffers handed over between frames, only
+//      the moving ones as it moves; as burnt as it was and the stump the map left of it
 //  11. the ground reshaped: only the blocks it touched are worked out again, and the lists made
 //      again once, when all of them are in
 //  12. the far forest reads the map only in the tiles the powers reach
 //  13. the fine tile counts by the turned reach only while the powers can turn trees near the
 //      traveller (a gust near, a mark that lays trees over near), not for the rest of the game
+//  14. the near trees read the damage map and the winds only on a frame something of the powers
+//      comes within their reach (never missing a tree a mark or a gust reaches)
 //
-// Run: node scripts/trees-damage-test.mjs [--break twin|gone|burn|lean|shear|cut|reach|doubles|removed|debris|deform|tiles|turn]
+// Run: node scripts/trees-damage-test.mjs [--break twin|gone|burn|lean|shear|cut|upright|reach|doubles|marks|removed|fine|siteset|debris|anchor|upload|burnt|deform|tiles|turn|read]
 //      (exit 1 on a failed check; --break puts one fault in, to see its check fail)
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
@@ -38,6 +45,7 @@ import { GUST_UNIFORMS, GUST_GLSL, setGusts } from '../src/powers/gusts.js';
 import { Scars } from '../src/powers/scars.js';
 import * as P from '../src/life/treePowers.js';
 import { qTurnJS } from '../src/life/treeDebris.js';
+import { setUploadRenderer, flushUploads } from '../src/fx/particles.js';
 import { FarForest } from '../src/life/farForest.js';
 import { localFrame } from '../src/core/ephemeris.js';
 
@@ -57,6 +65,7 @@ if (BREAK === 'lean') vert = swap(vert, 'return d * (min(1.0,', 'return d * 0.0 
 if (BREAK === 'shear') vert = swap(vert, 'return v * c + cross(k, v) * s + k * (dot(k, v) * (1.0 - c));', 'return v + t * dot(v, up);');
 if (BREAK === 'cut') vert = swap(vert, 'treeCutD = treeDmg.w < 0.0 ? -1e4 : l.y - treeDmg.w;', 'treeCutD = -1e4;');
 if (BREAK === 'twin') vert = swap(vert, 'float gustBend(float v) { return 1.3 * ', 'float gustBend(float v) { return 1.2 * ');
+if (BREAK === 'upright') vert = swap(vert, ' * uSolid * (treeWhole ? 1.0 : 0.0) : 0.0;', ' * uSolid : 0.0;');
 const at0 = vert.indexOf('uniform vec4 uPowerTrees;'), at1 = vert.indexOf('vec3 treePosition(');
 if (at0 < 0 || at1 < at0) throw new Error('TREE_VERT has no powers part this test can find: teach the test');
 const POWER_TEXT = vert.slice(at0, at1);
@@ -83,10 +92,10 @@ const SAMPLER = {
 DAMAGE_UNIFORMS.uDmgO.value.set(P0[0] - CAM[0], P0[1] - CAM[1], P0[2] - CAM[2], 1);
 DAMAGE_UNIFORMS.uDmgE.value.set(E[0], E[1], E[2], 0); DAMAGE_UNIFORMS.uDmgN.value.set(N[0], N[1], N[2], 0); DAMAGE_UNIFORMS.uDmgW.value.set(0, 0, 0, 0);
 // the shader made runnable (with the gusts of the moment)
-const shader = (gusts = []) => {
+const shader = (gusts = [], powerTrees = [1, 1, 1, 1]) => {
   setGusts(gusts, camV);
   const u = DAMAGE_UNIFORMS;
-  return runGlsl(`${DAMAGE_GLSL}\n${GUST_GLSL}\n${POWER_TEXT}`, { tDamage: SAMPLER, uDmgO: u.uDmgO.value, uDmgE: u.uDmgE.value, uDmgN: u.uDmgN.value, uDmgW: u.uDmgW.value, uGust: GUST_UNIFORMS.uGust.value, uPowerTrees: [1, 1, 1, 1] }).fn;
+  return runGlsl(`${DAMAGE_GLSL}\n${GUST_GLSL}\n${POWER_TEXT}`, { tDamage: SAMPLER, uDmgO: u.uDmgO.value, uDmgE: u.uDmgE.value, uDmgN: u.uDmgN.value, uDmgW: u.uDmgW.value, uGust: GUST_UNIFORMS.uGust.value, uPowerTrees: powerTrees }).fn;
 };
 let F = shader();
 // a tree's foot e metres east and n north of P0 (on the plane), camera-relative; what treePowers makes of it
@@ -106,8 +115,13 @@ let seed = 4242; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 21474
     const a1 = F.tiltTurn(v, t, up), a2 = P.tiltTurnJS(v, t, up);
     const b1 = F.tiltAt(t, g, k), b2 = P.tiltAtJS(t, g, k);
     worst = Math.max(worst, len(sub(a1, a2)) / 30, len(sub(b1, b2)), Math.abs(F.gustBend(w) - P.gustBendJS(w)), Math.abs(F.treeChar(b, own) - P.treeCharJS(b, own)), Math.abs(F.treeGone(b, own) - P.treeGoneJS(b, own)));
+    // (laid over by the map's lean at the foot, as treesIn reports it)
+    const lb = { leanE: rnd() * 2 - 1, leanN: rnd() * 2 - 1, lean: i % 7 === 0 ? 0.002 : rnd() }, l1 = F.leanTilt([lb.leanE, lb.leanN, lb.lean, 0], up, own), l2 = P.leanTiltJS(lb, E, N, up, own);
+    worst = Math.max(worst, len(sub(l1, l2)));
+    const cutAt = rnd() < 0.3 ? -1 : rnd() * 25, hh = 5 + rnd() * 20, lt = [rnd() * 0.7, 0, 0];
+    if (F.treeStands(cutAt, hh, lt) !== P.treeStandsJS(cutAt, hh, lt)) worst = 1;
   }
-  check(worst < 2e-4, `1. the JS twins are the shader's rules (tiltTurn, tiltAt, gustBend, treeChar, treeGone): the worst difference ${worst.toExponential(2)}`);
+  check(worst < 2e-4, `1. the JS twins are the shader's rules (tiltTurn, tiltAt, gustBend, treeChar, treeGone, leanTilt, treeStands): the worst difference ${worst.toExponential(2)}`);
 }
 
 // ---- 2. gone ----------------------------------------------------------------------------------------
@@ -201,6 +215,27 @@ let seed = 4242; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 21474
     `6. cut at ${cutT.dmg[3].toFixed(2)} m: a vertex 5 m up is thrown away (${cutD(cutT, 5).toFixed(2)} m over), one 1 m up kept, an uncut tree whole; both passes discard at the edge; the far forest's pictures end at the cut with their picture cut, not squashed`);
 }
 
+// ---- 6b. a tree cut through or laid over: no solid, its pictures draw it, by one rule near and far ----
+{
+  // A far-list tree 60 to 240 m off looked down on from where its solid has taken over (its pictures
+  // drawn in): cut low (a stump), cut through its crown, or laid over, it has no solid and its upright
+  // pictures draw it out to EDGE1, as with no solids at all, and as the far forest draws it beyond the
+  // line. (With its pictures drawn in for a solid the powers' line then threw out, it was nothing.)
+  const lines = shaderLines(vert); let ok = true, wholeOk = true; const seen = [];
+  for (const iF of [1, 1.25]) for (const downT of [0.66, 0.75, 0.85, 0.9]) {
+    const v = { iF, downT, footLen: 150, gone: 0, flower: -1, uSolid: 1, height: 20 };
+    const whole = lines(v), none = lines({ ...v, uSolid: 0 }), stump = lines({ ...v, cut: 3 }), crown = lines({ ...v, cut: 17 }), lying = lines({ ...v, lean: 0.8 }), tip = lines({ ...v, cut: 19.9 });
+    for (const c of [stump, crown, lying]) if (!(c.solidG === 0 && c.grow === 0 && Math.abs(c.edge - none.edge) < 1e-12 && !c.whole)) ok = false;
+    if (!(whole.whole && tip.whole && tip.solidG === whole.solidG)) wholeOk = false;
+    if (downT === 0.75) seen.push(`a ${iF === 1 ? 'fir' : 'broadleaf'} ${(Math.asin(downT) / RAD).toFixed(0)} degrees down: its pictures ${whole.edge.toFixed(2)} wide whole, ${stump.edge.toFixed(2)} a stump`);
+  }
+  const cull = vert.split('\n').map((l) => l.trim()).find((l) => /^treeCull = treeCull \|\| iA\.w <= 0\.0/.test(l)) || '';
+  // (the far forest asks the same rule with the same numbers: its cut as metres up the tree, its lean)
+  const farRule = farSrc.includes('bool upright = treeStands(tCutM, iA.w, tLean);') && farSrc.includes('tCutM = da.w; }') && farSrc.includes('${TREE_POWER_GLSL}');
+  check(ok && wholeOk && cull.includes('(aCrown.z > 2.5 || iF > 1.5) && !treeWhole') && vert.includes('treeWhole = treeStands(treeDmg.w, h, treeLean);') && farRule,
+    `6b. a far-list tree cut low, cut through its crown or laid over has no solid and its pictures draw it out to EDGE1, as the far forest's beyond the line (${ok}; ${seen.join('; ')}); a tree whole or cut only at its tip keeps its solid (${wholeOk}); near and far ask one rule, treeStands (${farRule})`);
+}
+
 // ---- 7. the fine tile's rule while the powers turn trees ----------------------------------------------
 {
   const { trees } = makeTrees({});
@@ -266,16 +301,42 @@ const gcd = (a, b) => R * Math.acos(Math.min(1, dot(a, b) / (len(a) * len(b))));
   const keys = home.map((t) => t.at.map((v) => Math.round(v * 10)).join(',')), unique = new Set(keys).size, homeFar = home.filter((t) => t.far).length, awayFar = away.filter((t) => t.far).length;
   check(home.length > 20 && unique === keys.length && homeFar === 0 && awayFar === ex.n && away.length === ex.n,
     `8. treesIn with a far tile: over a loaded block ${home.length} trees, ${keys.length - unique} counted twice, ${homeFar} taken from the tile; 1 km off, beyond the loaded blocks, the tile's own ${awayFar} of ${ex.n}`);
+  // 8e. what the map did to each tree, as the shaders read it: burnt, cut (a stump), laid over
+  // (a damage map's JS twin painted by place: west of -25 m burnt and laid over eastward, east of 25 m cut at 3 m)
+  const ground = W.up.toArray().map((v) => v * R), plane = (p) => { const d = sub(p, P0); return [dot(d, E), dot(d, N)]; };
+  const mapPaint = (x) => (x < -25 ? { burn: 1, lean: 0.8, leanE: 1, leanN: 0 } : x > 25 ? { cut: 3 } : {});
+  // (its numbers in the map's bytes, as the real twin reads them and the shader does)
+  trees.damage = { E, N, sample(p, out = {}) { const [x, y] = plane(p); Object.assign(out, { burn: 0, gone: 0, heat: 0, cut: -1, leanE: 0, leanN: 0, lean: 0, press: 0 }, mapPaint(x, y)); out.leanE = byte(0.5 + 0.5 * out.leanE) * 2 - 1; out.leanN = byte(0.5 + 0.5 * out.leanN) * 2 - 1; out.lean = byte(out.lean); return out; } };
+  const got8 = trees.treesIn({ at: ground, r: 60 }); trees.damage = null;
+  if (BREAK === 'marks') for (const t of got8) { t.cut = -1; t.lean = [0, 0, 0]; }
+  F = shader([]); paint = mapPaint;
+  let burnt8 = 0, cut8 = 0, lean8 = 0, plain8 = 0, bad8 = 0;
+  for (const t of got8) {
+    const x = plane(t.at)[0], foot = sub(t.at, CAM), pw = powers(foot, t.own, t.height);
+    if (x < -25) { if (Math.abs(t.burnt - P.treeCharJS(1, t.own)) < 1e-9 && len(sub(t.lean, pw.lean)) < 2e-3 && len(t.lean) > 0.9 && t.cut === -1) lean8++; else bad8++; burnt8 += t.burnt > 0.99 ? 1 : 0; }
+    else if (x > 25) { if (t.cut === 3 && len(t.lean) === 0 && t.burnt === 0) cut8++; else bad8++; }
+    else if (t.cut === -1 && len(t.lean) === 0 && t.burnt === 0) plain8++; else bad8++;
+  }
+  paint = () => ({});
+  check(lean8 > 10 && cut8 > 10 && plain8 > 10 && bad8 === 0 && burnt8 > 10,
+    `8. treesIn says what the map did to each tree, as the shaders read it: ${lean8} burnt and laid over (the turn of TREE_VERT's leanTilt), ${cut8} cut at 3 m, ${plain8} untouched; ${bad8} wrong`);
 }
 {
   // 9. remove
   const C = add(W.up.toArray().map((v) => v * R), E, 15), five = trees.treesIn({ at: C, r: 12 }).slice(0, 5).map((t) => ({ ...t, at: t.at.slice() }));
   // (how many makes draw a tree standing at p: a close or near list's as long as it is not taken out, a far list's by the shader's cut)
   const standing = (p) => { let n = 0; const A = trees.anchor; for (const s of trees.sets.flat(2)) for (let i = 0; i < s.count; i++) { const I = s.iA.array; if (Math.hypot(A.x + I[4 * i] - p[0], A.y + I[4 * i + 1] - p[1], A.z + I[4 * i + 2] - p[2]) < 0.3 && (s.lod === 2 ? !culled(trees, s, i) : I[4 * i + 3] > 0)) n++; } return n; };
-  const before = five.map((t) => standing(t.at));
+  const before = five.map((t) => standing(t.at)), listed = (trees._list || []).slice();
   trees.remove(five);
   trees.update(rig, 265, 0.05);
   const after = five.map((t) => standing(t.at));
+  // (the close and near lists are made again every few metres from the list the whole was made of:
+  // a walk of 6 to 18 m, no whole list made again; they stay out of every list made on the way)
+  if (BREAK === 'fine') trees._list = listed;
+  const walk = []; let fined = 0;
+  for (const m of [6, 12, 18, 24]) { place(m, 0, 1.7); const f0 = trees.fineAt.clone(), b0 = trees.builtAt.clone(); trees.update(rig, 265, 0.05 + m * 1e-3); if (!trees.fineAt.equals(f0) && trees.builtAt.equals(b0)) fined++; walk.push(five.reduce((n, t) => n + standing(t.at), 0)); }
+  place(0, 0, 1.7);
+  check(fined === 4 && walk.every((n) => n === 0), `9. five trees taken out stay out of the close and near lists made again ${fined} times on a walk of 24 m (standing at each: ${walk.join(' ')})`);
   trees.dirty = true; trees.update(rig, 265, 0.1);
   if (BREAK === 'removed') { trees.removed.clear(); trees.dirty = true; trees.update(rig, 265, 0.15); }
   const rebuilt = five.map((t) => standing(t.at)), again = trees.treesIn({ at: C, r: 12 }), back = again.filter((t) => five.some((f) => len(sub(f.at, t.at)) < 0.3)).length;
@@ -294,6 +355,27 @@ const gcd = (a, b) => R * Math.acos(Math.min(1, dot(a, b) / (len(a) * len(b))));
   for (const [k, b] of W.blocks) trees.blocks.set(k, b); trees.serial = terrain.coverSerial * 100000 + terrain.ringSerial; trees.atlasReady = true; trees.update(rig, 265, 0.25);
   check(before.every((n) => n >= 1) && after.every((n) => n === 0) && rebuilt.every((n) => n === 0) && back === 0 && was === 1 && flagged === 0 && refilled === 0 && elsewhere === 0 && kept === 6,
     `9. remove: five trees standing (${before.join(' ')}) are gone the next frame (${after.join(' ')}) and stay gone when the lists are made again (${rebuilt.join(' ')}), and from treesIn (${back}); a far tile's tree flagged in place (${was} -> ${flagged}) and left out of the next fill (${refilled}); another world's record is its own (${elsewhere}, back home ${kept})`);
+  // 9b. the ground reshaped under trees taken out (a crater dug where they were thrown from): their
+  // blocks are worked out again and every site comes back on the new ground, metres lower. The record
+  // keeps them out all the same (by direction): from the lists, treesIn and a far tile.
+  if (BREAK === 'siteset') trees.removed._k = () => 1;
+  const C2 = add(W.up.toArray().map((v) => v * R), N, 40), round = trees.treesIn({ at: C2, r: 10 }).slice(0, 5).map((t) => ({ ...t, at: t.at.slice(), up: t.up.slice() }));
+  const four = round.slice(0, 4), fifth = round[4];
+  trees.remove(four); trees.update(rig, 265, 0.3);
+  const DROP = 3, lower = (o, T, n) => { const T2 = T.slice(); for (let q = 0; q < n * 10; q += 10) { const x = o[0] + T2[q], y = o[1] + T2[q + 1], z = o[2] + T2[q + 2], l = Math.hypot(x, y, z); T2[q] -= DROP * x / l; T2[q + 1] -= DROP * y / l; T2[q + 2] -= DROP * z / l; } return T2; };
+  for (const [k, b] of W.blocks) trees.blocks.set(k, { ...b, trees: lower(b.origin, b.trees, b.count) });
+  trees.dirty = true; trees.update(rig, 265, 0.35);
+  const sunk = four.map((t) => add(t.at, t.up, -DROP)), sunkStanding = sunk.map((p) => standing(p)), control = standing(add(fifth.at, fifth.up, -DROP));
+  const sunkIn = trees.treesIn({ at: C2, r: 10 }).filter((t) => sunk.some((p) => len(sub(p, t.at)) < 0.3)).length;
+  // (and a site 0.6 m along the ground from one taken out is not taken for it)
+  const neighbour = trees.removed.has(...add(sunk[0], E, 0.6));
+  // the far tile's tree taken out above, its ground 3 m lower too
+  const data0 = tile.data; tile.data = lower([tile.origin.x, tile.origin.y, tile.origin.z], data0, tile.have); fill();
+  const farSunk = inTile(add(far1, far1.map((v) => v / len(far1)), -DROP)); tile.data = data0;
+  if (BREAK === 'siteset') delete trees.removed._k;
+  for (const [k, b] of W.blocks) trees.blocks.set(k, b); trees.dirty = true; trees.update(rig, 265, 0.4);
+  check(four.length === 4 && control >= 1 && sunkStanding.every((n) => n === 0) && sunkIn === 0 && farSunk === 0 && !neighbour,
+    `9. the ground reshaped ${DROP} m lower under four trees taken out: the same sites put back on it stay out of the lists (${sunkStanding.join(' ')}; a tree not taken out there stands: ${control}), treesIn (${sunkIn}) and a far tile (${farSunk}); a site 0.6 m from one is not taken for it (${neighbour})`);
 }
 {
   // 10. the debris make
@@ -334,6 +416,41 @@ const gcd = (a, b) => R * Math.acos(Math.min(1, dot(a, b) / (len(a) * len(b))));
   for (let i = 0; i < 50; i++) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), rnd() * 6), v = [rnd() * 20, rnd() * 20, rnd() * 20]; qw = Math.max(qw, len(sub(qg.qTurn([q.x, q.y, q.z, q.w], v), qTurnJS([q.x, q.y, q.z, q.w], v)))); }
   check(qLine && qw < 1e-4, `10. the shader's quaternion turn is its twin's (${qw.toExponential(1)} m)`);
   D.clear();
+}
+{
+  // 10b. the debris make, frame by frame: the place it is measured from taken again in the frame a
+  // tree is thrown (after the trees' update has said where it is from the camera); its buffers
+  // handed over between frames, only the moving ones as it moves; what the map did to it kept
+  const D = trees.debris, round = trees.treesIn({ at: add(W.up.toArray().map((v) => v * R), N, -30), r: 15 }), ta = round[0], tb = { ...round[1], at: round[1].at.slice() };
+  if (BREAK === 'anchor') { const a = D._anchor.bind(D); D._anchor = (p) => { const keep = D.shared.uAnchorRel.value.clone(); a(p); D.shared.uAnchorRel.value.copy(keep); }; }
+  if (BREAK === 'upload') D._touch = function (m) { m.geo.instanceCount = m.count; m.mesh.visible = m.count > 0; for (const a of m.all) a.needsUpdate = true; };
+  if (BREAK === 'burnt') D.burnt0 = new Proxy({}, { get: () => 0, set: () => true });
+  let proxied = false, flushes = 0;
+  setUploadRenderer({ render: (scene) => { flushes++; proxied = D.sets.every((m) => scene.children.some((c) => c.geometry === m.geo)); } });
+  flushUploads();
+  // a tree thrown and let go (the pool empty, its anchor where it was), then a frame 1 km on in which another is thrown
+  const cam0 = rig.pos.clone(); D.update(cam0); D.remove(D.add(ta, { keep: true }));
+  const cam1 = cam0.clone().addScaledVector(new THREE.Vector3(...E), 1000); D.update(cam1);
+  const hb = D.add(tb, { keep: true }), mb = D.sets[D.setOf[hb]], ib = D.where[hb], Ab = mb.iA.array, rel = D.shared.uAnchorRel.value;
+  const drawnRel = [rel.x + Ab[4 * ib], rel.y + Ab[4 * ib + 1], rel.z + Ab[4 * ib + 2]], wantRel = sub(tb.at, cam1.toArray()), errRel = len(sub(drawnRel, wantRel));
+  const upAdd = flushUploads() && proxied;
+  // moved (burnt and heat given): the place, the turn and iK go up, not the other four
+  const vers = () => [mb.iA, mb.iB, mb.iC, mb.iD, mb.iE, mb.iQ, mb.iK].map((a) => a.version);
+  const v0 = vers(); D.set(hb, add(tb.at, U, 2), [0, 0, 0, 1], 0.2, 0.1); const v1 = vers();
+  const movedOnly = v1[0] > v0[0] && v1[5] > v0[5] && v1[6] > v0[6] && v1[1] === v0[1] && v1[2] === v0[2] && v1[3] === v0[3] && v1[4] === v0[4], upSet = flushUploads(), upIdle = flushUploads();
+  D.clear();
+  // what the map did: a charred tree thrown by a power that does not burn it stays charred as it flies;
+  // a tree the map cut is thrown as its stump
+  D.update(cam0);
+  const charred = { ...ta, at: ta.at.slice(), burnt: 0.9 }, hc = D.add(charred, { burnt: 0, keep: true }), mc = D.sets[D.setOf[hc]], Kc = () => mc.iK.array[4 * D.where[hc] + 2];
+  const atAdd = Kc(); D.set(hc, charred.at, null, 0); const atSet0 = Kc(); D.set(hc, charred.at, null, 1); const atSet1 = Kc();
+  const stumpT = { ...tb, at: tb.at.slice(), cut: 3 }, hs = D.add(stumpT, { keep: true }), ms = D.sets[D.setOf[hs]], Ks = ms.iK.array, is = D.where[hs];
+  const stump = Ks[4 * is] === 3 && Ks[4 * is + 1] === -1;
+  D.clear();
+  if (BREAK === 'burnt') delete D.burnt0;
+  check(errRel < 1e-3, `10. a tree thrown in the frame the place the thrown trees are measured from is taken again 1 km on is drawn where it stands (${errRel.toFixed(4)} m off)`);
+  check(upAdd && movedOnly && upSet && !upIdle && flushes >= 2, `10. the thrown trees' buffers are handed over between frames, by the powers' upload (fx/particles.js: ${upAdd}, ${upSet}; nothing when nothing changed: ${!upIdle}); moved, only the place, the turn and iK go up (${movedOnly})`);
+  check(Math.abs(atAdd - 0.9) < 1e-6 && Math.abs(atSet0 - 0.9) < 1e-6 && atSet1 === 1 && stump, `10. a charred tree thrown by a power that does not burn stays charred (${atAdd.toFixed(2)} thrown, ${atSet0.toFixed(2)} as it flies, ${atSet1.toFixed(2)} burning); a tree the map cut flies as its stump (${stump})`);
 }
 {
   // 11. the ground reshaped: only the blocks it touched, the lists made again once
@@ -380,6 +497,38 @@ const gcd = (a, b) => R * Math.acos(Math.min(1, dot(a, b) / (len(a) * len(b))));
   far.scars = null; const noRecord = ask(); DAMAGE_UNIFORMS.uDmgO.value.w = 0;
   check(!none && !farLean && !nearBurn && nearLean && !cleared && gust && noRecord,
     `13. the fine tile counts by the turned reach with a ring of wind laying trees over that reaches the traveller (${nearLean}), a gust near (${gust}), or anything in the map when the record is not handed over (${noRecord}); not with nothing (${none}), a lean 4 km off (${farLean}), a burn near (${nearBurn}) or the record cleared (${cleared})`);
+}
+{
+  // 14. the near trees read the damage map (uPowerTrees.w) and the powers' winds (.x) only on a frame
+  // something of the powers comes within their reach (Trees._powersRead, at the frame's first draw of
+  // one: the materials' onBeforeRender), and never miss a tree that a mark or a gust reaches
+  const sc = new Scars(); far.scars = sc; const ground = W.up.toArray().map((v) => v * R), u = trees.shared.uPowerTrees.value, reach = trees.reach;
+  if (BREAK === 'read') trees._powersRead = function () { this.shared.uPowerTrees.value.x = 0; this.shared.uPowerTrees.value.w = 0; };
+  const ask = () => { trees.frame++; trees.material.onBeforeRender(); return `${u.x}${u.w}`; };
+  DAMAGE_UNIFORMS.uDmgO.value.w = 0; setGusts([], rig.pos); const none = ask();
+  DAMAGE_UNIFORMS.uDmgO.value.w = 1; sc.mark({ shape: 'disc', at: add(ground, E, 5000), r: 80, burn: 1 }); const far5 = ask();
+  sc.mark({ shape: 'disc', at: add(ground, E, reach + 45), r: 10, burn: 1 }); const edge = ask();
+  trees.powersOff = true; const off = ask(); trees.powersOff = false;
+  sc.clear(); setGusts([{ at: add(ground, N, reach + 30), radius: 50, mode: 'swirl', axis: U, speed: 40 }], rig.pos); const gust = ask();
+  setGusts([{ at: add(ground, N, 2500), radius: 50, mode: 'swirl', axis: U, speed: 40 }], rig.pos); const gustFar = ask(); setGusts([], rig.pos);
+  far.scars = null; const noRecord = ask(); far.scars = sc;
+  // never missing a tree: discs anywhere round the eye; whenever one reaches the foot of a tree drawn
+  // (within the reach of the eye; by its whole edge and the wide map's two texels) the map is read
+  let missed = 0, read = 0, discs = 0; const feet = allTrees().filter((p) => len(sub(p, rig.pos.toArray())) < reach);
+  for (let i = 0; i < 150; i++) {
+    sc.clear(); const a = rnd() * 6.283, d = rnd() * (reach + 200), r = 3 + rnd() * 60, at = add(add(ground, E, d * Math.cos(a)), N, d * Math.sin(a));
+    sc.mark({ shape: 'disc', at, r, burn: 1 }); const on = ask()[1] === '1'; discs++;
+    if (on) read++; else if (feet.some((p) => gcd(p, at) < r + 2 + 32)) missed++;
+  }
+  sc.clear(); DAMAGE_UNIFORMS.uDmgO.value.w = 0;
+  // and the shader: with .w at 0 nothing of the map is read (a burnt place draws its trees green), at 1 it is
+  F = shader([], [0, 1, 1, 0]); paint = () => ({ burn: 1, lean: 1, leanE: 1, leanN: 0 }); DAMAGE_UNIFORMS.uDmgO.value.w = 1;
+  const skip = powers(footAt(10, 0)); F = shader([], [1, 1, 1, 1]); const readIt = powers(footAt(10, 0)); paint = () => ({}); DAMAGE_UNIFORMS.uDmgO.value.w = 0;
+  const shaderOk = skip.dmg[0] === 0 && len(skip.lean) === 0 && readIt.dmg[0] > 0.99 && len(readIt.lean) > 1;
+  if (BREAK === 'read') delete trees._powersRead;
+  u.set(1, 1, 1, 1);
+  check(reach > 100 && none === '00' && far5 === '00' && edge === '01' && off === '00' && gust === '10' && gustFar === '00' && noRecord === '01' && missed === 0 && read > 20 && read < discs && shaderOk && trees.depthMaterial.onBeforeRender === trees.material.onBeforeRender,
+    `14. the near trees read the map and the winds (x, w) only when something reaches them: nothing ${none}, a burn 5 km off ${far5}, one just outside the ${reach.toFixed(0)} m reach ${edge}, under the cost test's switch ${off}, a gust near ${gust} and 2.5 km off ${gustFar}, anything when the record is not handed over ${noRecord}; of ${discs} discs round the eye ${read} read and ${missed} missed a tree they reach; the shader reads nothing at 0 (${shaderOk})`);
 }
 console.log(failed ? `trees-damage-test: ${failed} FAILED` : 'trees-damage-test: all passed');
 process.exit(failed ? 1 : 0);

@@ -177,12 +177,14 @@ if (g) {
     const unread = run({ B: [255, 128, 0, 255], pow: [1, 1, 0, 0] }).powerBend(rel, 0.5);
     check(unread[2] === 0, 'no mark presses grass (uGrassPow.w 0): the B layer is not read');
     {
-      const gp = new Grass(terrain, shared.uWind), rec = { w: {}, marks: [{ id: 1, shape: 'disc', burn: 1 }], markSerial: 1 };
+      const at0 = pointAt(0, 0, 0), here = new THREE.Vector3(...pointAt(0, 0, 1.7));
+      const gp = new Grass(terrain, shared.uWind), rec = { w: {}, marks: [{ id: 1, shape: 'disc', at: at0, r: 20, burn: 1, t0: 0 }], markSerial: 1, clock: 0 };
       gp.damage = { scars: rec };
-      const a = gp._pressing(); rec.marks.push({ id: 2, shape: 'disc', press: { amount: 0.8 } }); rec.markSerial++;
-      const b = gp._pressing(); rec.marks.length = 1; rec.markSerial++;
-      const c = gp._pressing(); gp.damage = null;
-      check(a === 0 && b === 1 && c === 0 && gp._pressing() === 1, `the grass reads the B layer while the record has a mark that presses grass (${a}, ${b}, ${c}), and without a record (${gp._pressing()})`);
+      const pressed = () => { gp._powersNear(here, 1.7); return gp._powB; };
+      const a = pressed(); rec.marks.push({ id: 2, shape: 'disc', at: at0, r: 20, press: { amount: 0.8 }, t0: 0 }); rec.markSerial++;
+      const b = pressed(); rec.marks.length = 1; rec.markSerial++;
+      const c = pressed(); gp.damage = null;
+      check(a === 0 && b === 1 && c === 0 && pressed() === 1, `the grass reads the B layer while the record has a mark that presses grass (${a}, ${b}, ${c}), and without a record (${pressed()})`);
     }
     // (a gust along the north at 30 m/s, round the place)
     const gu = gustsOf([{ at: [rel[0], rel[1], rel[2]], radius: 200, axis: [0, 1, 0], mode: 'along', speed: 30 }]);
@@ -269,6 +271,43 @@ if (g) {
 }
 
 // =================================================================================================
+// 3b. the grass reads the damage map only while a mark or a gust can reach what it draws, and its
+// B layer only while a press there is still pressing (press.heal)
+{
+  const rig = { agl: 1.7, pos: new THREE.Vector3(), localUp: [0, 0, 1] };
+  const p0 = pointAt(0, 0, land(0, 0) + 1.7); rig.pos.set(p0[0], p0[1], p0[2]);
+  const renderer = { getDrawingBufferSize: (v) => v.set(1100, 515), initTexture() {} };
+  const gr = new Grass(terrain, shared.uWind);
+  gr.setWorld({ life: { grass: { below: 80, mid: 220 } }, surface: {} });
+  gr.eager = true;
+  const marks = [], sc = { w: {}, marks, markSerial: 1, clock: 100 };
+  gr.damage = { scars: sc, sample: (p, o = {}) => o };
+  const drawnWas = DAMAGE_UNIFORMS.uDmgO.value.w; DAMAGE_UNIFORMS.uDmgO.value.w = 1;     // (the map holds something, somewhere)
+  setGusts([], rig.pos);         // (no gust, as the powers write it every frame: the uniforms start as Vector4())
+  const pow = () => { gr.update(rig, 1 / 30, renderer); const v = gr.shared.uGrassPow.value; return [v.x, v.w]; };
+  const add = (m) => { marks.push({ id: marks.length + 1, edge: 2, grow: 0, heal: 0, t0: 90, ...m }); sc.markSerial++; };
+  const r0 = pow();
+  add({ shape: 'disc', at: pointAt(5000, 0, 0), r: 300, burn: 1 });
+  const r1 = pow();
+  add({ shape: 'disc', at: pointAt(250, 100, 0), r: 120, burn: 1 });
+  const r2 = pow();
+  add({ shape: 'cone', at: pointAt(-60, 0, 0), dir: [1, 0, 0], reach: 80, half: 0.5, press: { mode: 'out', amount: 0.9, heal: 20 } });
+  const r3 = pow();
+  sc.clock = 115; const r4 = pow();
+  sc.clock = 100; marks.length = 0; sc.markSerial++;
+  setGusts([{ at: [rig.pos.x + 300, rig.pos.y, rig.pos.z], radius: 200, axis: null, mode: 'out', speed: 20 }], rig.pos);
+  const r5 = pow();
+  setGusts([], rig.pos);
+  const r6 = pow();
+  add({ shape: 'disc', at: pointAt(20, 0, 0), r: 50, gone: 1 }); gr.powersOff = true;
+  const r7 = pow(); gr.powersOff = false;
+  DAMAGE_UNIFORMS.uDmgO.value.w = drawnWas;
+  const s = (r) => r.join('/');
+  check(r0[0] === 0 && r1[0] === 0 && r2[0] === 1 && r2[1] === 0 && r3[0] === 1 && r3[1] === 1 && r4[1] === 0 && r5[0] === 1 && r6[0] === 0 && r7[0] === 0,
+    `the grass reads the map only with a mark or a gust in its reach (read/pressed: nothing ${s(r0)}, a burn 5 km off ${s(r1)}, a burn 250 m off ${s(r2)}, a press there ${s(r3)}, the press risen again ${s(r4)}, a gust ${s(r5)}, gone by ${s(r6)}, the cost test's switch ${s(r7)})`);
+}
+
+// =================================================================================================
 // 4. the rocks: none where the map says gone; rocksIn and take
 // A damage map's stand-in: a disc of `gone` round a place, and its record of marks (the scars' shape)
 function damageOf(marks) {
@@ -313,6 +352,17 @@ function damageOf(marks) {
   let back = 0; for (let i = 0; i < rocks.count; i++) for (const t of took) if (Math.hypot(rocks.anchor.x + rocks.aOffset.getX(i) - t.at[0], rocks.anchor.y + rocks.aOffset.getY(i) - t.at[1], rocks.anchor.z + rocks.aOffset.getZ(i) - t.at[2]) < 0.05) back++;
   check(back === 0, `take(): the rocks a power has taken up are not scattered again (${back} back)`);
   check(new RockHurt().gone(null, 0, 0, 0, 0.5) === false, 'no damage map: no rock is gone');
+  // the shaders read the map only while a mark that takes things away reaches the rocks
+  {
+    const readNear = rocks.powRead.value;
+    const r2 = new Rocks(world, hs); r2.damage = damageOf([{ id: 1, shape: 'disc', at: pointAt(4000, 0, land(4000, 0)), r: 60, gone: 1, edge: 0 }]);
+    r2.update(rig, [0, 0, 1], 0.0046, workers);
+    const readFar = r2.powRead.value;
+    r2.damage = dm; r2.update(rig, [0, 0, 1], 0.0046, workers); const readNow = r2.powRead.value;
+    r2.powersOff = true; r2.update(rig, [0, 0, 1], 0.0046, workers); const readOff = r2.powRead.value;
+    r2.powersOff = false;
+    check(readNear === 1 && readFar === 0 && readNow === 1 && readOff === 0 && !r2.powersOff, `near rocks read the map only with a mark that takes things away in their reach (a mark 30 m off: ${readNear}, 4 km off: ${readFar}, then near: ${readNow}, the cost test's switch: ${readOff})`);
+  }
 
   // -- the far rocks: a field of blocks as tiles that have arrived (scripts/shadow-fine-rocks-test.mjs), a mark that takes them away
   const fterrain = { shared: new Proxy({}, { get: () => ({ value: null }) }), workers: { idle: 0, run: () => null }, wanted: [], coverSerial: 1, ringSerial: 1, tint: null, epoch: 1, deformSerial: 0, deformedSince: () => false };
@@ -348,6 +398,16 @@ function damageOf(marks) {
     check(!far.busy || far.asked > 0 || far.missing > 0, 'far rocks: not busy once filled again');
     const ff = far.rocksIn({ at: pointAt(-30, 20, land(-30, 20)), r: 90 });
     check(ff.length > 3 && ff.every((r) => r.far && !inF(...r.at)), `far rocks: rocksIn finds ${ff.length} in a disc, none where the map says gone`);
+    // their shaders read the map tile by tile: only a tile a mark that takes things away reaches
+    // (set as the tile's meshes are drawn), not one with the marks kilometres off, not under the cost test's switch
+    const readOf = (m) => { far.powRead.value = -1; m.onBeforeRender(null, null, camera, m.geometry, m.material, null); return far.powRead.value; };
+    const nearRead = [readOf(slot.mesh), readOf(slot.shade)];
+    far.damage = damageOf([{ id: 2, shape: 'disc', at: pointAt(5000, 0, land(5000, 0)), r: 40, gone: 1, edge: 0 }]);
+    for (let f = 0; f < 3; f++) { far.frame += 10; far.update(frig, [up.x, up.y, up.z], 0.0046); }
+    const farRead = [readOf(slot.mesh), readOf(slot.shade)];
+    far.damage = damageOf([{ id: 3, shape: 'disc', at: fhole, r: 40, gone: 1, edge: 0 }]); far.update(frig, [up.x, up.y, up.z], 0.0046);
+    far.powersOff = true; const offRead = readOf(slot.mesh); far.powersOff = false;
+    check(nearRead.join() === '1,1' && farRead.join() === '0,0' && offRead === 0 && !far.powersOff, `far rocks read the map only in a tile a mark that takes things away reaches (a mark in the tile: ${nearRead.join('/')}, 5 km off: ${farRead.join('/')}, the cost test's switch: ${offRead})`);
   }
 }
 

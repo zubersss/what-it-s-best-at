@@ -246,6 +246,8 @@ export class FarRocks {
       for (const name in this.casterAt) geo.setAttribute(name, this.casterAt[name]);
       geo.instanceCount = 0;
       this.caster = new THREE.Mesh(geo, this.depthMaterial); this.caster.frustumCulled = false;
+      // (the map read for them only while a mark that takes things away is within the shadow map's reach: update)
+      this.caster.onBeforeRender = (r, sc, cam, g, mat) => this._readFor(this._casterRead, mat);
       this.casterAnchor = new THREE.Vector3(); this.casterDirty = true; this.casterAt0 = 0;
     }
     this.frame = 0; this.asked = 0; this.missing = 0; this.fraction = 1; this.count = 0; this.drawn = [0, 0]; this.triangles = 0;
@@ -255,12 +257,29 @@ export class FarRocks {
     // over), the places they have taken rocks from (rocks.js RockHurt), the ground's shape as last
     // seen (terrain.deformSerial).
     this.damage = null; this.hurt = new RockHurt(); this._defSeen = null; this.hurtFills = 0;
+    this._powOff = false; this._casterRead = true; this._castCh = -1; this._castOff = null; this._castAt = new THREE.Vector3(Infinity, 0, 0);
     this.setWorld(world);
   }
 
   // The cost test's switch: the damage map not read (docs/briefs/powers.md).
-  set powersOff(v) { this.powRead.value = v ? 0 : 1; }
-  get powersOff() { return this.powRead.value === 0; }
+  set powersOff(v) { this._powOff = !!v; }
+  get powersOff() { return this._powOff; }
+
+  // The shaders read the damage map for a tile's rocks only where a mark that takes things away
+  // reaches the tile (taken again when those marks change, or the tile is filled anew). One uniform
+  // (uPowRead) the tiles share, set as each tile's meshes are drawn (onBeforeRender), and sent again
+  // only when it changes from one to the next. (Without the record handed over: read, as the map
+  // may hold anything.)
+  _reads(b) {
+    if (this._powOff || !b) return false;
+    if (!b.center || !this.damage?.scars?.marks) return true;
+    if (b.readCh !== this.hurt.changes || b.readOf !== b.center) { b.readCh = this.hurt.changes; b.readOf = b.center; b.read = this.hurt.marksNear(b.center, b.radius + 2); }
+    return b.read;
+  }
+  _readFor(on, material) {
+    const v = on ? 1 : 0;
+    if (this.powRead.value !== v) { this.powRead.value = v; if (material) material.uniformsNeedUpdate = true; }
+  }
 
   // Whether rock i of tile b is gone (the powers have left nothing standing there, or taken it up).
   _gone(b, i) {
@@ -355,7 +374,9 @@ export class FarRocks {
         const shade = new THREE.Mesh(sg, this.shadowMaterial);
         shade.visible = false; shade.renderOrder = 2;            // after the ground it lies on
         this.group.add(shade);
-        this.slots.push({ li, cap, at, mesh, shade, tile: null });
+        const slot = { li, cap, at, mesh, shade, tile: null };
+        mesh.onBeforeRender = shade.onBeforeRender = (r, sc, cam, g, mat) => this._readFor(this._reads(slot.tile), mat);
+        this.slots.push(slot);
       }
     }
 
@@ -489,6 +510,13 @@ export class FarRocks {
     this.ask();
     this._refreshVis();
     this._powers();
+    // (the casters, near the eye: the map read for them only while a mark that takes things away is
+    // within the shadow map's reach; looked at again when those marks change or the traveller has gone 20 m)
+    const known = !!this.damage?.scars?.marks;
+    if (this._castCh !== this.hurt.changes || this._castOff !== this._powOff || this._castKnown !== known || this._castAt.distanceToSquared(p) > 400) {
+      this._castCh = this.hurt.changes; this._castOff = this._powOff; this._castKnown = known; this._castAt.copy(p);
+      this._casterRead = !this._powOff && (!known || this.hurt.marksNear(p, CONFIG.NEAR_SHADOW_RADIUS * 1.6 + 30));
+    }
     // tiles left far behind are let go (their slots are free for others at once)
     if (this.frame % 120 === 0) for (const [k, b] of this.tiles) if (this.frame - b.used > 300 && !b.asking) { if (b.slot) this._free(b.slot); this.tiles.delete(k); }
     // what each tile draws from here: its rocks are largest first, so the first so-many

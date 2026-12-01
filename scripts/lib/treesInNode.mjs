@@ -59,8 +59,10 @@ export function makeTrees({ R = 250000, lat = -48.5, lon = 49, spacing = 7, day 
 // text: TREE_VERT (or a copy with a fault put in). Returns far(v): what the shader makes of a
 // far-list instance, v = { iF (1 or 1.25 its pictures, 2 or 2.25 its solid), downT (the sine of
 // the angle its crown is looked down at), footLen (m from the eye), gone (iB.w), flower (iE.w),
-// uSolid }: { solidG, edge (its upright pictures' width), rose (its crown top's), grow (how
-// much of its size the solid has) }. Throws when a line it needs is not there: teach it.
+// uSolid, and what the powers did: cut (m up the tree, -1 or none: not cut), lean (rad: laid over),
+// height (m, 20 if not given) }: { solidG, edge (its upright pictures' width), rose (its crown
+// top's), grow (how much of its size the solid has), whole (it stands whole: treeStands) }. Throws
+// when a line it needs is not there: teach it.
 export function shaderLines(text = TREE_VERT) {
   // (the picture's variant: the shadow pass's branches out)
   const pic = text.replace(/#ifdef TREE_DEPTH\n([\s\S]*?)#endif/g, (m, inner) => { const k = inner.indexOf('#else\n'); return k < 0 ? '' : inner.slice(k + 6); });
@@ -73,17 +75,23 @@ export function shaderLines(text = TREE_VERT) {
   const downLine = need(/^float downT = /, 'downT'); if (!downLine.includes(DOWN)) throw new Error('TREE_VERT measures the angle a tree is looked down at another way now: teach scripts/lib/treesInNode.mjs');
   const roseLine = need(/^if \(aCrown\.z > 2\.5 && !solidMake\) p\.xz \*= /, "the crown top's width"), growLine = need(/^if \(solidMake && aLeaf > 0\.5\) p = mix\(aCrown, p, /, "the solid's growth");
   const cross = [...text.matchAll(/float (solidGrow|cardKeep)\(float g\) \{ return ([^;]+); \}/g)].map((m) => `const ${m[1]} = (g) => ${m[2]};`).join('\n');
+  // (whether the tree stands whole, by the powers' rule: life/treePowers.js treeStands, asked in treePowers with the map's cut and lean)
+  const stands = text.match(/bool treeStands\(float cut, float h, vec3 lean\) \{ return ([^;]+); \}/), wholeLine = lines.find((x) => /^treeWhole = treeStands\(/.test(x));
+  if (!stands !== !wholeLine) throw new Error('TREE_VERT has treeStands without asking it in treePowers, or the other way round: teach scripts/lib/treesInNode.mjs');
   const body = `
     const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, max = Math.max, min = Math.min, mix = (a, b, t) => a + (b - a) * t, fract = (x) => x - Math.floor(x), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
     ${cross}
     const { iF, downT, footLen, uSolid } = v, iB = { w: v.gone }, iE = { w: v.flower }, aLeaf = 4.0, solidMake = iF > 1.5;
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], treeDmg = { w: v.cut ?? -1 }, treeLean = [v.lean ?? 0, 0, 0], h = v.height ?? 20;
+    ${stands ? `const treeStands = (cut, h, lean) => ${stands[1]};
+    ${js(wholeLine).replace(/^treeWhole = /, 'const treeWhole = ')}` : 'const treeWhole = true;'}
     ${js(need(/^bool solidEarly = /, 'solidEarly'))}
     ${js(need(/^float bare = /, 'bare'))}
     ${js(need(/^float solidG = /, 'solidG'))}
     ${js(need(/^float edge = /, 'edge'))}
     const rose = ${js(roseLine).replace(/^if \(aCrown\.z > 2\.5 && !solidMake\) p\.xz \*= /, '').replace(/;$/, '')};
     const grow = ${js(growLine).replace(/^if \(solidMake && aLeaf > 0\.5\) p = mix\(aCrown, p, /, '').replace(/\);$/, '')};
-    return { solidG, edge, rose, grow, bare };`;
+    return { solidG, edge, rose, grow, bare, whole: treeWhole };`;
   return new Function('v', body);
 }
 // The shadow pass's variant of treePosition: its lines that shape the tree (anything that

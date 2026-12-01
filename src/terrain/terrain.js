@@ -250,8 +250,9 @@ export class Terrain {
     if (this.readyShadows.length) {
       for (const r of this.readyShadows) {
         const n = r.node;
-        // (a shadow baked before a deformation that the patch has since been built again for is older than what it has)
-        if (n.slot < 0 || n.dead || (r.ask || 0) < (n.deformBuilt || 0)) continue;
+        // (a shadow baked before a deformation that the patch has since been built again for is older
+        // than what it has; so is one asked for before a build of it that has landed since)
+        if (n.slot < 0 || n.dead || (r.ask || 0) < (n.deformBuilt || 0) || (r.seq || 0) < (n.landedSeq || 0)) continue;
         this.pool.uploadShadow(n.slot, r.shadow); this.rebakes = (this.rebakes || 0) + 1;
         n.shadowSun = (n.shadowDirty || 0) > (r.ask || 0) ? STALE_SUN : r.sun;
       }
@@ -259,7 +260,7 @@ export class Terrain {
     }
     if (this.ready.length && !(this.pace === 2 && this.frame % 2)) {
       const budget = this.pace ? 1 : Math.max(1, Math.min(8, Math.round((this.now - before) / 16.7))) + (this.ready.length > 6 ? 1 : 0);
-      for (let k = 0; k < budget && this.ready.length; k++) { const r = this.ready.shift(); this._upload(r.node, r.res); }
+      for (let k = 0; k < budget && this.ready.length; k++) { const r = this.ready.shift(); this._upload(r.node, r.res, r.seq); }
     }
     // Ground built again from better maps goes up in bursts: a dozen at once, twice a
     // second. (A frame that takes in ground can be late on a phone whether it takes one
@@ -463,9 +464,9 @@ export class Terrain {
       if (slot < 0) { if (node.prio < 400 || node.prio >= 1000) this.stalled = true; break; }          // (ground built ahead of need does not count as running out)
       node.loading = true; node.reserved = slot;
       node.shadowSun = this._bakeSun; node.serial = this.ringSerial; node.box = null; node.deformAsk = this.deformSerial || 0;
-      const epoch = this.epoch;
+      const epoch = this.epoch, seq = this._jobSeq(node);
       this.workers.run({ type: 'chunk', face: node.face, level: node.level, ix: node.ix, iy: node.iy, sun: this._bakeSun, sunHalf: this._sunHalf })
-        .then((res) => { if (epoch === this.epoch) this._onChunk(node, res); })
+        .then((res) => { if (epoch === this.epoch) this._onChunk(node, res, seq); })
         .catch((e) => { if (epoch === this.epoch) { node.loading = false; this.pool.free.push(node.reserved); } console.error(e); });
     }
     this.wanted.splice(0, k);
@@ -487,9 +488,10 @@ export class Terrain {
         this.staleShadows++;
         if (!this.workers.idle) continue;
         node.shadowBusy = true;
-        const want = sun, epoch = this.epoch, n = node, ask = this.deformSerial || 0;
+        // (seq: the number of the last build of it asked for before this bake; see _jobSeq)
+        const want = sun, epoch = this.epoch, n = node, ask = this.deformSerial || 0, seq = n.jobSeq || 0;
         this.workers.run({ type: 'shadow', face: n.face, level: n.level, ix: n.ix, iy: n.iy, sun: want, sunHalf: this._sunHalf })
-          .then((res) => { n.shadowBusy = false; if (epoch === this.epoch && n.slot >= 0 && !n.dead) this.readyShadows.push({ node: n, shadow: res.shadow, sun: want, ask }); })
+          .then((res) => { n.shadowBusy = false; if (epoch === this.epoch && n.slot >= 0 && !n.dead) this.readyShadows.push({ node: n, shadow: res.shadow, sun: want, ask, seq }); })
           .catch((e) => { n.shadowBusy = false; console.error(e); });
       }
     }
@@ -690,8 +692,14 @@ export class Terrain {
     const rx = c.x * k - ux * R, ry = c.y * k - uy * R, rz = c.z * k - uz * R;
     const along = -(rx * hx + ry * hy + rz * hz);
     const sx = uy * hz - uz * hy, sy = uz * hx - ux * hz, sz = ux * hy - uy * hx, across = Math.abs(rx * sx + ry * sy + rz * sz);
-    // (how far it reaches as the rays see it: at the patch's own detail near by, at the rays' coarser one far off)
-    const reach = Math.max(reachAt(it, 2 * n.edge / CONFIG.NORMAL_RES), reachAt(it, 0.12 * Math.max(0, along))) + (seg ? it.half : 0) + n.radius;
+    // (how far it reaches as the rays see it: at the patch's own detail near by, at the rays' coarser
+    // one far off. Faded out at the patch's own detail, it is faded at every coarser one, and no ray
+    // of the patch's bake reads a height finer than that (shadowBake.js: 2 x edge / NORMAL_RES at
+    // the least): its shadow cannot change. Without this every far patch the change's line down-Sun
+    // crossed was baked again for each small crater of a firestorm.)
+    const own = reachAt(it, 2 * n.edge / CONFIG.NORMAL_RES);
+    if (own <= 0) return false;
+    const reach = Math.max(own, reachAt(it, 0.12 * Math.max(0, along))) + (seg ? it.half : 0) + n.radius;
     return along > -reach && along < L + reach && across < reach;
   }
 
@@ -735,20 +743,22 @@ export class Terrain {
       if (!job) break;
       // (it sees every map ring told to the workers so far, as well: up to date for those too)
       node.refreshBusy = true; node.serial = this.ringSerial; node.deformAsked = ask; this.deformInFlight++;
+      const seq = this._jobSeq(node);
       job.then((res) => {
         node.refreshBusy = false;
         if (epoch !== this.epoch) return;
         this.deformInFlight--;
-        if (node.slot >= 0 && !node.dead) this.readyDeform.push({ node, res, sun, ask }); else node.deformAsked = 0;
+        if (node.slot >= 0 && !node.dead) this.readyDeform.push({ node, res, sun, ask, seq }); else node.deformAsked = 0;
       }).catch((e) => { node.refreshBusy = false; node.deformAsked = 0; if (epoch === this.epoch) this.deformInFlight--; console.error(e); });
     }
     this.deformWaiting = list.length - k;
   }
 
-  // A patch built again for a deformation takes its old place.
+  // A patch built again for a deformation takes its old place (unless a build of it asked for
+  // later has landed first: see _jobSeq).
   _uploadDeform(r) {
     const node = r.node, res = r.res;
-    if (node.slot < 0 || node.dead || r.ask < (node.deformBuilt || 0)) return;
+    if (node.slot < 0 || node.dead || r.ask < (node.deformBuilt || 0) || !this._newest(node, r.seq)) return;
     this.pool.upload(node.slot, res);
     this.uploads++;
     node.center.set(res.center[0], res.center[1], res.center[2]);
@@ -828,20 +838,37 @@ export class Terrain {
       // (it counts as up to date from now on: its new build is on the way, and asking again
       // while that waits to be uploaded built the same ground over and over)
       node.refreshBusy = true; node.serial = serial; this.staleData--;
+      const seq = this._jobSeq(node);
       this.workers.run({ type: 'chunk', face: node.face, level: node.level, ix: node.ix, iy: node.iy, sun, sunHalf: this._sunHalf })
-        .then((res) => { node.refreshBusy = false; if (epoch === this.epoch && node.slot >= 0 && !node.dead) this.readyRefresh.push({ node, res, serial, sun, ask }); })
+        .then((res) => { node.refreshBusy = false; if (epoch === this.epoch && node.slot >= 0 && !node.dead) this.readyRefresh.push({ node, res, serial, sun, ask, seq }); })
         .catch((e) => { node.refreshBusy = false; console.error(e); });
     }
   }
 
   // A worker has finished a chunk: queue it for upload (see update).
-  _onChunk(node, res) { this.ready.push({ node, res }); }
+  _onChunk(node, res, seq) { this.ready.push({ node, res, seq }); }
 
-  // Ground built again from better maps takes its old place.
+  // Every build of a patch asked of the workers is numbered, and only the newest asked for that
+  // has landed counts: builds land out of order (a deformation's set waits up to DEFORM_WAIT_MS
+  // for its last patch, ground built again for a moved map ring goes up in bursts), and the one
+  // asked for later saw every map ring and deformation the earlier one did. Landing after it, the
+  // earlier one put back ground without the new ring's river, for good: node.serial already said
+  // the newer ring was in. (A patch's first build is never older than anything: nothing else is
+  // asked for a patch until it is in a slot.)
+  _jobSeq(node) { return node.jobSeq = (node.jobSeq || 0) + 1; }
+  // Is a build numbered seq newer than the patch's latest landed? Then it counts as landed.
+  _newest(node, seq = 0) {
+    if (seq < (node.landedSeq || 0)) return false;
+    node.landedSeq = seq;
+    return true;
+  }
+
+  // Ground built again from better maps takes its old place (unless a build of it asked for later
+  // has landed first).
   _uploadRefresh(r) {
     const node = r.node, res = r.res;
     // (built before a deformation the patch has since been built again for: older than what it has)
-    if (node.slot < 0 || node.dead || (r.ask || 0) < (node.deformBuilt || 0)) return;
+    if (node.slot < 0 || node.dead || (r.ask || 0) < (node.deformBuilt || 0) || !this._newest(node, r.seq)) return;
     this.pool.upload(node.slot, res);
     this.uploads++;
     node.center.set(res.center[0], res.center[1], res.center[2]);
@@ -851,10 +878,11 @@ export class Terrain {
     this.buildMs += res.ms; this.built++;
   }
 
-  _upload(node, res) {
+  _upload(node, res, seq = 0) {
     node.loading = false;
     const si = node.reserved; node.reserved = -1;
     if (node.dead) { this.pool.free.push(si); return; }
+    node.landedSeq = Math.max(node.landedSeq || 0, seq);
     this.pool.upload(si, res);
     this.uploads++;
     const s = this.pool.slots[si];
