@@ -77,6 +77,7 @@ export class Powers {
     this.app = app;
     this.clock = 0;
     this.frame = 0;
+    this.ms = { abilities: 0, scars: 0, damage: 0, lights: 0, particles: 0, fx: 0, debris: 0, sky: 0, water: 0 };   // each part's own work, ms a frame (stats)
     this.power = 0;                         // index in POWERS
     this.slots = [0, 1, 2, 3].map(SLOT);
     this.cools = new Float64Array(POWERS.length * 4);   // s left of each ability's cool-down (power * 4 + slot)
@@ -336,21 +337,26 @@ export class Powers {
     if (hero) hero.power = this.current.id;       // (the jian in the hand while the sword is chosen)
     hero?.stepCast?.(dt);               // (the cast's pose on the powers' clock: screenshot casts are exact)
     // the live abilities
+    // (each part's own work, ms a frame, eased over about a second: the read-out and scripts/cast-cpu.mjs)
+    const T = this.ms, now = () => performance.now();
+    let t = now(), t1;
+    const took = (k) => { t1 = now(); T[k] += (t1 - t - T[k]) * 0.05; t = t1; };
     for (let i = this.live.length - 1; i >= 0; i--) {
       const a = this.live[i];
       if (!a.update(dt) || !a.alive) { a.alive = false; this.live.splice(i, 1); }
     }
+    took('abilities');
     // the services' frame
     const cam = rig.pos;
     setGusts(this.gustList, cam);
-    this.scars.update(this.clock);
-    this.damage.update(rig, this.clock, this.app.shotMode);
-    this.lights.update(dt, cam, this.clock, this.app.shotMode);
-    this.particles.update(dt, rig, this.clock);
-    this.fx.update(dt, rig, this.clock);
-    this.debris.update(dt, rig, this.clock);
-    this.sky.update(dt, this.clock, this.app.sky?.frame);
-    this.water.update(dt, cam, this.clock);
+    this.scars.update(this.clock); took('scars');
+    this.damage.update(rig, this.clock, this.app.shotMode); took('damage');
+    this.lights.update(dt, cam, this.clock, this.app.shotMode); took('lights');
+    this.particles.update(dt, rig, this.clock); took('particles');
+    this.fx.update(dt, rig, this.clock); took('fx');
+    this.debris.update(dt, rig, this.clock); took('debris');
+    this.sky.update(dt, this.clock, this.app.sky?.frame); took('sky');
+    this.water.update(dt, cam, this.clock); took('water');
     this.shake.amount *= Math.exp(-dt * (this.shake.decay || 3));
   }
 
@@ -515,6 +521,7 @@ export class Powers {
     return {
       power: cur.name, held, charge: k >= 0 ? this.slots[k].charge : 0, aim, live, deforms, marks, casts: this.casts, aimMs: this.aimMs,
       damage: this.damage.stats, particles: this.particles.stats?.(), fx: this.fx.stats?.(), debris: this.debris.stats?.(),
+      ms: Object.fromEntries(Object.entries(this.ms).map(([k, v]) => [k, +v.toFixed(2)])),
       text: `${cur.name}${held ? ' · charging ' + held + ' · ' + aim : ''} · ${live} live · ${deforms} ground, ${marks} marks · aim ${this.aimMs.toFixed(2)} ms`,
     };
   }

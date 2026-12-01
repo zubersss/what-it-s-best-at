@@ -93,11 +93,15 @@ export class Scars {
       const m = w.marks[i], age = clock - m.t0;
       if (m.heal > 0 && age > m.heal) { w.marks.splice(i, 1); w.markSerial++; this.dirty.push(boxOf(m)); continue; }
       // (a growing, healing, burning or cooling mark, or one whose press is rising again over its own
-      // time, is drawn again now and then: twice a second. Live while it was at the last call, so
-      // that a step past its end draws it once more, as it is now)
-      const was = age - dt;
-      const live = (m.grow > 0 && was < m.grow + 0.5) || m.heal > 0 || (m.heat > 0 && was < liveFor(m) + m.cool) || (m.press?.heal > 0 && was < m.press.heal + 0.5);
-      if (live && Math.floor(age * 2) !== Math.floor(was * 2)) this.dirty.push(boxOf(m, clock));
+      // time, is drawn again now and then: a growing shape (a fire spreading, a ring racing out) twice
+      // a second, one that only cools, fades or rises again once a second: over twenty seconds a
+      // step a second is not seen, and with the marks of a few big casts alive the map was drawing
+      // all the time. Live while it was at the last call, so that a step past its end draws it once
+      // more, as it is now)
+      const was = age - dt, grows = (m.grow > 0 && was < m.grow + 0.5) || (m.shape === 'fire' && was < liveFor(m) + 0.5);
+      const live = grows || m.heal > 0 || (m.heat > 0 && was < liveFor(m) + m.cool) || (m.press?.heal > 0 && was < m.press.heal + 0.5);
+      const rate = grows ? 2 : 1;
+      if (live && Math.floor(age * rate) !== Math.floor(was * rate)) this.dirty.push(boxOf(m, clock));
     }
   }
 

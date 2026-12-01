@@ -5,11 +5,14 @@
 // __app.overdraw('trees'). Nothing of the game's own picture is touched.
 import * as THREE from 'three';
 
-// part: 'trees' | 'farForest' | 'grass' | 'leaves'. Returns { triangles, pixels, mean (layers
+// part: 'trees' | 'farForest' | 'grass' | 'leaves' | 'particles' | 'fx' | 'debris'. Returns { triangles, pixels, mean (layers
 // a pixel over the whole picture), covered (share of the picture the part touches),
 // meanCovered, max, width, height, layers: Uint8Array (one a pixel, top row first) }.
 export function overdraw(app, part) {
-  const roots = { trees: () => app.trees.meshes, farForest: () => [app.farForest.mesh], grass: () => [app.grass.mesh], leaves: () => [app.leaves.mesh, app.petals?.mesh, app.treeLeaves?.mesh, app.kicked?.mesh].filter(Boolean) }[part]?.();
+  const roots = { trees: () => app.trees.meshes, farForest: () => [app.farForest.mesh], grass: () => [app.grass.mesh], leaves: () => [app.leaves.mesh, app.petals?.mesh, app.treeLeaves?.mesh, app.kicked?.mesh].filter(Boolean),
+    // (the powers: their particles, their shapes of light and air, the thrown trees and rocks)
+    particles: () => (app.powers?.particles?.pools || []).map((p) => p.mesh), fx: () => [...(app.powers?.fx?.meshes || []), app.powers?.fx?.skyLineMesh].filter(Boolean),
+    debris: () => [app.powers?.debris?.mesh, ...(app.powers?.debris?.islands || []).map((i) => i.mesh)].filter(Boolean) }[part]?.();
   if (!roots) return { error: 'no part called ' + part };
   const r = app.renderer, size = r.getDrawingBufferSize(new THREE.Vector2()), w = size.x, h = size.y;
   const scene = new THREE.Scene(), mats = new Map(), made = [];
