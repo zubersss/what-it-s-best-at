@@ -166,7 +166,7 @@ export class Crush extends GravityAbility {
     ctx.mark({ shape: 'ring', at, r0: 0.45 * r, r1: 1.05 * r, burn: 0.3, edge: Math.max(4, 0.06 * r) });
     // (the ring of fallen timber: laid flat toward the middle; a share of the wood broken outright,
     // so the ring reads pale from the air where a lying tree is a few pixels)
-    ctx.mark({ shape: 'ring', at, r0: inner * 0.9, r1: outer, lean: { mode: 'in', amount: 1 }, press: { mode: 'in', amount: 1, heal: 0 }, gone: 0.35, edge: Math.max(4, 0.08 * r) });
+    ctx.mark({ shape: 'ring', at, r0: inner * 0.9, r1: outer, lean: { mode: 'in', amount: 1 }, press: { mode: 'in', amount: 1, heal: 0 }, gone: 0.55, edge: Math.max(4, 0.08 * r) });
     this.leafBursts(this.treesIn({ at, r0: inner, r1: outer }, 24), at, 14, 5);
     // (the trees: splinters thrown down and out, broken; the nearest first)
     this.enqueue(trees, (t) => {
@@ -363,7 +363,7 @@ export class Singularity extends GravityAbility {
     ctx.deform({ kind: 'crater', at: g, radius: rc, depth: s.craterDepthK * r, rim: 0.05 * rc });
     ctx.mark({ shape: 'disc', at: g, r: rc * 1.1, gone: 1, edge: Math.max(4, 0.05 * rc) });
     ctx.mark({ shape: 'ring', at: g, r0: 0.5 * rc, r1: 1.1 * rc, burn: 0.35, edge: Math.max(6, 0.05 * rc) });
-    ctx.mark({ shape: 'ring', at: g, r0: rc, r1: outer, lean: { mode: 'out', amount: 1 }, press: { mode: 'out', amount: 1, heal: 0 }, gone: 0.3, grow: outer / 900, edge: 8 });
+    ctx.mark({ shape: 'ring', at: g, r0: rc, r1: outer, lean: { mode: 'out', amount: 1 }, press: { mode: 'out', amount: 1, heal: 0 }, gone: 0.5, grow: outer / 900, edge: 8 });
     this.push(this.at, outer, 60, 1);
     // what it still held flung out
     const trees = this.treesIn({ at: g, r: 1.15 * rc }, 60);
