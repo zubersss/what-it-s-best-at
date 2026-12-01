@@ -437,11 +437,16 @@ export class Powers {
     this._shotDone = true;
     const p = this.app.params, [pid, n] = String(p.cast).split('.');
     const charge = Math.max(TAP, Math.min(1, p.charge ?? 1)), age = Math.max(0, p.castage ?? 1);
-    const a = this.cast(pid, n, charge, rig);
-    if (!a) return;
-    const def = a.def;
-    if (def.hold) { for (let t = 0; t < Math.min(age, def.maxHold || 6); t += STEP) { a.hold(STEP, this._cast(rig, def, charge)); this._step(STEP, NO_KEYS, rig, false); } a.release(this._cast(rig, def, charge)); }
-    else for (let t = 0; t < age; t += STEP) this._step(STEP, NO_KEYS, rig, false);
+    // (castturn=<deg>: the cast aimed that far to the right of the view, so that a picture sees it from the side)
+    const f = rig.forward, keep = f.clone?.(), turn = (p.castturn || 0) * Math.PI / 180;
+    if (turn && keep) { const r = rig.pos, l = Math.hypot(r.x, r.y, r.z) || 1; f.applyAxisAngle(f.clone().set(r.x / l, r.y / l, r.z / l), -turn); }
+    try {
+      const a = this.cast(pid, n, charge, rig);
+      if (!a) return;
+      const def = a.def;
+      if (def.hold) { for (let t = 0; t < Math.min(age, def.maxHold || 6); t += STEP) { a.hold(STEP, this._cast(rig, def, charge)); this._step(STEP, NO_KEYS, rig, false); } a.release(this._cast(rig, def, charge)); }
+      else for (let t = 0; t < age; t += STEP) this._step(STEP, NO_KEYS, rig, false);
+    } finally { if (turn && keep) f.copy(keep); }
   }
 
   // Drawn after the weather (App.frame): with the terrain's depth, then in the eye's slice.
