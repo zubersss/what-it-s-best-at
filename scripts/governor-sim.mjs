@@ -522,6 +522,25 @@ run('Desktop 1080p 60 Hz, strong GPU', { vsyncMs: 16.667, mode: 'smooth', native
     if (flips) fail(`${flips} times the shadows in view were switched back while the traveller walked among them`);
     if (left.length) fail(`left off for good: ${left.join(', ')}`);
   }
+  // (10) The big benchmark of build 9d85940 (2026-12-01): Haven's frames were two refreshes or
+  // five and more, few between (the ledge: 48 % two, 40 % five or more with everything on; 76 %
+  // and 6 % with every saving held on, runs B and C). As played (run A) the governor took
+  // savings, saw half the frames still late and put them all back: 11 fps where the savings held
+  // gave 19. Here: a frame of 22 + 6 ms a megapixel, and a long one (+55 ms) half the time with
+  // everything on, a fifteenth with every saving: the savings make the long ones rarer. After a
+  // minute the frames must be well under everything on's 60 ms.
+  {
+    const N = FEATURE_STEPS.length;
+    let s2 = 99; const rnd2 = () => (s2 = (s2 * 1664525 + 1013904223) >>> 0) / 4294967296;
+    const heavy = (mp, g, t, gauss) => 22 + 6 * mp + 1.0 * gauss() + (rnd2() < 0.5 * (1 - 0.87 * g.featureLevel / N) ? 55 : 0);
+    const dbg = process.env.SIMDBG ? (g) => { const pb = g._putBack.bind(g); g._putBack = (d, all) => { const m = g._dts.reduce((a, x) => a + x, 0) / g._dts.length; console.log(`    put back (all ${all}): mean ${m.toFixed(1)} dt0 ${d.dt0.toFixed(1)} dtF ${d.dtF?.toFixed(1)} m0 ${d.m0.toFixed(2)} n ${d.n} feats ${g.featureLevel} res ${g.resLevel}/${g.maxResLevel} next ${g._nextStep()}`); pb(d, all); }; } : null;
+    const { g, frames } = sharp10({ seconds: 90, cost: heavy, scene: ledgeScene(), setup: dbg });
+    const tail = frames.filter((f) => f.t > 60), dt = tail.reduce((a, f) => a + f.dt, 0) / tail.length, mp = tail.reduce((a, f) => a + f.mp, 0) / tail.length;
+    const putBack = g.log.filter((l) => /did not cure/.test(l.text)).length;
+    if (process.env.SIMDBG) for (const l of g.log) if (!/^(off|back on):/.test(l.text)) console.log('   ', l.t, l.text);
+    console.log(`Big benchmark 9d85940 (10): a heavy view the savings shorten but cannot cure: last 30 s ${dt.toFixed(1)} ms a frame at ${mp.toFixed(2)} MP, ${g.featureLevel} savings on, ${putBack} trials put back`);
+    if (dt > 50) fail(`the frames stayed at ${dt.toFixed(1)} ms: what shortened them was put back`);
+  }
   console.log(failed10 ? `\nTenth results: ${failed10} FAILED` : '\nTenth results: all passed');
   if (failed10) process.exitCode = 1;
 }

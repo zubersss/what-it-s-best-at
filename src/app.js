@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { G } from './render/globals.js';
+import { flushUploads, setUploadRenderer } from './render/uploads.js';
 import { WORLDS } from './worlds/index.js';
 import { SOLAR_SYSTEM, AU_M } from './worlds/solarSystem.js';
 import { Ephemeris, dateToJD, jdToDate, elevationAzimuth, latLonToDir } from './core/ephemeris.js';
@@ -111,6 +112,7 @@ export class App {
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // we do our own tone map + encoding
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.autoClear = false;
+    setUploadRenderer(renderer);              // (lists handed to the GPU between frames: render/uploads.js)
     renderer.info.autoReset = false;
     renderer.sortObjects = true;
     this.renderer = renderer;
@@ -1504,6 +1506,10 @@ export class App {
     // (the powers: input, aim from the hand, casts, the world's record; before any pass is drawn)
     this.powers.update(dt, input, rig);
     this.updateOccluders();                         // (also with the character hidden: the lander and rocks)
+    // (every list changed so far this frame handed to the GPU now, before the frame's first pass:
+    // the far forest's tiles, the trees', the ground's patches; three would hand them over at
+    // their first draw, in the middle of a picture: render/uploads.js)
+    flushUploads();
     prof.mark(4);
 
     // 4. Atmosphere LUTs
@@ -1589,21 +1595,25 @@ export class App {
     const cloudFar = this.sky.beforeScene({ renderer, post, rig, worldRadius: world.radius, time: this.terrain.shared.uWave.value.z, treesWanted: this.farForest.shown || this.trees.reach > 0 || this.grass.keepClumps > 0, lander: this.lander?.position || null });   // (lander: its place, the shade probe's third texel)
     // (the light on the grass: a small table of it, worked out once here instead of in every pixel of every blade)
     this.grass.renderLight(renderer, rig.camera);
+    // (the near camera's planes, and the grass this camera can see, before the picture is begun: its
+    // cells are handed over now, not at the grass's draw in the middle of the picture)
+    const near = Math.max(0.25, Math.min(2e6, Math.min(rig.agl, rig.floor || rig.agl) * 0.15));      // (by the floor: a tor right under the camera must not be cut away)
+    const far = Math.max(this.terrain.farDistance, cloudFar) * 1.05;
+    rig.finalize(aspect, near, far);
     prof.mark(9);
+    this.grass.cull(rig.camera);              // (only the blocks of grass this camera can see are handed over)
+    flushUploads();
+    prof.mark(16);
     // 6. Scene into the HDR target: far pass, clear depth, near pass, then the hero.
     post.beginScene();
     rig.finalize(aspect, 0.002, 100);         // (the sky bodies' slots can come close when one of them fills the view: SkyBodies.update)
     renderer.render(this.farScene, rig.camera);
     renderer.clearDepth();
     prof.mark(7);
-    const near = Math.max(0.25, Math.min(2e6, Math.min(rig.agl, rig.floor || rig.agl) * 0.15));      // (by the floor: a tor right under the camera must not be cut away)
     // (clouds: the ground's shadow reads what the layer shows; the view must reach the layer's horizon)
     this.sky.groundUniforms();
-    const far = Math.max(this.terrain.farDistance, cloudFar) * 1.05;
     rig.finalize(aspect, near, far);
     prof.mark(8);
-    this.grass.cull(rig.camera);              // (only the blocks of grass this camera can see are handed over)
-    prof.mark(16);
     renderer.render(this.nearScene, rig.camera);
     prof.mark(8);
     // (the sky in the picture, in the plan's order: far cell sheets, shells above, the far low shell,

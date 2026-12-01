@@ -24,6 +24,7 @@
 //
 // A world has them with `surface.rocks.far` in its file (rockBlock.js has the defaults).
 import * as THREE from 'three';
+import { uploadProxy, markUpload } from '../render/uploads.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
@@ -246,6 +247,7 @@ export class FarRocks {
       for (const name in this.casterAt) geo.setAttribute(name, this.casterAt[name]);
       geo.instanceCount = 0;
       this.caster = new THREE.Mesh(geo, this.depthMaterial); this.caster.frustumCulled = false;
+      uploadProxy(geo);          // (handed over before the frame's first pass: render/uploads.js)
       // (the map read for them only while a mark that takes things away is within the shadow map's reach: update)
       this.caster.onBeforeRender = (r, sc, cam, g, mat) => this._readFor(this._casterRead, mat);
       this.casterAnchor = new THREE.Vector3(); this.casterDirty = true; this.casterAt0 = 0;
@@ -364,6 +366,7 @@ export class FarRocks {
         geo.setAttribute('position', bg.attributes.position); geo.setAttribute('normal', bg.attributes.normal); geo.setIndex(bg.index);
         for (const name in at) geo.setAttribute(name, at[name]);
         geo.instanceCount = 0; geo.boundingSphere = new THREE.Sphere();
+        uploadProxy(geo);          // (a tile's rocks handed over before the frame's first pass: render/uploads.js; the shadows share them)
         const mesh = new THREE.Mesh(geo, this.material);
         mesh.visible = false; mesh.renderOrder = -10;
         this.group.add(mesh);
@@ -451,7 +454,7 @@ export class FarRocks {
       for (let c = 0; c < 4; c++) { at.aQuat.array[k4 + c] = f.quat[i4 + c]; at.aShape.array[k4 + c] = f.shape[i4 + c]; }
       for (let c = 0; c < 3; c++) at.aScale.array[k * 3 + c] = f.scale[i * 3 + c];
     }
-    if (n) for (const name in at) { const a = at[name]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+    if (n) { for (const name in at) { const a = at[name]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } markUpload(); }
     this.caster.geometry.instanceCount = n; this.casterDirty = false; this.casterAt0 = this.frame;
     this.casterAnchor.copy(p); list.length = 0;
   }
@@ -726,7 +729,7 @@ export class FarRocks {
       aTint[k4] = f.tint[i4]; aTint[k4 + 1] = f.tint[i4 + 1]; aTint[k4 + 2] = f.tint[i4 + 2]; aTint[k4 + 3] = f.tint[i4 + 3];
       b.sizes[k] = e; k++;
     }
-    if (k) for (const name in at) { const a = at[name]; a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; }
+    if (k) { for (const name in at) { const a = at[name]; a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; } markUpload(); }
     b.filled = k; b.dirty = false; b.hurtDirty = false; b.fillSlack = slack; b.fillSmall = small;
     (b.fillPos || (b.fillPos = new THREE.Vector3())).copy(p);
   }

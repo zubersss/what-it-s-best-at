@@ -1,0 +1,98 @@
+SOLAR SYSTEM EXPLORER — THE BIG BENCHMARK · build 9d85940 · 7 of 7 runs in 40 min
+(the owner's phone, 2026-12-01 evening; Samsung Galaxy S23 Ultra, Chrome 158, Adreno 740, screen 748x298 CSS px at 3.75, native 3.14 MP)
+(kept here: every run's headline and its stops, run A's governor log head and its whole cost test; left out: the other runs'
+quality-step logs and hitch lists, which say the same as A's)
+
+  A. As you play it: Sharp, the phone choosing what to give up; then what each thing costs
+  B. Everything on, the picture held at one size
+  C. Every saving on, the picture held at one size
+  D. From the air (90 m to 3 km up), as you play it
+  E. From the air, everything on, the picture held at one size
+  F. As you play it again, the phone warm
+  G. The powers: all sixteen cast at the five views, as you play it
+
+==== A. As you play it ====
+average fps 20.9 · 1% low 4.8 · worst frame 408 ms · late frames 30.06 %
+render resolution: average 2.01 MP · minimum 1.65 MP
+by part: Haven 11.1 fps · flight 26.1 · Moon 25.3
+the page's own work per frame: average 9.6 ms · worst 1 % 118.0 ms
+  Haven ledge: 14.7 · 58.3 % · 19.3 ms · 1.75 MP · 2: 41.7 % · 3: 14.3 % · 4: 17.1 % · 5+: 26.9 %
+      trees 3.9 · clouds 3.6 · grass 3.3 · sky and weather 2.4 · ground 2.2 · terrain 0.9
+      17.5 passes · 68.4 draw calls · 1.26M triangles · uploads 20.2 (573 KB), 7.83 of them inside a pass (113 KB)
+  Haven sun: 10.7 · 53.5 % · 11.7 ms · 1.65 MP · 2: 46.5 % · 5+: 53.5 %
+      20.7 passes · 83.0 draw calls · 1.33M triangles · uploads 21.0 (389 KB), 5.51 of them inside a pass (51 KB)
+  Haven wall: 9.0 · 75.0 % · 9.8 ms · 1.65 MP · 2: 25.0 % · 5+: 75.0 %
+      19.6 passes · 84.1 draw calls · 1.41M triangles · uploads 19.8 (359 KB), 5.34 of them inside a pass (39 KB)
+  Haven ship: 10.9 · 59.8 % · 14.8 ms · 1.65 MP · 2: 40.2 % · 4: 0.8 % · 5+: 59.1 %
+      ground 3.6 · shadow map 2.5 · clouds 1.3 · grass 1.2 · sky and weather 1.1 · terrain 1.1
+      18.5 passes · 127 draw calls · 1.64M triangles · uploads 37.9 (301 KB), 33.61 of them inside a pass (181 KB)
+  Haven dusk: 10.4 · 58.1 % · 20.4 ms · 1.65 MP · 2: 41.9 % · 3: 2.4 % · 4: 2.4 % · 5+: 53.2 %
+      trees 5.2 · sky and weather 3.8 · ground 2.9 · clouds 1.6 · grass 1.4 · terrain 1.1
+      31.7 passes · 180 draw calls · 2.16M triangles · uploads 17.0 (310 KB), 11.69 of them inside a pass (118 KB)
+  flight: 26.1 · 17.0 % · 11.0 ms · 2.06 MP
+  Moon ledge 22.9 · sun 25.3 · wall 23.5 · ship 25.0 · dusk 30.0 (own work 4.8 to 6.5 ms, 2.0 to 2.1 MP)
+frames that took in new terrain: 34 % of all · late among them 25.1 % · late among the rest 32.6 %
+quality steps: 118 (resolution down 8, up 1; features off 85, back on 18) · ended at 2.14 MP (68 % of native), 3 feature steps down
+late frames left alone at the end: 3.4 % · quality put back after steps that cured nothing: 4 times
+  0s haven: starting at 1.88 MP
+  4.2s off: coarser clouds near you · close-up ground detail · terrain detail (fewer patches) x2 · coarser cloud shadows · the heaps' own shadows
+  5.8s off: clouds with depth · relief shading of far ground · resolution down to 1.66 MP
+  6.9s, 8.1s: most of the rest off … 88 more lines
+hitches over 100 ms: 245 — unknown 117, jump to a bookmark 60, new terrain 54, quality step 12
+
+what each thing costs to draw · Haven, ledge (ms a frame, picture held at 2.07 MP):
+  everything on 90.7 (from 82.7 to 142.6 over the test) · every saving on 62.0 · everything on at 1.00 MP 66.2 · at native (3.14 MP) 103.8
+  groups: the sky 50.9 (44.4 · 57.4) · of it the clouds near the traveller 42.3 (44.0 · 40.5) · the ground not drawn at all 21.5 ·
+    the ground's shading 19.7 · the forest 10.7 · the clouds' shadows 5.8 · the shadow maps 2.0 · the figure 0.6 · glow 0.6 ·
+    rocks 0.4 · far low cloud 0.0 · middle and high cloud -0.1 · grass -0.2 · the far pass -1.5 · the weather field's maps -6.2 ·
+    every group out at once: 71.4 saved · what is left then: 19.3
+  families: the sky's 22.3 · the trees and leaves 3.6 · the ground's 2.0 · the shadows 1.1 · the grass 1.0 · rocks and figure 0.4 ·
+    glow -0.3 · the powers' -0.5
+  parts: trees 7.1 · the far forest 6.3 · the ground not drawn 22.6 · leaves etc. 6.3 · the ground and all on it 34.3 ·
+    all the clouds 22.6 · every pass of the sky 21.2 · the heaps beyond 900 m marched as before (what it adds) 18.1 ·
+    nothing drawn at all: 15.1
+  single savings: cloud-volume 19.9 · cloud-steps 5.4 · rocks 3.1 · far-trees 2.7 · trees-far 2.3 · far-relief 2.1 · leaf-carpet 1.9 ·
+    ground-far 1.7 · tree-leaves 1.7 · power-particles 1.7 · cloud-upper 1.6 · water 1.4 · grass-mid 1.0 (the rest under 1)
+Haven, in the forest: everything on 76.8 · every saving on 62.9 · at 1.00 MP 62.3 · at native 92.6
+  the sky 26.8 · of it the near clouds 23.3 · the forest 14.2 · the ground not drawn 12.7 · the ground's shading 6.1 · the shadow maps 5.0 ·
+  every group out 64.4 saved, left 12.3 · families: the sky's 14.2 · trees and leaves 6.3 · single: cloud-volume 12.6 · cloud-steps 4.4 · tree-shadows 3.6
+  the heaps beyond 900 m marched as before adds 24.1 · nothing drawn at all 19.2
+Haven, from the air: everything on 56.7 · every saving on 45.4 · at 1.00 MP 44.5 · at native 60.7
+  the ground's shading 18.0 · the sky 15.6 · the ground not drawn 11.9 · the near clouds 5.3 · every group out 48.4 saved, left 8.3 ·
+  single (noisy here): far-relief 12.2 · far-rocks 12.1 · clouds 10.8 · cloud-far 9.1 · trees-far 9.1 · rain-shafts 8.6 · sun-beams 7.0
+Haven, over the wood at dawn: everything on 101.7 · every saving on 67.0 · at 1.00 MP 72.4 · at native 128.9
+  the ground not drawn 36.2 · the ground's shading 35.8 · the near clouds 25.3 · the sky 24.8 · grass and flowers 12.1 · the forest 8.4 ·
+  every group out 83.9 saved, left 17.8 · families: the sky's 20.7 · the grass 6.8 · trees and leaves 4.2 · the ground's 4.1 ·
+  single: cloud-volume 20.9 · grass-mid 9.4 · cloud-steps 6.0 · far-rock-shadows 4.6 · contact 4.2 · tree-shadows 4.1
+terrain patches built: Haven 942 (34 ms each), Moon 1343 (50 ms each)
+
+==== B. Everything on, the picture held at 1.88 MP ====
+average fps 18.7 · 1% low 4.4 · late 33.68 % · Haven 10.6 fps · flight 21.3 · Moon 24.3 · own work 9.1 ms, worst 1 % 116.1
+  Haven ledge 14.2 (5+: 39.8 %) · sun 12.2 (5+: 50.3 %) · wall 8.5 (5+: 49.5 %) · ship 8.9 (5+: 68.9 %, 37.83 uploads inside a pass, 164 KB) ·
+  dusk 9.1 (5+: 61.8 %) · flight 21.3 · Moon 20.5 to 27.6
+hitches over 100 ms: 338 — unknown 244 (217 to 233 ms, 3 to 11 uploads inside a pass each, at 30 to 36 s)
+
+==== C. Every saving on, the picture held at 1.88 MP ====
+average fps 25.7 · 1% low 7.4 · late 12.44 % · Haven 18.8 fps · flight 28.4 · Moon 30.0 · own work 9.0 ms, worst 1 % 97.8
+  Haven ledge 23.9 (2: 76.1 %, 5+: 6.2 %) · sun 21.3 · wall 17.3 (5+: 27.1 %) · ship 15.1 (5+: 32.4 %, 7.63 inside a pass) · dusk 16.4 · flight 28.4 · Moon 30.0 at every stop
+hitches over 100 ms: 73
+
+==== D. From the air, as you play it ====
+average fps 23.0 · late 29.09 % · Haven 18.3 fps · flight 25.3 · Moon 25.4
+  woodDawn 15.9 · wood300 13.3 · air1k 22.4 · air3k 23.6 · mist 16.5
+  7.8s back to 1.88 MP, everything on: giving quality up did not cure the late frames (then it went down again at 11 s)
+
+==== E. From the air, everything on, the picture held at 1.88 MP ====
+average fps 20.8 · late 20.57 % · Haven 9.6 fps · flight 23.2 · Moon 29.7
+  woodDawn 8.9 (own work 32.0 ms: trees 10.0, clouds 8.9) · wood300 7.4 · air1k 9.8 · air3k 10.0 · mist 11.7
+
+==== F. As you play it again, the phone warm ====
+average fps 24.1 · late 15.10 % · Haven 14.7 fps · flight 28.3 · Moon 29.2 · ended at 2.43 MP
+  Haven ledge 17.9 · sun 13.6 · wall 13.1 (27.33 uploads inside a pass) · ship 13.3 · dusk 15.9
+
+==== G. The powers: all sixteen cast at the five views, as you play it ====
+average fps 20.7 · late 33.61 % · Haven 12.2 fps · flight 23.4 · Moon 26.3 · own work 10.7 ms, worst 1 % 137.7
+  Haven ledge 14.1 (own work 25.5: clouds 4.5, trees 4.4, grass 4.3, character 2.2) · sun 12.9 (character 3.1) · wall 9.1 (character 3.3, shadow map 3.2) ·
+  ship 11.4 (character 3.5) · dusk 13.6 (character 3.1)
+  (as A's Haven within a fps or two: the powers are not what holds Haven down)
+hitches over 100 ms: 221 — unknown 121 (far rocks filled at 32.6 to 33.5 s: 217 to 283 ms)

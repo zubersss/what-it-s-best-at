@@ -29,6 +29,7 @@
 // the blades are drawn, mid: under which the clumps are }) and its tiles give a land-cover
 // picture.
 import * as THREE from 'three';
+import { uploadProxy, markUpload } from '../render/uploads.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { localFrame } from '../core/ephemeris.js';
@@ -836,6 +837,7 @@ export class Grass {
       geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(all, 2));
       const list = new THREE.InstancedBufferGeometry(); list.setAttribute('position', geo.attributes.position); list.setAttribute('aPart', geo.attributes.aPart); list.setIndex(geo.index);
       const cells = new THREE.InstancedBufferAttribute(new Float32Array(f.grid * f.grid * 2), 2); cells.setUsage(THREE.DynamicDrawUsage); list.setAttribute('aCell', cells); list.instanceCount = 0;
+      uploadProxy(list);          // (its cells handed over before the picture is begun: App.frame culls the grass first, render/uploads.js)
       const fl = field(f, geo, FLOWER_VERT, d, 2 * (n + 1), f.light);
       geo.instanceCount = f.grid * f.grid;
       return Object.assign(fl, { list, cells, listKey: [NaN, NaN, NaN, NaN, NaN, NaN, NaN], numbers: { h: new Float32Array(f.grid * f.grid), own: new Int32Array(f.grid * f.grid).fill(-1) }, cullBy: { ...fl.cullBy, seed: f.seed } });
@@ -1130,7 +1132,7 @@ export class Grass {
           key[0] = k0; key[1] = k1; key[2] = f.table.version; key[3] = hash; key[4] = f.lat.value.x; key[5] = f.lat.value.y; key[6] = this.gen;
           const m = flowerCells(f.cullBy, v, f.table, codes, n, f.lat.value, f.cells.array, f.margin, f.numbers);
           f.list.instanceCount = m;
-          f.cells.clearUpdateRanges(); f.cells.addUpdateRange(0, m * 2); f.cells.needsUpdate = true;
+          f.cells.clearUpdateRanges(); f.cells.addUpdateRange(0, m * 2); f.cells.needsUpdate = true; markUpload();
         }
         f.mesh.geometry = f.list; f.mesh.visible = f.list.instanceCount > 0;
         continue;

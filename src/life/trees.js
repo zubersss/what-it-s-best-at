@@ -8,6 +8,7 @@
 // A world has trees if it lists `life.trees` ({ radius (m), spacing (m), below (m above
 // the ground: no trees drawn from higher) }) and its tiles give a land-cover picture.
 import * as THREE from 'three';
+import { uploadProxy, markUpload } from '../render/uploads.js';
 import { G } from '../render/globals.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
@@ -675,6 +676,7 @@ ${TREE_VERT}
       // (iF: 1 on the far list's cards, cut inside the near radius; written once)
       const iF = new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(lod === 2 ? 1 + (solidLate(arch) ? 0 : 0.25) : 0), 1); geo.setAttribute('iF', iF);
       geo.instanceCount = 0;
+      uploadProxy(geo);          // (its lists handed over before the frame's first pass, render/uploads.js: the solids and the shadow casters share them)
       const mesh = new THREE.Mesh(geo, this.material);
       mesh.frustumCulled = false; mesh.visible = false; mesh.userData.lod = lod;
       return { geo, mesh, cap, iA, iB, iC, iD, iE, iF, count: 0, tris: base.attributes.position.count / 3, lod };
@@ -1096,7 +1098,7 @@ ${TREE_VERT}
   _send(s) {
     s.geo.instanceCount = s.count; s.mesh.visible = s.count > 0 && this.atlasReady && !this.hidden;
     for (const g of s.castGeos) g.instanceCount = s.count;
-    if (s.count) { for (const a of [s.iA, s.iB, s.iC, s.iD, s.iE]) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, s.count * a.itemSize); a.needsUpdate = true; } }
+    if (s.count) { for (const a of [s.iA, s.iB, s.iC, s.iD, s.iE]) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, s.count * a.itemSize); a.needsUpdate = true; } markUpload(); }
   }
 
   // ---- the powers ---------------------------------------------------------------------------
@@ -1203,7 +1205,7 @@ ${TREE_VERT}
     for (const s of this.sets.flat(2)) {
       const A = s.iA.array; let hit = false;
       for (let i = 0; i < s.count; i++) if (A[4 * i + 3] > 0 && set.has(An.x + A[4 * i], An.y + A[4 * i + 1], An.z + A[4 * i + 2])) { A[4 * i + 3] = -1; hit = true; }
-      if (hit) { s.iA.clearUpdateRanges?.(); s.iA.addUpdateRange?.(0, s.count * 4); s.iA.needsUpdate = true; }
+      if (hit) { s.iA.clearUpdateRanges?.(); s.iA.addUpdateRange?.(0, s.count * 4); s.iA.needsUpdate = true; markUpload(); }
     }
     this.far?.flagRemoved?.(set);
     set.clear();

@@ -31,6 +31,7 @@
 // none from higher) }`; how many levels, how large a tile and how many trees one may hold
 // are the same on every world (the constants below).
 import * as THREE from 'three';
+import { uploadProxy, markUpload } from '../render/uploads.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { localFrame } from '../core/ephemeris.js';
@@ -629,6 +630,7 @@ ${TREE_POWER_GLSL}
       return geo;
     };
     const geo = geometry(0, 18), shadowGeo = geometry(18, 6), solidGeo = geometry(24, 54);
+    uploadProxy(geo);          // (its buffers handed over before the frame's first pass: render/uploads.js)
     const own = { uTileRel: { value: new THREE.Vector3() }, uTileEast: { value: new THREE.Vector3(1, 0, 0) }, uTileNorth: { value: new THREE.Vector3(0, 1, 0) }, uTileUp: { value: new THREE.Vector3(0, 0, 1) }, uTileShadow: { value: 0 }, uTileDmg: { value: 0 } };
     const material = new THREE.ShaderMaterial({
       name: 'FarForest', glslVersion: THREE.GLSL3, defines: this.defines, side: THREE.DoubleSide,
@@ -867,7 +869,7 @@ ${TREE_POWER_GLSL}
       if (!s || !tile.count || !set.near(tile.origin.x, tile.origin.y, tile.origin.z, tile.side ?? 900)) continue;
       const A = s.iA.array, o = tile.origin; let hit = false;
       for (let i = 0; i < tile.count; i++) if (A[4 * i + 3] > 0 && set.has(o.x + A[4 * i], o.y + A[4 * i + 1], o.z + A[4 * i + 2])) { A[4 * i + 3] = -1; hit = true; }
-      if (hit) { s.iA.clearUpdateRanges?.(); s.iA.addUpdateRange?.(0, tile.count * 4); s.iA.needsUpdate = true; }
+      if (hit) { s.iA.clearUpdateRanges?.(); s.iA.addUpdateRange?.(0, tile.count * 4); s.iA.needsUpdate = true; markUpload(); }
     }
   }
 
@@ -968,6 +970,7 @@ ${TREE_POWER_GLSL}
     // screen's edge, review farforest-7)
     s.shadowGeo.boundingSphere.center.set(0, 0, 0); s.shadowGeo.boundingSphere.radius = Math.sqrt(bound2) + 20 + tallest * SHADOW_LONG;
     for (const a of [s.iA, s.iB, s.iC]) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, Math.max(1, n) * 4); a.needsUpdate = true; }
+    markUpload();
   }
 }
 

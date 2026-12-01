@@ -94,7 +94,7 @@ export const FEATURE_STEPS = [
   // (coarser steps of the cloud march: 2.9 ms in the wood, 2.1 from the air; nothing at all
   // once the cloud volume is off: live only while the volume is drawn. On the tenth results
   // it read nothing and stood in the tail.)
-  { id: 'cloud-steps', buys: 2.5, label: 'coarser clouds near you', live: (app) => cloudVolume(app) && app.cloudVolume.enabled !== false, apply: (app, off) => { app.sky?.setSaving('cloud-steps', off); } },
+  { id: 'cloud-steps', buys: 6, label: 'coarser clouds near you', live: (app) => cloudVolume(app) && app.cloudVolume.enabled !== false, apply: (app, off) => { app.sky?.setSaving('cloud-steps', off); } },
   // THE TREES' AND LEAVES' (2.3 / 7.6 / 2.3 as a family: 7.6 in a wood, both takes alike). What
   // each buys alone could not be read on the thirteenth (the single numbers are inside the
   // noise there: 0.9, -0.7, -1.2); the family's 7.6 less the farther trees' shadows (3.9, below)
@@ -234,7 +234,11 @@ const RES_STEP = 0.88;          // each resolution step keeps 88 % of the pixels
 // (Eighth phone results, build f300e6f: a frame at 1.00 MP took 40.5 ms in the cost test, at
 // 2.07 MP 44.3, at native 57.5: under two megapixels the picture's size is hardly what a
 // frame costs, and one million pixels on a 4.45 million pixel screen is a blur.)
-const MIN_PIXELS = 1.6e6;
+// (1.6 MP until 2026-12-01. The big benchmark of build 9d85940 measured the picture's size
+// buying 12 to 29 ms a frame on Haven between 2.07 and 1.00 MP, everything on: the near clouds'
+// march and the ground's shading are paid by the pixel now. The governor goes there only after
+// the savings, in Sharp.)
+const MIN_PIXELS = 1.0e6;
 const START_SMOOTH = 5;         // Smooth at a place never seen starts this many steps down (53 % of the pixels)
 // Sharp: pixels go first only down to this level (60 % of native: 2.67 MP on the test
 // phone) while a saving known to buy a stride is left, and below it they come back before
@@ -332,6 +336,7 @@ export class Governor {
     this.immune = 0; this.immuneFor = 30;      // until `immune` (s) lateness that giving quality up did not cure moves nothing
     this.featImmune = 0; this._immuneAll = false;      // (the same for the savings alone; _immuneAll: even when most frames are late)
     this._dts = new Float32Array(WINDOW);      // the window's frame lengths (ms)
+    this.dtLong = 1000 / 30;                   // the frame's length, eased over some 45 frames (ms)
     // The savings that change shadows in view, while on: where each was taken ([x, y, z], or
     // null where the app does not say; see _released); where the traveller was at the last
     // frame (_atOk: whether it is known), and how fast it has been going (m/s, over about a
@@ -621,6 +626,10 @@ export class Governor {
     // frame is slow the refresh estimate is too long, and must not excuse them.
     const late = dtMs > this.interval * LATE, soft = kind === FRAME.SOFT;
     this._dts[this._ri] = Math.min(dtMs, 250);
+    // (the frame's length over the last second and a half or so, every frame counted: a trial's
+    // verdict on the savings is taken from it, not from the window that tripped, which is the
+    // worst of the frames by its choosing)
+    this.dtLong += (Math.min(dtMs, 250) - this.dtLong) / 45;
     this._ring[this._ri] = (late ? 1 : 0) | (soft ? 2 : 0); this._ri = (this._ri + 1) % WINDOW; this._filled = Math.min(WINDOW, this._filled + 1);
     // The share of frames late lately, frame by frame (over some three seconds, and over one),
     // and `bg`: the share this device has whatever is drawn. A phone has late frames of its
@@ -729,11 +738,20 @@ export class Governor {
         // been tried after them: in Sharp at KEEP and under it the savings go first, and such a
         // trial judged when they ran out put everything back without the one step that cured)
         const spent = d && !this._bigLeft() && (d.feat1 || this.resLevel > d.res || this.resLevel >= this.maxResLevel);
-        const futile = d && ((d.m0 < 0.6 && d.n >= 2 && (resTrial || spent) && m > 0.7 * d.m0) || (atFloor && d.n >= 2 && mean > 0.85 * d.dt0));
+        // (a trial that shortened the frames is not futile however many of them are still late:
+        // on Haven a frame of 70 ms and one of 42 are both late, and the big benchmark of build
+        // 9d85940 had every saving put back by the late share alone, 11 fps as played where every
+        // saving held on gave 19. The late share decides only while the frames have not shortened.)
+        // (judged by the frame's length eased over 45 frames, at the trial's start and now: the
+        // window that tripped is the worst of the frames by its choosing, and where the long frames
+        // come and go (two refreshes or five, few between, as Haven's) its mean read a cure of a
+        // third as nothing, and every saving was put back)
+        const shorter = d && this.dtLong < 0.88 * d.dtL0;
+        const futile = d && !shorter && ((d.m0 < 0.6 && d.n >= 2 && (resTrial || spent) && m > 0.7 * d.m0) || (atFloor && d.n >= 2 && mean > 0.85 * d.dt0));
         // (and the savings alone, when the resolution's steps did help: with every one of
         // them on and the frames as long as when the first was switched on, they come back
         // and the resolution stays where it holds)
-        const featFutile = d && !futile && atFloor && d.dtF != null && mean > 0.85 * d.dtF;
+        const featFutile = d && !futile && atFloor && d.dtF != null && mean > 0.85 * d.dtF && this.dtLong > 0.88 * d.dtLF;
         // (fewer pixels cured nothing and the savings are untried: they are next, at once)
         // (most frames late, a stride of fewer pixels taken, and the frames as long as they
         // were: pixels are not what they wait for. The same verdict, without the dive to the
@@ -750,9 +768,9 @@ export class Governor {
         else if (atFloor) { /* nothing left to give up */ }
         else if (this.time < this.featImmune && this.resLevel >= this.maxResLevel) { /* the savings were tried a moment ago, for nothing */ }
         else {
-          if (!d) this._dip = { res: this.resLevel, feat: this.featureLevel, m0: m, dt0: mean, n: 0, dtF: null, probe: !trigger, bought: 0, feat1: this._featFirst, feats: false };
+          if (!d) this._dip = { res: this.resLevel, feat: this.featureLevel, m0: m, dt0: mean, dtL0: this.dtLong, n: 0, dtF: null, dtLF: null, probe: !trigger, bought: 0, feat1: this._featFirst, feats: false };
           // (how long the frames are when the first saving is about to go)
-          if (this._dip.dtF == null && this.resLevel >= this.maxResLevel) this._dip.dtF = mean;
+          if (this._dip.dtF == null && this.resLevel >= this.maxResLevel) { this._dip.dtF = mean; this._dip.dtLF = this.dtLong; }
           this._dip.n++;
           this._dip.bought += this._down(f > 0.8 ? 4 : f > 0.6 ? 3 : f > 0.4 ? 2 : 1, work || streaming);
           if (!trigger) cool = 2.0;        // (two seconds to see what the step did to a few late frames)
@@ -927,7 +945,9 @@ export class Governor {
     } else if (this.resLevel > 0) {
       this._upFeat = 0; this._upList = null;
       this._upFrom = this.resLevel;
-      this.resLevel = this.goodLevel != null && this.goodLevel < this.resLevel ? this.goodLevel : this.resLevel - 1;
+      // (more than a level under KEEP, two levels at a time: the floor went from 1.6 MP to 1.0 on
+      // the big benchmark of build 9d85940, and the way back from a dip there took twice the steps)
+      this.resLevel = this.goodLevel != null && this.goodLevel < this.resLevel ? this.goodLevel : Math.max(0, this.resLevel - (this.resLevel > KEEP + 1 ? 2 : 1));
       this._applyScale(); this._note(`resolution up to ${(this.pixels / 1e6).toFixed(2)} MP`);
     } else return false;
     this.sinceStep = 0;

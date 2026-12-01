@@ -15,6 +15,7 @@
 // Lit through the shared lighting chunk like every other surface (art rule 1); the
 // world's dust colour, tinted like the ground under the camera.
 import * as THREE from 'three';
+import { uploadProxy, markUpload } from '../render/uploads.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 
@@ -198,6 +199,7 @@ export class Dust {
     this.aMotion = new THREE.BufferAttribute(this.motion, 4).setUsage(THREE.DynamicDrawUsage);
     this.aState = new THREE.BufferAttribute(this.state, 4).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', this.aPos); geo.setAttribute('aMotion', this.aMotion); geo.setAttribute('aState', this.aState);
+    uploadProxy(geo);          // (handed over before the frame's first pass: render/uploads.js)
     this.uniforms = { ...lightingUniforms(), uDustAlbedo: { value: new THREE.Vector3() }, uSunVis: { value: 1 }, uPixelsPerRadian: { value: 500 }, uVac: { value: 1 }, uDustTime: { value: 0 }, uDustDetail: { value: 1 }, uDustCell: { value: new THREE.Vector3() } };
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, defines: atmosphereDefines(), uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG,
@@ -226,7 +228,7 @@ export class Dust {
   // No dust anywhere (a jump to another place or world).
   clear() {
     for (let i = 0; i < N; i++) this.state[i * 4] = 1;
-    this.alive = 0; this.aState.needsUpdate = true; this.points.visible = false;
+    this.alive = 0; this.aState.needsUpdate = true; this.points.visible = false; markUpload();
     this.uniforms.uDustCell.value.set(0, 0, 0);
   }
 
@@ -336,6 +338,6 @@ export class Dust {
     this.uniforms.uVac.value = vac;
     this.uniforms.uDustTime.value = this.time % 819200;     // (a whole number of lattice periods on all three axes: no jump of the lumps when it wraps)
     this.uniforms.uDustDetail.value = this.amount >= 1 ? 1 : 0;
-    this.aPos.needsUpdate = true; this.aState.needsUpdate = true; this.aMotion.needsUpdate = true;
+    this.aPos.needsUpdate = true; this.aState.needsUpdate = true; this.aMotion.needsUpdate = true; markUpload();
   }
 }

@@ -99,7 +99,7 @@ import * as THREE from 'three';
 import { G } from '../render/globals.js';
 import { jdToDate, localFrame } from '../core/ephemeris.js';
 import { CloudLayer } from './clouds.js';
-import { CloudVolume } from './cloudVolume.js';
+import { CloudVolume, SMALL, SMALL_THIN } from './cloudVolume.js';
 import { TreeShade } from '../life/treeShade.js';
 import { Weather } from '../weather/weather.js';
 import { Rain } from '../weather/rain.js';
@@ -136,7 +136,7 @@ const WIND_EASE = 4;    // s: over which the wind handed to the grass, the trees
 // The first four do what they did; the others are the plan's, their setters the packages'
 // stand-ins until they land (hasSaving and live are false until then, so the governor passes them by).
 export const SKY_SAVINGS = Object.freeze({
-  'cloud-steps': 'the volume marched in fewer steps (36 -> 22; B: far slices 8 -> 5)',
+  'cloud-steps': 'the volume marched in fewer steps (36 -> 22; B: far slices 8 -> 5) and at a sixth of the view each way (a quarter)',
   clouds: "the heaps' own shadows off: the broad shade of sheets, storm towers and fog stays (it took every cloud shadow away once)",
   'cloud-volume': 'the volume off near the traveller: the shell everywhere (B: the cells still marched)',
   rain: 'half the streaks',
@@ -584,7 +584,7 @@ export class SkySystem {
     if (!(id in SKY_SAVINGS)) throw new Error(`sky: no saving ${id}`);
     if (off) this.saving.add(id); else this.saving.delete(id);
     switch (id) {
-      case 'cloud-steps': this.cloudVolume.steps = off ? 22 : 36; break;
+      case 'cloud-steps': this.cloudVolume.steps = off ? 22 : 36; this.cloudVolume.small = off ? SMALL_THIN : SMALL; break;
       case 'cloud-volume': this.cloudVolume.enabled = !off; break;
       case 'rain': this.rain.share = off ? 0.5 : 1; break;
       case 'clouds': this.treeShade.saving?.(id, off); break;
