@@ -15,6 +15,7 @@
 //     cancelled), a panel opened, the character put away: the charge is dropped, nothing is cast
 //   - pressed again while its last cast lives and wants it (the uplift's throw): that, not a charge
 //   - a press during a GO trip ends the trip (the stick does the same): the player aims
+import { Shaker } from './shake.js';
 import * as THREE from 'three';
 import { POWERS, SLOT_KEYS, SLOT_LABELS, NEXT_POWER_KEY, size, chargeOf, TAP } from './powerDefs.js';
 import { Scars } from './scars.js';
@@ -87,7 +88,7 @@ export class Powers {
     this._makeParts(app);
     this.random = rng(1234567);
     this.shake = { amount: 0, t: 0 };
-    this.shaker = null;                     // (powers/shake.js, the character's part: apply in update, restore in endFrame)
+    this.shaker = new Shaker();             // (powers/shake.js, the character's part: apply in update, restore in endFrame)
     this.scene = new THREE.Scene();         // transparent effects drawn with the terrain's depth (and again in the eye's slice)
     this._marker = { kind: 'ring', at: [0, 0, 0], from: [0, 0, 0], up: [0, 0, 1], dir: [1, 0, 0], size: {}, colour: [1, 1, 1], hit: false, charge: 0 };
     this._aimCast = null;                   // (the cast of the moment, reused frame to frame for the marker)
@@ -133,6 +134,7 @@ export class Powers {
     this.charging = -1;
     for (const s of [this.lights, this.particles, this.fx, this.debris, this.sky, this.water]) s.clear?.();
     this.fx.marker?.(null);
+    if (this.app.hero) { this.app.hero.cast = null; this.app.hero.charging = null; }
   }
 
   // What the abilities act through.
@@ -259,7 +261,7 @@ export class Powers {
     dt = Math.min(MAX_DT, Math.max(0, dt));
     const canCast = !app.shotMode && rig.mode === 'hero' && !app.photo && !app.benchmark?.active && !app.menuOpen && !app.overlayOpen && !app.switching;
     this._step(dt, input, rig, canCast);
-    if (this.shaker && this.shake.amount > 1e-4) this.shaker.apply(rig, this.shake.amount, this.clock);
+    if (this.shaker && this.shake.amount > 1e-4 && !app.shotMode) this.shaker.apply(rig, this.shake.amount, this.clock);
     this.bar?.update(this, rig);
   }
 
@@ -310,6 +312,8 @@ export class Powers {
       this.fx.marker(null);
       if (hero && hero.charging) hero.charging = null;
     }
+    if (hero) hero.power = this.current.id;       // (the jian in the hand while the sword is chosen)
+    hero?.stepCast?.(dt);               // (the cast's pose on the powers' clock: screenshot casts are exact)
     // the live abilities
     for (let i = this.live.length - 1; i >= 0; i--) {
       const a = this.live[i];

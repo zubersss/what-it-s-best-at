@@ -376,6 +376,7 @@ export class App {
     for (const m of this.trees.debris.meshes) this.nearScene.add(m);          // (thrown trees: life/treeDebris.js; in the scene before App.precompile)
     for (const c of this.trees.debris.casters) this.nearShadow.addCaster(c.mesh, c.depthMaterial, c.on, c.fineCount);
     for (const m of this.hero.casters) this.nearShadow.addCaster(m, this.hero.depthMaterial, () => this.hero.group.visible && !this.hero.sculpt && !this.hero.rigMesh);
+    if (this.hero.sword) this.nearShadow.addCaster(this.hero.sword.mesh, this.hero.depthMaterial, () => this.hero.group.visible && this.hero.sword.mesh.visible && !this.hero.sword.light);      // (the jian, in the figure's own tile)
     // The owner's sculpt for the figure (hero/heroSculpt.js). Without the file, or on a
     // device that cannot make its shaders (asked in updateHero once they have been used),
     // the figure built in code is drawn (roughly: its joints are the sculpt's now).
@@ -1198,6 +1199,7 @@ export class App {
     if (rig.auto?.dir) turn(rig.auto.dir).normalize();
     this.powers?.turnAxes(turn);
     for (const v of [hero.prevVel, hero.lag, hero.facing]) turn(v);
+    hero.turnCast?.(turn);
     for (const a of [hero.robe.pos, hero.robe.prev]) {
       for (let i = 0; i < a.length; i += 3) { turn(tmp.set(a[i], a[i + 1], a[i + 2])); a[i] = tmp.x; a[i + 1] = tmp.y; a[i + 2] = tmp.z; }
     }
@@ -1722,7 +1724,6 @@ export class App {
     // picture is uploaded there)
     if (hero.rigMesh) {
       hero.rigMesh.update();
-      hero.updateHands?.(rig.pos);          // (the hands' places in the world, for the powers: hero.hands)
       if (this.rigChecked !== true && (this.rigFrames = (this.rigFrames || 0) + 1) > 20) {
         const ok = hero.rigMesh.drawable(this.renderer);
         if (ok === false) { const r = hero.dropRig(); this.nearShadow.removeCaster(r.shadowMesh); console.warn('the rigged character cannot be drawn on this device: the sculpt is used'); }
@@ -1736,6 +1737,7 @@ export class App {
         if (ok !== null) this.sculptChecked = true;
       }
     }
+    hero.updateHands?.(rig.pos);            // (the hands' places in the world, for the powers: hero.hands, hero.blade)
     this.updateDust(dt, env);
     // Terrain shadow on the character: eased toward the workers' last answer (requestHeroVis),
     // so stepping into a canyon's shadow dims it over a moment instead of in one frame.

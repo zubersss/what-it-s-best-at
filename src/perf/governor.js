@@ -205,7 +205,7 @@ export const FEATURE_STEPS = [
   // (the robe: the page's own work, which cannot shorten a frame the GPU is late on)
   { id: 'cloak', buys: 0.3, label: 'robe and hair simulated more loosely', live: (app) => !!app.hero?.group?.visible && !app.hero.rigMesh, apply: (app, off) => { app.hero.robe.halfRate = off; } },
   // (the character: nothing measurable on the phone with all 153 000 triangles of it, thirteenth results)
-  { id: 'figure', buys: 0.3, label: 'the character drawn from fewer triangles', live: (app) => !!(app.hero?.rigMesh || app.hero?.sculpt) && !!app.hero.group?.visible, apply: (app, off) => { if (app.hero?.sculpt) app.hero.sculpt.light = off; if (app.hero?.rigMesh) app.hero.rigMesh.light = off; } },
+  { id: 'figure', buys: 0.3, label: 'the character drawn from fewer triangles', live: (app) => !!(app.hero?.rigMesh || app.hero?.sculpt) && !!app.hero.group?.visible, apply: (app, off) => { if (app.hero?.sculpt) app.hero.sculpt.light = off; if (app.hero?.rigMesh) app.hero.rigMesh.light = off; if (app.hero?.sword) app.hero.sword.light = off; } },
   { id: 'dust', buys: 0.3, label: 'half the kicked-up dust, simpler cloud', apply: (app, off) => { app.dust.amount = off ? 0.5 : 1; } },
   { id: 'rocks', buys: 0.3, label: 'half the rocks', apply: (app, off) => { app.rocks.setFraction(off ? 0.5 : 1); } },
   // (the rocks of the land itself, to a mile and more: the small ones are seen from two thirds
