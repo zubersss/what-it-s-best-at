@@ -4,6 +4,9 @@
 // matrices (heroRig.js, posed by heroAnim.js) are handed over as uniforms once a frame: no
 // texture is read for a vertex. Lit by the game's one light like every other surface.
 //
+// The powers (docs/briefs/powers.md, part B): the cast poses are laid on the skeleton by
+// heroAnim.js (pose(dt, state) with state.cast); the jian is a mesh of its own (hero/sword.js).
+//
 // Three meshes: the whole surface for the picture, a lighter one (the governor's 'figure'
 // saving), and the shape alone for the shadow map (in no scene: the shadow pass draws it).
 // The robe's inside shows where it opens, so both sides are drawn.
@@ -66,9 +69,10 @@ void main() {
   vec3 Esun = directSun(planetPos) * uSunVis * nearShadow(vRel, N);
   vec3 sky = skyLight(N, up) + planetShine(N) + homeShine(N, up);
   // cloth, hair and skin alike: light wrapped a little past the edge of the shade (it is all
-  // soft stuff), a broad silk sheen, a soft glow at grazing angles
+  // soft stuff), a broad silk sheen, a soft glow at grazing angles; the powers' lights (a fire
+  // in the hand, a blast, the sword's light: powers/lights.js) on it as on the land
   float wrap = max((NL + 0.25) / 1.25, 0.0);
-  vec3 col = albedo * (Esun * wrap + sky) / PI;
+  vec3 col = albedo * (Esun * wrap + sky + powerLight(vRel, N)) / PI;
   vec3 H = normalize(L + V);
   col += albedo * Esun * max(NL, 0.0) * pow(max(dot(N, H), 0.0), 16.0) * 0.14;
   col += albedo * sky * pow(1.0 - NV, 2.0) * 0.2 / PI;
