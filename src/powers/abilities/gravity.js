@@ -318,7 +318,7 @@ export class Singularity extends GravityAbility {
     this.light = ctx.lights.add({ at: this.at, colour: DEEP, power: 1.5 + 1.5 * s.charge, reach: 0.4 * r, life: s.life, rise: 1 });
     // dust drawn in round it, and a ring of light at the edge of its pull
     this.dust = ctx.particles.emitter?.({ kind: 'dust', at: this.ground0, rate: 30 + 50 * s.charge, shape: 'ring', radius: 0.7 * r, outward: -(10 + 0.05 * r), upward: 6, spread: 4, size: [0.015 * r, 0.05 * r], life: [3, 6], wind: 0 });
-    this.streaks = ctx.particles.emitter?.({ kind: 'streak', at: this.at, rate: 40, shape: 'ball', radius: 0.15 * r, outward: -(0.15 * r), spread: 2, size: [Math.max(0.4, 0.004 * r), 0.2], life: [0.7, 1.0], colour: [1.2, 0.7, 2.2], drag: 0.05 });
+    this.streaks = ctx.particles.emitter?.({ kind: 'streak', at: this.at, rate: 30, shape: 'ball', radius: 0.15 * r, outward: -(0.15 * r), spread: 2, size: [Math.max(0.3, 0.002 * r), 0.15], life: [0.7, 1.0], colour: [0.3, 0.12, 0.75], drag: 0.05 });
     this.edge = ctx.fx.ring({ at: this.ground0, up: this.up, radius: r, width: Math.max(4, 0.01 * r), colour: this.colour, glow: 1.2, life: s.life });
     this.sound('rumble', this.at, 1);
     this.reach = 0; this.nextAsk = 0; this.done = new Set();
