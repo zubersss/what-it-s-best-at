@@ -79,7 +79,7 @@ class GravityAbility extends Ability {
   // rocks near a place thrown out (rocks.rocksIn: part F), and chunks of the ground itself
   throwRocks(at, up, r, count, speed) {
     const rnd = this.ctx.random, { e, n } = frameAt(up);
-    const rocks = this.ctx.rocks?.rocksIn?.({ at, r }) || [];
+    const rocks = this.ctx.rocks?.rocksIn?.({ at, r }, { max: count }) || [];
     let k = 0;
     for (const rk of rocks) {
       if (k >= count) break;
@@ -93,6 +93,17 @@ class GravityAbility extends Ability {
       const p0 = add(add(at, dir, rr), up, 2 + 4 * rnd()), g = this.ground(p0), p = add(g.at, g.up, 1 + 2 * rnd());
       const out = speed * (0.4 + 0.6 * rnd());
       this.ctx.debris?.rock?.({ at: p, size: Math.max(0.5, r * (0.006 + 0.014 * rnd())), kind: rnd() < 0.5 ? 'chunk' : 'clod', vel: add(dir.map((x) => x * out), up, speed * (0.5 + 0.8 * rnd())), spin: [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5].map((x) => x * 5) });
+    }
+  }
+  // leaves and petals torn off a few of the trees of a list (the leaves' bursts: a few at a strike),
+  // blown out from `at` at `speed`
+  leafBursts(list, at, speed, n = 4) {
+    const L = this.ctx.leaves;
+    if (!L?.burst || !list.length) return;
+    const step = Math.max(1, Math.floor(list.length / n));
+    for (let k = 0, i = 0; k < n && i < list.length; k++, i += step) {
+      const t = list[i], o = norm(sub(t.at, at));
+      L.burst({ at: t.at, crownH: 0.7 * (t.height || 12), crownR: t.crown, vel: o.map((x) => x * speed), outward: 3 + 0.2 * speed, strength: 1, life: 10 });
     }
   }
   // a ring on any water near the strike
@@ -153,6 +164,7 @@ export class Crush extends GravityAbility {
     const trees = this.treesIn({ at, r: inner });
     ctx.mark({ shape: 'disc', at, r: inner, gone: 1, edge: Math.max(3, 0.06 * r) });
     ctx.mark({ shape: 'ring', at, r0: inner * 0.9, r1: outer, lean: { mode: 'in', amount: 1 }, press: { mode: 'in', amount: 1, heal: 0 }, edge: Math.max(4, 0.08 * r) });
+    this.leafBursts(this.treesIn({ at, r0: inner, r1: outer }, 24), at, 14, 5);
     // (the trees: splinters thrown down and out, broken; the nearest first)
     this.enqueue(trees, (t) => {
       const d = sub(t.at, at), dl = len(d) || 1, o = [d[0] / dl, d[1] / dl, d[2] / dl], sp = 8 + 22 * rnd();
@@ -325,6 +337,7 @@ export class Singularity extends GravityAbility {
         this.nextAsk = this.age + 0.25;
         const list = this.treesIn({ at: this.ground0, r: this.reach }, 400).filter((t) => !this.done.has(key(t.at)));
         for (const t of list) this.done.add(key(t.at));
+        this.leafBursts(list.slice(0, 8), this.at, -10, 1);
         const at = this.at, up = this.up;
         this.enqueue(list, (t) => {
           const d = sub(at, t.at), dl = len(d) || 1, i = [d[0] / dl, d[1] / dl, d[2] / dl], sw = norm(cross(up, i)), sp = 6 + 10 * rnd();
@@ -426,6 +439,7 @@ export class Starfall extends GravityAbility {
       const a = (k + rnd() * 0.6) / fires * 2 * Math.PI, p = add(add(at, e, burnR * 0.95 * Math.cos(a)), n, burnR * 0.95 * Math.sin(a));
       ctx.ignite({ at: this.ground(p).at, r0: 20, speed: 0.6 + 0.6 * s.charge, max: 0.4 * r });
     }
+    this.leafBursts(this.treesIn({ at, r0: 1.6 * r, r1: 3 * r }, 24), at, 30, 6);
     // the trees just beyond the crater thrown out burning
     const trees = this.treesIn({ at, r0: r * 0.9, r1: 1.6 * r }, THROW_CAST);
     this.enqueue(trees, (t) => { const o = norm(sub(t.at, at)), sp = 30 + 40 * rnd(); return { vel: add(o.map((x) => x * sp), up, 15 + 25 * rnd()), spin: [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5].map((x) => x * 4), burning: rnd() < 0.7 }; });
