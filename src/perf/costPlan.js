@@ -30,6 +30,7 @@ export const GROUPS = [
   { id: 'rocks', label: 'rocks near and far', parts: ['rocks'] },
   { id: 'figure', label: 'the figure', parts: ['figure'] },
   { id: 'glow', label: 'glow and beams', parts: ['glow'] },
+  { id: 'powers', label: "the powers (their effects, things thrown, their marks on the land and the water)", parts: ['powers'] },
 ];
 // The governor's savings in families, measured as the groups of parts are: each family switched
 // on whole, twice, between two measures of everything on. A family that buys nothing need not
@@ -43,6 +44,7 @@ export const SAVING_GROUPS = [
   { id: 'ground', label: "the ground's (detail, far-relief, ground-far, water, snow-edge)", steps: ['detail', 'far-relief', 'ground-far', 'water', 'snow-edge'] },
   { id: 'things', label: 'rocks and the figure (rocks, far-rocks, cloak, figure, dust)', steps: ['rocks', 'far-rocks', 'cloak', 'figure', 'dust'] },
   { id: 'glow', label: 'glow (bloom, sun-beams, edge-glow)', steps: ['bloom', 'sun-beams', 'edge-glow'] },
+  { id: 'powers', label: "the powers' (power-particles, power-shapes, power-debris, power-ground, power-trees)", steps: ['power-particles', 'power-shapes', 'power-debris', 'power-ground', 'power-trees'] },
 ];
 // The order of a view's measures: [what is out (-1 nothing, -2 every saving on, -3 every group out
 // at once, >= 0 that saving, <= -10 that part of `parts`, <= -100 that group of `groups`,

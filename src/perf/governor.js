@@ -1,3 +1,4 @@
+import { powersOnTrees } from '../life/treePowers.js';
 // The governor: finds the best image quality that holds a steady frame rate.
 //
 // Policy (fixed by the owner, see CLAUDE.md):
@@ -217,6 +218,13 @@ export const FEATURE_STEPS = [
   // 7.1 ms in the wood: if the next results show this step's share of it twice, it moves up.)
   // (and the far forest's shadows on the ground, drawn for a traveller in the air: life/farForest.js)
   { id: 'tree-shadows', buys: 0.3, hold: true, label: 'shadows of the farther trees', live: (app) => nearTrees(app) || !!app.farForest?.shadowsShown, apply: (app, off) => { if (app.trees) app.trees.shadowsFar = !off; if (app.farForest) app.farForest.shadows = !off; } },
+  // (the powers, docs/briefs/powers.md: unmeasured on the phone until the big benchmark's run G;
+  // each thins what the powers draw and never takes away what they did to the world)
+  { id: 'power-particles', buys: 0.4, label: 'powers: half the particles a burst throws', live: (app) => (app.powers?.particles?.alive || 0) > 0, apply: (app, off) => { app.powers?.particles?.setShare?.(off ? 0.5 : 1); } },
+  { id: 'power-shapes', buys: 0.3, label: 'powers: one layer of noise in the shapes, no heat shimmer', live: (app) => !!app.powers?.fx?.active, apply: (app, off) => { app.powers?.fx?.setDetail?.(off ? 0.5 : 1); } },
+  { id: 'power-debris', buys: 0.3, hold: true, label: 'powers: half the things thrown', live: (app) => (app.powers?.debris?.count || 0) > 0, apply: (app, off) => { app.powers?.debris?.setShare?.(off ? 0.5 : 1); } },
+  { id: 'power-ground', buys: 0.3, label: "powers: their marks on the ground drawn plainer", live: (app) => !!app.powers?.damage?.drawnAny, apply: (app, off) => { app.powers?.damage?.thin?.(off); } },
+  { id: 'power-trees', buys: 0.3, hold: true, label: "powers: the far trees not bent by their winds, the thrown trees without shadows", live: (app) => (app.trees?.debris?.count ?? 0) > 0 || powersOnTrees(), apply: (app, off) => { app.trees?.setPowerSaving?.(off); } },
 ];
 const STRIDE_MS = 2.5;          // a stride down takes steps until they are expected to buy this much
 
