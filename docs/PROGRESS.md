@@ -52,6 +52,15 @@ foliage) stay where they stopped; none of them was restarted.
   (`ccr-aa39490a-powers-gravity`), the sword `session_01XG1DZ7MwBSsB8A66aNdhNo`
   (`ccr-aa39490a-powers-sword`). Each builds its abilities, tests them in Node and pictures them
   on its own machine.
+- **Checked on the whole join** (def3573, all eight parts): all 60 Node checks pass; `smoke
+  --no-bench` passes (every shader compiles and fits a phone's limits, 16 textures, 224 uniform
+  vectors, 15 varyings). A ?cast= picture renders (the abilities were placeholders then). The
+  machine restarted at 01:31 UTC; the cold review of phase A (6 reviewers, a sceptic a finding)
+  was picked up again from its journal.
+- **First pictures from the sessions** (01:30): gravity has all four abilities built and tested,
+  Crush pictured (`docs/shots/powers/gravity/` on its branch: the wood gone in a disc, bare earth;
+  notes sent: the bowl's depth, the ring of fallen timber, dust); the sword has its four, Myriad
+  Swords pictured; wind and fire built, tests passing, first casts being aimed.
 
 ### Sent 2026-11-30: "a link to everything done so far merged at top quality" (read this first)
 
