@@ -3,13 +3,25 @@
 // frame after the character is placed (App.frame, after updateHero) and before anything is drawn.
 // Its clock is page time (capped steps), never the game clock: the powers do not stop when the
 // clock is paused, nor race at x3600.
+//
+// One gesture for every ability (section 1 of the brief): hold to charge, aim with the view while
+// holding, let go to cast. The four slots answer to the keys of powerDefs.SLOT_KEYS (left and right
+// click, C, V) and to the phone's buttons ('Ability1'..'Ability4'); R (or the phone's power button,
+// 'PowerNext') chooses the next power, Shift+R the one before, 'Power1'..'Power4' one by number.
+//   - a tap (let go within a frame) casts at the least charge (TAP)
+//   - a press while the ability cools charges from the moment it is ready; let go within BUFFER s
+//     of being ready it is cast when ready, earlier it is dropped
+//   - a key taken away without a let-go (the window lost focus, the pointer lock lost, a touch
+//     cancelled), a panel opened, the character put away: the charge is dropped, nothing is cast
+//   - pressed again while its last cast lives and wants it (the uplift's throw): that, not a charge
+//   - a press during a GO trip ends the trip (the stick does the same): the player aims
 import * as THREE from 'three';
-import { POWERS, SLOT_KEYS, NEXT_POWER_KEY, size, chargeOf, TAP } from './powerDefs.js';
+import { POWERS, SLOT_KEYS, SLOT_LABELS, NEXT_POWER_KEY, size, chargeOf, TAP } from './powerDefs.js';
 import { Scars } from './scars.js';
 import { DamageMap } from './damageMap.js';
 import { PowerLights } from './lights.js';
 import { setGusts, GUSTS } from './gusts.js';
-import { aimPick, groundUnder } from './aim.js';
+import { aimPick, aimReach, groundUnder } from './aim.js';
 import { Particles } from '../fx/particles.js';
 import { PowerFx } from './fx.js';
 import { Debris } from './debris.js';
@@ -17,9 +29,12 @@ import { PowerSky } from '../sky/powerSky.js';
 import { PowerWater } from '../water/powerWater.js';
 import { Placeholder } from './abilities/base.js';
 import { ABILITIES } from './abilities/index.js';
+import { PowerBar, fmtDist } from '../ui/powerBar.js';
 
 const STEP = 0.05;            // screenshot casts are run in steps of this (s)
 const MAX_DT = 0.1;           // the clock's longest step
+export const BUFFER = 0.35;   // let go this close to the end of a cool-down: cast when it ends (s)
+const DEG = Math.PI / 180;
 
 // mulberry32: the powers' own seeded numbers (pictures repeat)
 export function rng(seed) {
@@ -27,16 +42,67 @@ export function rng(seed) {
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+// What the ground marker shows while an ability charges, at the charge reached (z = size(def, c)):
+// r (a ring's or dome's radius), reach and half (a cone's length and half-angle in radians),
+// width and length (a strip or a line). One rule for every ability, from its own numbers.
+export function markerSize(def, z, out = {}) {
+  out.r = (z.r || z.burn || z.crater || 0) * (z.reachK || 1);
+  out.reach = z.reach || 0;
+  out.half = (z.halfAngle || 0) * DEG;
+  out.width = z.width || z.span || 0;
+  out.length = z.length || z.range || 0;
+  return out;
+}
+
+// The vibration of a cast on the phone (ms, or a pattern), by the power's might and the charge.
+export function buzzOf(powerId, charge) {
+  const c = Math.max(0, Math.min(1, charge));
+  switch (powerId) {
+    case 'wind': return Math.round(10 + 14 * c);
+    case 'fire': return Math.round(16 + 24 * c);
+    case 'gravity': return [Math.round(30 + 30 * c), 40, Math.round(50 + 90 * c)];
+    case 'sword': return [25, 30, 25, 30, Math.round(80 + 160 * c)];
+    default: return 12;
+  }
+}
+
+const SLOT = () => ({ down: false, held: 0, charge: 0, cool: 0, live: null, queued: -1, at: 0, full: false, fresh: false });
+
 export class Powers {
   constructor(app) {
     this.app = app;
     this.clock = 0;
+    this.frame = 0;
     this.power = 0;                         // index in POWERS
-    this.slots = [0, 1, 2, 3].map(() => ({ down: false, held: 0, charge: 0, cool: 0, live: null }));
+    this.slots = [0, 1, 2, 3].map(SLOT);
     this.live = [];                         // abilities running
     this.gustList = [];                     // this frame's gusts (abilities push, cleared each frame)
     this.aim = { at: [0, 0, 0], hit: false, water: false, dist: 0, up: [0, 0, 1] };
-    this.charging = -1;                     // the slot being charged, -1 none
+    this.aimMs = 0;                         // the last pick's time (ms)
+    this.casts = 0;                         // casts since the page began
+    this.charging = -1;                     // the slot being charged (the one pressed last), -1 none
+    this.buffer = BUFFER;                   // (s: let go this close to a cool-down's end, the cast waits for it)
+    this.benchAim = 0;                      // (m: the benchmark's cost test asks for the reticle's pick every frame at this reach)
+    this.abilities = ABILITIES;             // (by '<power>.<ability>'; the tests put stand-ins here)
+    this._makeParts(app);
+    this.random = rng(1234567);
+    this.shake = { amount: 0, t: 0 };
+    this.shaker = null;                     // (powers/shake.js, the character's part: apply in update, restore in endFrame)
+    this.scene = new THREE.Scene();         // transparent effects drawn with the terrain's depth (and again in the eye's slice)
+    this._marker = { kind: 'ring', at: [0, 0, 0], from: [0, 0, 0], up: [0, 0, 1], dir: [1, 0, 0], size: {}, colour: [1, 1, 1], hit: false, charge: 0 };
+    this._aimCast = null;                   // (the cast of the moment, reused frame to frame for the marker)
+    this._aimFrame = -1; this._aimReach = -1;
+    this._reaches = new Map();
+    this.setWorld(app.world, app.hs);
+    this.ctx = this._services();
+    this._shotCast = !!app.params?.cast;    // a cast asked for by the URL (screenshots)
+    this._shotDone = !this._shotCast;
+    // the reticle, the bar of powers and the phone's buttons (not in Node)
+    this.bar = typeof document !== 'undefined' && app.renderer ? new PowerBar(app, this) : null;
+  }
+
+  // The services the abilities act through, each in its part (the tests make stand-ins).
+  _makeParts(app) {
     this.scars = new Scars();
     this.damage = new DamageMap(app.renderer, this.scars, app.hs);
     this.lights = new PowerLights();
@@ -45,13 +111,6 @@ export class Powers {
     this.debris = new Debris();
     this.sky = new PowerSky(app.sky);
     this.water = new PowerWater();
-    this.random = rng(1234567);
-    this.shake = { amount: 0, t: 0 };
-    this.scene = new THREE.Scene();         // transparent effects drawn with the terrain's depth (and again in the eye's slice)
-    this.setWorld(app.world, app.hs);
-    this.ctx = this._services();
-    this._shotCast = !!app.params.cast;     // a cast asked for by the URL (screenshots)
-    this._shotDone = !this._shotCast;
   }
 
   get current() { return POWERS[this.power]; }
@@ -70,9 +129,10 @@ export class Powers {
   clearEffects() {
     for (const a of this.live) a.end();
     this.live.length = 0;
-    for (const s of this.slots) { s.down = false; s.held = 0; s.live = null; }
+    for (const s of this.slots) { s.down = false; s.held = 0; s.charge = 0; s.live = null; s.queued = -1; s.full = false; }
     this.charging = -1;
     for (const s of [this.lights, this.particles, this.fx, this.debris, this.sky, this.water]) s.clear?.();
+    this.fx.marker?.(null);
   }
 
   // What the abilities act through.
@@ -108,43 +168,85 @@ export class Powers {
     return l > 0.3 ? [v[0] / l, v[1] / l, v[2] / l] : [0, 0, 0];
   }
 
-  // The cast as it would be now for a slot: from the hand to where the reticle meets the world.
-  _cast(rig, def, charge) {
-    const app = this.app, hero = app.hero;
-    const eye = [rig.pos.x, rig.pos.y, rig.pos.z], f = rig.forward;
-    const reach = this._reach(def, charge);
-    aimPick(this.hs, this.R, eye, [f.x, f.y, f.z], reach, this.aim);
-    const self = [rig.pos.x + rig.heroRel.x, rig.pos.y + rig.heroRel.y, rig.pos.z + rig.heroRel.z];
-    const hand = hero?.hands?.R?.pos;                           // (planet m, set by the character each frame)
-    const from = hand ? [hand[0], hand[1], hand[2]] : self;
-    const to = this.aim.at;
-    let dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
-    const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
-    const up = this.aim.up, lu = rig.localUp;
+  // How far the reticle looks for an ability (m): aim.js aimReach from its numbers at full charge.
+  reachOf(def) {
+    let r = this._reaches.get(def);
+    if (r === undefined) { r = aimReach(def, size(def, 1)); this._reaches.set(def, r); }
+    return r;
+  }
+
+  // The pick of this frame at a reach (once a frame and reach: the marker, a held ability and the
+  // cast share it).
+  _pick(rig, reach) {
+    if (this._aimFrame === this.frame && this._aimReach === reach) return this.aim;
+    const f = rig.forward, e = this._eye || (this._eye = [0, 0, 0]), d = this._look || (this._look = [0, 0, 1]), t0 = performance.now();
+    e[0] = rig.pos.x; e[1] = rig.pos.y; e[2] = rig.pos.z; d[0] = f.x; d[1] = f.y; d[2] = f.z;
+    aimPick(this.hs, this.R, e, d, reach, this.aim);
+    this.aimMs = performance.now() - t0;
+    this._aimFrame = this.frame; this._aimReach = reach;
+    return this.aim;
+  }
+
+  // The cast as it would be now for an ability: from the hand to where the reticle meets the world.
+  // o: an object to fill (its arrays reused), or null for a fresh one (what an ability keeps).
+  //   { from (the hand), dir (unit, hand to aim point), at (aim point), hit, water, up (unit at the
+  //     aim point), heading (unit: the view's way along the ground), eye, self (the flier's middle),
+  //     view (unit: the line of sight), dist (m from the eye to the aim point), reach, charge }
+  _castInto(o, rig, def, charge) {
+    if (!o) o = { from: [0, 0, 0], dir: [0, 0, 1], at: [0, 0, 0], up: [0, 0, 1], heading: [1, 0, 0], eye: [0, 0, 0], self: [0, 0, 0], view: [0, 0, 1] };
+    const f = rig.forward, p = rig.pos, rel = rig.heroRel;
+    const eye = o.eye, self = o.self, view = o.view, from = o.from, at = o.at, up = o.up;
+    eye[0] = p.x; eye[1] = p.y; eye[2] = p.z;
+    view[0] = f.x; view[1] = f.y; view[2] = f.z;
+    if (rel) { self[0] = p.x + rel.x; self[1] = p.y + rel.y; self[2] = p.z + rel.z; } else { self[0] = p.x; self[1] = p.y; self[2] = p.z; }
+    const hand = this.app.hero?.hands?.R?.pos;                   // (planet m, set by the character each frame)
+    const h = hand || self;
+    from[0] = h[0]; from[1] = h[1]; from[2] = h[2];
+    if (def.aim === 'self') {
+      at[0] = self[0]; at[1] = self[1]; at[2] = self[2];
+      const r = Math.hypot(at[0], at[1], at[2]) || 1;
+      up[0] = at[0] / r; up[1] = at[1] / r; up[2] = at[2] / r;
+      o.hit = false; o.water = false; o.dist = 0; o.reach = 0;
+    } else {
+      const reach = this.reachOf(def), a = this._pick(rig, reach);
+      at[0] = a.at[0]; at[1] = a.at[1]; at[2] = a.at[2];
+      up[0] = a.up[0]; up[1] = a.up[1]; up[2] = a.up[2];
+      o.hit = a.hit; o.water = a.water; o.dist = a.dist; o.reach = reach;
+    }
+    let dx = at[0] - from[0], dy = at[1] - from[1], dz = at[2] - from[2];
+    const dl = Math.hypot(dx, dy, dz);
+    if (dl < 0.5) { dx = f.x; dy = f.y; dz = f.z; } else { dx /= dl; dy /= dl; dz /= dl; }
+    o.dir[0] = dx; o.dir[1] = dy; o.dir[2] = dz;
     // (the view's way along the ground)
+    const lu = rig.localUp || up;
     const fd = f.x * lu[0] + f.y * lu[1] + f.z * lu[2];
     let hx = f.x - lu[0] * fd, hy = f.y - lu[1] * fd, hz = f.z - lu[2] * fd;
     const hl = Math.hypot(hx, hy, hz);
     if (hl < 1e-3) { const n = rig.up; hx = n.x; hy = n.y; hz = n.z; } else { hx /= hl; hy /= hl; hz /= hl; }
-    return { from, dir: [dx, dy, dz], at: to.slice(), hit: this.aim.hit, water: this.aim.water, up: up.slice(), heading: [hx, hy, hz], eye, self, charge };
+    o.heading[0] = hx; o.heading[1] = hy; o.heading[2] = hz;
+    o.charge = charge;
+    return o;
   }
+  _cast(rig, def, charge) { return this._castInto(null, rig, def, charge); }
 
-  // How far the reticle looks for this ability (m).
-  _reach(def, charge) {
-    const s = size(def, charge);
-    return Math.max(2000, s.range || 0, (s.reach || 0) * 3, (s.r || 0) * 6, (s.length || 0) * 0.5, 30000);
-  }
-
+  // An ability made and set going (its slot's cool-down begins at the let-go: a held one's at its end).
   _start(slot, rig, charge) {
     const power = this.current, def = power.abilities[slot];
     const cast = this._cast(rig, def, charge), s = size(def, charge);
-    const Make = ABILITIES[`${power.id}.${def.id}`];
+    const Make = this.abilities[`${power.id}.${def.id}`];
     const a = Make ? new Make(this.ctx, s, cast, def, power) : new Placeholder(this.ctx, s, cast, power);
     a.power = power.id; a.slot = slot; a.def = def;
     this.live.push(a);
-    this.slots[slot].cool = def.cooldown;
-    if (this.app.hero) this.app.hero.cast = { power: power.id, ability: def.id, t: 0, dir: cast.dir, weight: 1 };
+    if (!def.hold) this.slots[slot].cool = def.cooldown;
+    this.casts++;
+    if (this.app.hero) this.app.hero.cast = { power: power.id, ability: def.id, t: 0, dir: cast.dir.slice(), weight: 1 };
+    if (!this.app.shotMode) this._buzz(buzzOf(power.id, charge));
     return a;
+  }
+
+  _buzz(pattern) {
+    if (!this.app.touch?.enabled || typeof navigator === 'undefined' || !navigator.vibrate) return;
+    try { navigator.vibrate(pattern); } catch { /* not allowed yet (no gesture): no matter */ }
   }
 
   // Once a frame. input: the app's Input (or NO_INPUT while a panel is open); rig: the camera rig.
@@ -155,43 +257,53 @@ export class Powers {
       dt = 0;
     }
     dt = Math.min(MAX_DT, Math.max(0, dt));
-    this._step(dt, input, rig, !app.shotMode && rig.mode === 'hero' && !app.photo && !app.benchmark?.active);
+    const canCast = !app.shotMode && rig.mode === 'hero' && !app.photo && !app.benchmark?.active && !app.menuOpen && !app.overlayOpen && !app.switching;
+    this._step(dt, input, rig, canCast);
+    if (this.shaker && this.shake.amount > 1e-4) this.shaker.apply(rig, this.shake.amount, this.clock);
+    this.bar?.update(this, rig);
   }
 
   _step(dt, input, rig, canCast) {
+    this.frame++;
     this.clock += dt;
     this.gustList.length = 0;
     // choosing the power
-    if (canCast && input.hit?.(NEXT_POWER_KEY)) this.setPower((this.power + (input.down('ShiftLeft') || input.down('ShiftRight') ? POWERS.length - 1 : 1)) % POWERS.length);
-    // the four slots: hold to charge, let go to cast (a held ability acts while held)
-    for (let k = 0; k < 4; k++) {
-      const s = this.slots[k], def = this.current.abilities[k];
-      s.cool = Math.max(0, s.cool - dt);
-      const down = canCast && (input.down(SLOT_KEYS[k]) || input.down('Ability' + (k + 1)));
-      const pressed = canCast && (input.hit(SLOT_KEYS[k]) || input.hit('Ability' + (k + 1)));
-      if (pressed) {
-        // pressed again while its last cast lives and wants it (the uplift's throw)
-        const mine = this.live.find((a) => a.slot === k && a.alive && a.again);
-        if (mine && mine.again(this._cast(rig, def, 1))) { s.down = false; continue; }
-        if (s.cool <= 0) { s.down = true; s.held = 0; this.charging = k; if (def.hold) s.live = this._start(k, rig, TAP); }
-      }
-      if (s.down) {
-        s.held += dt; s.charge = chargeOf(this.current, s.held);
-        if (s.live?.alive) s.live.hold(dt, this._cast(rig, def, s.charge));
-        if (!down || (def.hold && s.held > (def.maxHold || 6))) {
-          if (s.live) { s.live.release(this._cast(rig, def, s.charge)); s.live = null; }
-          else this._start(k, rig, s.charge);
-          s.down = false; s.held = 0;
-          if (this.charging === k) this.charging = -1;
-        }
-      }
+    if (canCast) {
+      if (input.hit(NEXT_POWER_KEY) || input.hit('PowerNext')) this.setPower((this.power + (input.down('ShiftLeft') || input.down('ShiftRight') ? POWERS.length - 1 : 1)) % POWERS.length);
+      for (let i = 0; i < POWERS.length; i++) if (input.hit('Power' + (i + 1))) this.setPower(i);
     }
-    // the marker of the charge on the ground
-    if (this.charging >= 0) {
-      const s = this.slots[this.charging], def = this.current.abilities[this.charging];
-      const c = this._cast(rig, def, s.charge), z = size(def, s.charge);
-      this.fx.marker({ kind: def.marker, at: c.at, up: c.up, dir: c.heading, size: z, colour: this.current.colour });
-    } else this.fx.marker(null);
+    // the four slots: hold to charge, let go to cast (a held ability acts while held)
+    let last = -1;
+    for (let k = 0; k < 4; k++) {
+      this._slot(k, dt, input, rig, canCast);
+      const s = this.slots[k];
+      if (s.down && (last < 0 || s.at > this.slots[last].at)) last = k;
+    }
+    this.charging = last;
+    // (the benchmark's row for the reticle: the pick of a held charge every frame, at this reach)
+    if (this.benchAim > 0 && last < 0) this._pick(rig, this.benchAim);
+    // the marker of the charge on the ground, and the character told what is charging
+    const hero = this.app.hero;
+    if (last >= 0) {
+      const s = this.slots[last], def = this.current.abilities[last];
+      const c = this._aimCast = this._castInto(this._aimCast, rig, def, s.charge), m = this._marker;
+      m.kind = def.marker; m.hit = c.hit; m.charge = s.charge; m.colour = this.current.colour;
+      const start = def.marker === 'cone' || def.marker === 'strip';      // (from the hand along the aim; the rest round the aim point)
+      const src = start ? c.from : c.at, dir = start ? c.dir : c.heading;
+      for (let i = 0; i < 3; i++) { m.at[i] = src[i]; m.from[i] = c.from[i]; m.up[i] = c.up[i]; m.dir[i] = dir[i]; }
+      markerSize(def, size(def, s.charge), m.size);
+      this.fx.marker(m);
+      if (hero) {
+        // (one object, filled each frame while an ability charges; null otherwise)
+        const h = this._heroCharging || (this._heroCharging = { power: '', ability: '', charge: 0, dir: [0, 0, 1], at: [0, 0, 0] });
+        h.power = this.current.id; h.ability = def.id; h.charge = s.charge;
+        for (let i = 0; i < 3; i++) { h.dir[i] = c.dir[i]; h.at[i] = c.at[i]; }
+        hero.charging = h;
+      }
+    } else {
+      this.fx.marker(null);
+      if (hero && hero.charging) hero.charging = null;
+    }
     // the live abilities
     for (let i = this.live.length - 1; i >= 0; i--) {
       const a = this.live[i];
@@ -211,24 +323,74 @@ export class Powers {
     this.shake.amount *= Math.exp(-dt * (this.shake.decay || 3));
   }
 
+  // One slot's frame: press, hold, let go, a cast waiting for its cool-down, a charge dropped.
+  _slot(k, dt, input, rig, canCast) {
+    const s = this.slots[k], def = this.current.abilities[k];
+    const key = SLOT_KEYS[k], pad = 'Ability' + (k + 1);
+    s.cool = Math.max(0, s.cool - dt);
+    if (!canCast) { if (s.down) this._drop(k, rig); s.queued = -1; return; }
+    const down = input.down(key) || input.down(pad);
+    const pressed = input.hit(key) || input.hit(pad);
+    if (s.down && (input.lost?.(key) || input.lost?.(pad))) { this._drop(k, rig); return; }
+    if (pressed && !s.down) {
+      if (this.app.transfer) this.app.stopTransfer?.('You have control');
+      const mine = this.live.find((a) => a.slot === k && a.alive && a.again);
+      if (mine && mine.again(this._cast(rig, def, 1))) { s.queued = -1; return; }
+      s.down = true; s.held = 0; s.charge = TAP; s.full = false; s.queued = -1; s.at = this.frame; s.fresh = true;
+    }
+    if (s.down) {
+      // (the charge fills only once the ability is ready, from the frame after the press: a tap,
+      // down and up within one frame, is the least charge itself)
+      if (s.cool <= 0) {
+        if (def.hold && !s.live) s.live = this._start(k, rig, chargeOf(this.current, s.held));
+        if (s.fresh) s.fresh = false; else s.held += dt;
+      }
+      s.charge = chargeOf(this.current, s.held);
+      if (!s.full && s.charge >= 1) { s.full = true; this._buzz(8); }
+      if (s.live?.alive) s.live.hold(dt, this._cast(rig, def, s.charge));
+      const over = def.hold && s.live && s.held > (def.maxHold || 6);
+      if (!down || over) {
+        if (s.live) { s.live.release(this._cast(rig, def, s.charge)); s.live = null; s.cool = def.cooldown; }
+        else if (s.cool <= 0) this._start(k, rig, s.charge);
+        else if (s.cool <= this.buffer && !def.hold) s.queued = s.charge;          // (cast the moment it is ready)
+        s.down = false; s.held = 0; s.full = false;
+      }
+    }
+    if (s.queued >= 0 && s.cool <= 0) { const c = s.queued; s.queued = -1; this._start(k, rig, c); }
+  }
+
+  // A charge given up: nothing is cast (a held ability is let go where it is).
+  _drop(k, rig) {
+    const s = this.slots[k];
+    if (s.live) { s.live.release(rig ? this._cast(rig, this.current.abilities[k], s.charge) : null); s.live = null; s.cool = this.current.abilities[k].cooldown; }
+    s.down = false; s.held = 0; s.full = false; s.queued = -1;
+  }
+
   setPower(i) {
-    if (i === this.power) return;
-    for (const s of this.slots) { if (s.live) { s.live.release?.(null); s.live = null; } s.down = false; s.held = 0; }
+    if (i === this.power || !POWERS[i]) return;
+    for (let k = 0; k < 4; k++) this._drop(k, this.app.rig);
     this.charging = -1;
     this.power = i;
-    this.app.toast?.show?.(`${this.current.name}: ${this.current.abilities.map((a) => a.name).join(' · ')}`, 1800);
+    this._buzz(6);
+    if (!this.app.shotMode) this.app.toast?.show?.(`${this.current.name}: ${this.current.abilities.map((a) => a.name).join(' · ')}`, 1800);
+  }
+
+  // A cast by name, now, at the reticle (screenshots, the benchmark): the cool-down not asked.
+  cast(powerId, n, charge = 1, rig = this.app.rig) {
+    const i = POWERS.findIndex((q) => q.id === powerId), slot = Math.max(1, Math.min(4, +n || 1)) - 1;
+    if (i < 0) return null;
+    if (i !== this.power) { for (let k = 0; k < 4; k++) this._drop(k, rig); this.power = i; }
+    return this._start(slot, rig, Math.max(TAP, Math.min(1, charge)));
   }
 
   // ?cast=<power>.<n>&charge=<0..1>&castage=<s>: cast once at the reticle and run the clock to that age.
   _shotRun(rig) {
     this._shotDone = true;
     const p = this.app.params, [pid, n] = String(p.cast).split('.');
-    const i = POWERS.findIndex((q) => q.id === pid), slot = Math.max(1, Math.min(4, +n || 1)) - 1;
-    if (i < 0) return;
-    this.power = i;
     const charge = Math.max(TAP, Math.min(1, p.charge ?? 1)), age = Math.max(0, p.castage ?? 1);
-    const def = this.current.abilities[slot];
-    const a = this._start(slot, rig, charge);
+    const a = this.cast(pid, n, charge, rig);
+    if (!a) return;
+    const def = a.def;
     if (def.hold) { for (let t = 0; t < Math.min(age, def.maxHold || 6); t += STEP) { a.hold(STEP, this._cast(rig, def, charge)); this._step(STEP, NO_KEYS, rig, false); } a.release(this._cast(rig, def, charge)); }
     else for (let t = 0; t < age; t += STEP) this._step(STEP, NO_KEYS, rig, false);
   }
@@ -254,6 +416,46 @@ export class Powers {
 
   // a world hand-over turns the axes: what is in flight ends rather than veer
   turnAxes() { this.clearEffects(); }
+
+  // Every scar of this world healed (the menu): the ground's shape, the burns, the felled woods.
+  mend() {
+    this.clearEffects();
+    this.scars.clear();
+    this.app.terrain?.setDeforms?.(this.scars.deforms);
+    this.debris.clear?.();
+    this.app.toast?.show?.(`${this.world?.name || 'The land'} is whole again`, 2200);
+  }
+
+  // The menu's section (App.menuSections): the four powers to choose from, how to use them, and
+  // the land mended (asked twice: it cannot be undone).
+  menuSection() {
+    const touch = !!this.app.touch?.enabled, cur = this.current;
+    const how = touch ? 'hold a button bottom right to charge, drag the same finger to aim, lift to cast; the round button: tap for the next power, hold to pick'
+      : `hold ${SLOT_LABELS.join(', ')} to charge, aim with the view, let go to cast; R: next power (Shift+R: back)`;
+    const scars = this.scars.deforms.length + this.scars.marks.length;
+    const asked = this._mendAsked && performance.now() - this._mendAsked < 6000;
+    return {
+      title: 'Powers',
+      note: `${cur.name}: ${cur.abilities.map((a) => a.name).join(' · ')}\n${how}`,
+      items: [
+        ...POWERS.map((p, i) => ({ label: `${p.glyph} ${p.name}`, sub: p.abilities.map((a) => a.name).join(', '), on: i === this.power, stay: true, act: () => this.setPower(i) })),
+        { label: asked ? 'Mend: sure?' : 'Mend the land', sub: asked ? 'tap again: every scar healed' : scars ? `${scars} scar${scars > 1 ? 's' : ''} on this world` : 'nothing to mend', stay: true,
+          act: () => { if (!scars) return; if (asked) { this._mendAsked = 0; this.mend(); } else this._mendAsked = performance.now(); } },
+      ],
+    };
+  }
+
+  // For the read-out (App.collectStats; hud.js): the power, the charge, what lives, the record, the aim's cost.
+  stats() {
+    const k = this.charging, cur = this.current;
+    const held = k >= 0 ? `${cur.abilities[k].name} ${Math.round(this.slots[k].charge * 100)}%` : '';
+    const aim = k >= 0 ? `${this.aim.hit ? (this.aim.water ? 'water' : 'ground') : 'air'} ${fmtDist(this.aim.dist)}` : '';
+    const live = this.live.length, deforms = this.scars.deforms.length, marks = this.scars.marks.length;
+    return {
+      power: cur.name, held, charge: k >= 0 ? this.slots[k].charge : 0, aim, live, deforms, marks, casts: this.casts, aimMs: this.aimMs,
+      text: `${cur.name}${held ? ' · charging ' + held + ' · ' + aim : ''} · ${live} live · ${deforms} ground, ${marks} marks · aim ${this.aimMs.toFixed(2)} ms`,
+    };
+  }
 }
 
-const NO_KEYS = { down: () => false, hit: () => false };
+const NO_KEYS = { down: () => false, hit: () => false, up: () => false, lost: () => false };
