@@ -74,7 +74,7 @@
     #menu .panel { max-width: min(94vw, 760px); max-height: 90vh; overflow-y: auto; padding: 10px 14px; border-radius: 10px; background: rgba(12, 10, 8, 0.88);
       color: #e9e4d8; font: 13px/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; touch-action: pan-y; }
     #menu h2 { margin: 6px 2px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #b9b0a0; }
-    #menu .note { margin: 0 2px 6px; font: 13px ui-monospace, Menlo, Consolas, monospace; color: #f3e6c8; }
+    #menu .note { margin: 0 2px 6px; font: 13px ui-monospace, Menlo, Consolas, monospace; color: #f3e6c8; white-space: pre-line; }
     #menu .items { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; align-items: center; }
     #menu button { min-height: 46px; min-width: 62px; padding: 4px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.06);
       color: #f0ebe0; text-align: left; font: 13px system-ui, sans-serif; }
@@ -130,6 +130,63 @@
     #touch button.lit { background: rgba(217, 199, 163, 0.55); color: #1b150c; border-color: #d9c7a3; }
     #touch button.go { border-color: #d9c7a3; color: #f3e6c8; }
     #touch button.go.active { background: rgba(217, 199, 163, 0.55); color: #1b150c; }
+    /* The powers (ui/powerBar.js, controls/touch.js): the reticle, the bar at the foot of the screen
+       (desktop), the buttons round the right thumb (phone). --pc: the chosen power's colour. Written
+       a frame: only transforms and SVG dash offsets. */
+    #reticle { position: fixed; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; z-index: 11; pointer-events: none;
+      --pc: #9ef2d1; will-change: transform; }
+    #reticle svg { display: block; overflow: visible; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.85)); }
+    #reticle .cross { stroke: rgba(240, 235, 224, 0.72); stroke-width: 1.5; fill: none; }
+    #reticle .dot { fill: rgba(240, 235, 224, 0.85); }
+    #reticle .track { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 2.5; opacity: 0; }
+    #reticle .charge { fill: none; stroke: var(--pc); stroke-width: 2.5; stroke-linecap: round; }
+    #reticle.charging .track { opacity: 1; }
+    #reticle.full .charge { stroke-width: 3.5; }
+    #reticle.full svg { filter: drop-shadow(0 0 3px var(--pc)) drop-shadow(0 0 1px rgba(0, 0, 0, 0.85)); }
+    #reticle .aimtxt { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); white-space: nowrap; text-align: center;
+      font: 600 11px/1.25 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #f0ebe0; text-shadow: 0 0 3px #000, 0 0 1px #000; }
+    #powerbar { position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 11; display: flex; gap: 8px;
+      align-items: stretch; pointer-events: none; color: #f0ebe0; --pc: #9ef2d1; font: 12px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    body.touch #powerbar { display: none; }
+    body:has(#timebar:not(.hidden)) #powerbar { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 40px); }
+    body:has(#start:not(.hidden)) #reticle, body:has(#start:not(.hidden)) #powerbar, body:has(#results:not(.hidden)) #reticle, body:has(#results:not(.hidden)) #powerbar { visibility: hidden; }
+    #powerbar .pws, #powerbar .abs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(0, 0, 0, 0.42); align-items: center; }
+    #powerbar .pws button { pointer-events: auto; width: 40px; height: 40px; padding: 0; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.05); color: #f0ebe0; font-size: 19px; line-height: 1; opacity: 0.6; }
+    #powerbar .pws button.cur { opacity: 1; border-color: var(--wc); box-shadow: inset 0 0 0 1px var(--wc), 0 0 8px var(--wc); }
+    #powerbar .key { font: 600 10px ui-monospace, Menlo, Consolas, monospace; font-style: normal; color: #b9b0a0; padding: 0 4px 0 2px; }
+    #powerbar .name { padding: 0 6px 0 4px; color: var(--pc); font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
+    #powerbar .ab { position: relative; width: 82px; height: 40px; border-radius: 7px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.05); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #powerbar .ab b { position: relative; font-weight: 600; white-space: nowrap; }
+    #powerbar .ab span { position: relative; font: 10px ui-monospace, Menlo, Consolas, monospace; color: #b9b0a0; }
+    #powerbar .ab .fill { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--pc); transform-origin: left; transform: scaleX(0); }
+    #powerbar .ab .shade { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); transform-origin: bottom; transform: scaleY(0); }
+    #powerbar .ab.held { border-color: var(--pc); }
+    #powerbar .ab.full { box-shadow: 0 0 9px var(--pc); }
+    /* (the phone: a power button 56 px and four ability buttons 50 px on an arc of 94 px round it, left of the
+       up/down column and over the screen's foot; the arc's places are in touch.js) */
+    #tpowers { position: absolute; right: calc(max(10px, env(safe-area-inset-right)) + 100px); bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+      width: 0; height: 0; pointer-events: none; --pc: #9ef2d1; }
+    #tpowers button { position: absolute; pointer-events: auto; touch-action: none; padding: 0; min-width: 0; border-radius: 50%; }
+    #tpowers .pw { left: -28px; top: -28px; width: 56px; height: 56px; border: 2px solid var(--pc); font-size: 25px; line-height: 1; }
+    #tpowers .ab { left: -25px; top: -25px; width: 50px; height: 50px; border: 1px solid rgba(255, 255, 255, 0.3); }
+    #tpowers .ab svg { position: absolute; left: -2px; top: -2px; width: 54px; height: 54px; overflow: visible; pointer-events: none; }
+    #tpowers .ab circle.charge { fill: none; stroke: var(--pc); stroke-width: 3; stroke-linecap: round; }
+    #tpowers .ab circle.cool { fill: none; stroke: rgba(0, 0, 0, 0.58); }
+    #tpowers .ab span { position: relative; display: block; padding: 0 2px; font: 600 10px/1.05 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; letter-spacing: 0;
+      color: #f0ebe0; text-shadow: 0 0 2px #000; white-space: normal; }
+    #tpowers .ab span.long { font-size: 9px; }
+    #tpowers .ab.cooling span { opacity: 0.55; }
+    #tpowers .ab.on { border-color: var(--pc); }
+    #tpowers .ab.full { box-shadow: 0 0 12px var(--pc); }
+    #tpowers.picking .ab { visibility: hidden; }
+    #tpowers .wheel .chip { position: absolute; left: -27px; top: -27px; width: 54px; height: 54px; border-radius: 50%; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.62); border: 2px solid var(--wc); color: #f0ebe0; pointer-events: none; }
+    #tpowers .wheel .chip b { font-size: 20px; line-height: 1.1; }
+    #tpowers .wheel .chip span { font: 600 9px system-ui, sans-serif; }
+    #tpowers .wheel .chip.cur { box-shadow: 0 0 8px var(--wc); }
+    #tpowers .wheel .chip.on { background: var(--wc); color: #1b150c; }
   </style>
 </head>
 <body>
