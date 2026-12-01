@@ -162,7 +162,11 @@ export class Crush extends GravityAbility {
     const inner = s.crushK * r, outer = s.flattenK * r;
     const trees = this.treesIn({ at, r: inner });
     ctx.mark({ shape: 'disc', at, r: inner, gone: 1, edge: Math.max(3, 0.06 * r) });
-    ctx.mark({ shape: 'ring', at, r0: inner * 0.9, r1: outer, lean: { mode: 'in', amount: 1 }, press: { mode: 'in', amount: 1, heal: 0 }, edge: Math.max(4, 0.08 * r) });
+    // (the bowl's walls: fresh earth a little darkened, so the rim and the slope read from above)
+    ctx.mark({ shape: 'ring', at, r0: 0.45 * r, r1: 1.05 * r, burn: 0.3, edge: Math.max(4, 0.06 * r) });
+    // (the ring of fallen timber: laid flat toward the middle; a share of the wood broken outright,
+    // so the ring reads pale from the air where a lying tree is a few pixels)
+    ctx.mark({ shape: 'ring', at, r0: inner * 0.9, r1: outer, lean: { mode: 'in', amount: 1 }, press: { mode: 'in', amount: 1, heal: 0 }, gone: 0.35, edge: Math.max(4, 0.08 * r) });
     this.leafBursts(this.treesIn({ at, r0: inner, r1: outer }, 24), at, 14, 5);
     // (the trees: splinters thrown down and out, broken; the nearest first)
     this.enqueue(trees, (t) => {
@@ -170,9 +174,9 @@ export class Crush extends GravityAbility {
       return { vel: add(o.map((x) => x * sp), up, 4 + 10 * rnd()), spin: [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5].map((x) => x * 4) };
     });
     // a ring of dust racing out over the land, a ring of light under it, dust thrown up from the rim
-    ctx.fx.ring({ at, up, radius: inner * 0.6, width: Math.max(10, 0.15 * r), dust: true, speed: outer / 1.6, maxRadius: outer * 1.2, life: 4 });
+    ctx.fx.ring({ at, up, radius: inner * 0.6, width: Math.max(20, 0.3 * r), dust: true, speed: outer / 2.2, maxRadius: outer * 1.3, life: 7 });
     ctx.fx.ring({ at, up, radius: inner * 0.5, width: Math.max(6, 0.06 * r), colour: col, glow: 4, speed: outer / 1.1, maxRadius: outer, life: 1.6 });
-    ctx.particles.burst({ kind: 'dust', at, shape: 'ring', radius: 0.85 * r, count: Math.round(120 + 280 * s.charge), outward: 20 + 0.12 * r, upward: 6 + 0.03 * r, size: [0.04 * r, 0.14 * r], life: [3, 7] });
+    ctx.particles.burst({ kind: 'dust', at, shape: 'ring', radius: 0.85 * r, count: Math.round(250 + 550 * s.charge), outward: 15 + 0.08 * r, upward: 8 + 0.04 * r, size: [0.08 * r, 0.3 * r], life: [5, 10], opacity: 0.85 });
     ctx.particles.burst({ kind: 'dust', at, shape: 'disc', radius: 0.6 * r, count: Math.round(60 + 120 * s.charge), upward: 3, size: [0.03 * r, 0.1 * r], life: [2, 5] });
     ctx.particles.burst({ kind: 'chip', at: add(at, up, 2), shape: 'disc', radius: inner, count: 120, upward: 14, spread: 18, size: [0.2, 0.2], life: [1.5, 3] });
     this.throwRocks(at, up, inner, Math.round(ROCKS_CAST * (0.3 + 0.7 * s.charge)), 16 + 0.04 * r);
