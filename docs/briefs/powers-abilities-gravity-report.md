@@ -60,3 +60,13 @@ tunnel; its sound, flash and shake; trees thrown, never more than 12 a frame or 
 singularity asking for trees at most once a frame; the uplift falling back when not thrown, thrown
 by a second press and by `?again=`; two runs make the same calls. `--break bound|crater|again|random`
 each make checks fail (6, 11, 4, 4).
+
+## Pictures (`docs/shots/powers/gravity/`, 440 x 206 small size first)
+
+From 600 m over the wood east of the opening view's lake (`?shot=wood300&alt=1100&heading=125&pitch=-32&hero=1`):
+- `crush_full_a` (0.35 s): the pillar's rings coming down. `crush_full_b` (1.2 s): the bowl pressed,
+  a ring of dust, a ring of light racing out over the wood. `crush_full_c` (8 s): the bare bowl, the
+  ring of flattened wood round it.
+- Judged: Crush reads at once (where, what it did). Its rings were white (glow lowered since);
+  an earlier pale lattice dome read as the sword's (taken out). Still weak: the flattened ring is
+  faint from 600 m, and the thrown trees are not seen at this distance.
