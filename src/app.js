@@ -221,7 +221,11 @@ export class App {
     try { savedMode = localStorage.getItem('sse.mode2'); } catch { /* storage blocked: use the default */ }
     this.profile = new Profile();          // where each frame's own work goes (perf/profile.js)
     this.profileParts = PARTS;
-    this.governor = new Governor(this, params.mode || savedMode || 'sharp', this.shotMode ? (params.scale ?? 1) : params.scale);
+    // (?scale= holds the picture at one size for pictures and benchmarks only. In play it was the
+    // owner's "top quality" address, 2026-11-30, and held a phone at 4.45 MP with every feature on
+    // whatever the frame rate: "around 8 fps", 2026-12-01. In play the governor keeps the frames now,
+    // at full size whenever the phone has room for it.)
+    this.governor = new Governor(this, params.mode || savedMode || 'sharp', this.shotMode ? (params.scale ?? 1) : params.bench ? params.scale : null);
     // (what each world held last time, per mode: a return starts from it)
     if (typeof this.save.data.gov !== 'object' || !this.save.data.gov) this.save.data.gov = {};
     this.governor.remember(this.save.data.gov, () => this.save.touch());
@@ -881,6 +885,8 @@ export class App {
     const r = this.renderer, cam = this.rig.camera, prev = r.getRenderTarget();
     try {
       r.setRenderTarget(this.post.scene);
+      // (three's compile makes the hidden as well as the shown: the powers' effects and the thrown
+      // trees are made here. Checked 2026-12-01: no shader is made at a cast.)
       for (const sc of [this.farScene, this.nearScene, this.weatherScene, this.heroScene, this.dustScene, this.powers?.scene]) if (sc) r.compile(sc, cam);
       if (this.pollen?.mesh) r.compile(this.pollen.mesh, cam);          // (drawn as a scene of its own)
       this.nearShadow?.precompile?.(r);

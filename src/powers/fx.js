@@ -1440,12 +1440,47 @@ export class PowerFx {
   // ... and again in the eye's slice: only what is nearer than the terrain's near plane.
   drawEye(c) {
     let set = false;
+    const near = c.near || 0;
+    if (!this._eyeLists) this._eyeLists = new Map([[this.holeCore, ['blackHole']], [this.holeDisc, ['blackHole']], [this.holeRing, ['blackHole']], [this.meteorMesh, ['meteor']],
+      [this.ribbonMesh, ['giant', 'meteor']], [this.domeMesh, ['dome']], [this.tornadoMesh, ['tornado']], [this.dustRingMesh, ['ring']], [this.ringMesh, ['ring']],
+      [this.flameMesh, ['flame']], [this.crescentMesh, ['crescent']], [this.fireballMesh, ['fireball']]]);
     for (const m of this.meshes) {
       if (!m.visible || m === this.markMesh || m === this.markFaint) continue;
+      // (only a shape that reaches nearer than the terrain's near plane: drawn again here, every pixel
+      // of one farther off was shaded to be thrown away, and a ring or a dome round a cast covers much
+      // of the picture. The swords are about the figure: always.)
+      const lists = this._eyeLists.get(m);
+      if (lists && !lists.some((n) => this._reachesNear(n, near))) continue;
       if (!set) { SHARED.uEyeCut.value.set(1, c.near, 0, 0); set = true; }
       c.renderer.render(m, c.rig.camera);
     }
     if (set) SHARED.uEyeCut.value.set(0, 0, 0, 0);
+  }
+
+  // Whether any shape of a list may reach nearer than `near` m to the eye (generous: a shape's whole
+  // reach, its trail and glow taken large; a shape with no place is taken as near).
+  _reachesNear(name, near) {
+    const c = this.cam;
+    for (const h of this.lists[name]) {
+      const p = h.at || h.from;
+      if (!p) return true;
+      const r = h.radius || 0;
+      let ext;
+      switch (name) {
+        case 'crescent': ext = 3 * (h.span || 10) + (h.range || 0) + 200; break;
+        case 'fireball': ext = 4 * r + 20; break;
+        case 'flame': ext = 1.5 * (h.reach || 50) + 20; break;
+        case 'tornado': ext = 2 * r + (h.height || 0) + 50; break;
+        case 'blackHole': ext = 8 * r + 50; break;
+        case 'giant': ext = 1.5 * (h.length || 100) + 50; break;
+        case 'dome': ext = 1.3 * r + 20; break;
+        case 'ring': ext = 1.2 * r + 3 * (h.width || 0) + 50; break;
+        case 'meteor': ext = Math.max(60 * r, 400, h.trail || 0) + 4 * r + (h.from ? Math.hypot(h.from[0] - p[0], h.from[1] - p[1], h.from[2] - p[2]) : 0); break;
+        default: return true;
+      }
+      if (Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - ext < near) return true;
+    }
+    return false;
   }
 
   // Where on the screen a place is (u, v from the bottom left), how far along the view, and how big a

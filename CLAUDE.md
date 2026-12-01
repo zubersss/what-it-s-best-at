@@ -214,7 +214,9 @@ npm run worlds         # every world opens at its start with ground drawn and no
 npm run lakes          # Earth's lakes and rivers against the real ones, without a browser (15 s; -- --list, -- utah vermont)
 npm run rocks          # the far rocks' rule against its promises, without a browser (5 s): the same twice, none in water, on the ground, steep against level ground, a walker's footing
 npm run shadowturns    # the shadow tiles drawn in turns: a held tile must draw the same picture as a fresh one after a walk (headless, Moon)
-node scripts/play-profile.mjs [--world earth] [--at "21.7,284.7,40"] [--floor] [--seconds 120] [--shot out.png]   # the real game in play mode at a place: the page's work by part, the governor's level, patches built (--floor: every saving on)
+node scripts/play-profile.mjs [--world earth] [--at "21.7,284.7,40"] [--floor] [--seconds 120] [--shot out.png] [--dsf 0.5] [--cast "fire.3,gravity.2" --every 45]   # the real game in play mode at a place: the page's work by part, the governor's level, patches built (--floor: every saving on; --cast: those abilities cast as the run goes)
+node scripts/cast-cpu.mjs [--distdir <build>] [--casts "fire.3,gravity.2"] [--cpu [--steady 16]]   # what each cast costs the page's own work, frame by frame and by part, with the powers' own parts (Powers.ms); --cpu: the browser's sampling profiler (from the dev server, for the source's names), --steady: over frames after the casts
+node scripts/cast-cost.mjs --distdir <build> [--query "pitch=-14"] [--casts "wind.4@3,fire.3@4"] [--out dir]   # each cast in one page load: the layers of its particles, shapes and thrown things over every pixel (App.overdraw 'particles' | 'fx' | 'debris'), seconds a frame with it
 node scripts/tree-preview.mjs [--out dir] [--variant 1] [--only 0,2] [--below] [--close [--from 4]] [--against <other checkout>]   # every tree shape at its three distances, drawn without a browser in seconds (PNG sheets); --close: the close mesh from 4 m at the phone's density (what a leaf looks like to a walker); --against: old beside new
 node scripts/find-tree.mjs --world haven --lat .. --lon .. [--from 4,12] [--species cherry]   # the trees standing nearest a place (as the game's workers place them), and where to put the camera to look at one from so many metres
 node scripts/overdraw.mjs [--part trees,farForest,grass,leaves] [--view "in the forest" | --query ..] [--distdir build] [--out dir]   # layers of a part drawn over each pixel and triangles handed over, in the real game (a forest is paid for in layers of cut-out pixels); also __app.overdraw('trees') at the console
@@ -953,3 +955,12 @@ finished benchmark leaves its text in `window.__benchResult`.
   worktrees, `df -h /` and remove the merged, clean ones (`git worktree remove --force`), and the
   scratchpad's old frozen builds; start them a few seconds apart and check each journal says
   "started".
+- Software WebGL makes every synchronous GL call wait for the whole frame's rasterising: in a CPU
+  profile of the test browser, `getProgramInfoLog` at a program's first use and `getBufferSubData`
+  of an async read-back stood as frames of 2 to 7 seconds after a cast, and looked like shaders made
+  in play. None was (`renderer.info.programs` listed before and after four casts: 101 made while
+  loading, none after; three r187's `compile` takes hidden objects too). Before blaming a shader,
+  list the programs; before blaming a freeze, ask whether its time is a wait on the software GPU.
+- An address made for one purpose outlives it: the "top quality" link (`?scale=1`) held the phone at
+  4.45 MP with every feature on whatever the frame rate, and the owner played on it ("around 8 fps").
+  A fixed size is for pictures and benchmarks only now; in play the governor always works.

@@ -1765,8 +1765,12 @@ built. In short:
   in the lighting chunk (`powerLight()`), the lens, flash and shimmer in the last pass.
 - **Frame**: `powers.update` after the character is placed (aim from the hand, casts, the record,
   the services' frame, uploads between frames); `powers.drawWorld` after the weather with the
-  terrain's depth; `powers.drawEye` in the eye's slice (0.2 m to the terrain's near plane);
-  `powers.endFrame` takes the view's shake out after post.
+  terrain's depth; `powers.drawEye` in the eye's slice (0.2 m to the terrain's near plane: only
+  what can reach nearer than that plane, a particle thrown out at its vertices, a shape's mesh left
+  out by its handles' places, `PowerFx._reachesNear`); `powers.endFrame` takes the view's shake out
+  after post. No particle looks larger than `LARGEST` (0.32 rad, its radius): past it it fades, at
+  1.6 times it is not drawn (`LARGEST_SAVING` 0.2 under power-particles). `Powers.ms`: each
+  service's own work a frame (the stats; `scripts/cast-cpu.mjs`).
 - **Governor**: power-particles, power-shapes, power-debris, power-ground, power-trees (family
   `powers`), grass-powers (grass), power-sky (sky); the cost test's rows `powers` and `powers-read`;
   the benchmark's `bench=havenpowers` (all sixteen cast at Haven's five views; big benchmark run G).
