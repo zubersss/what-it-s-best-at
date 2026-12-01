@@ -106,9 +106,9 @@ export class Powers {
     this.scars = new Scars();
     this.damage = new DamageMap(app.renderer, this.scars, app.hs);
     this.lights = new PowerLights();
-    this.particles = new Particles();
-    this.fx = new PowerFx();
-    this.debris = new Debris();
+    this.particles = new Particles(app);
+    this.fx = new PowerFx(app);
+    this.debris = new Debris(app, this.particles);
     this.sky = new PowerSky(app.sky);
     this.water = new PowerWater();
   }
@@ -267,6 +267,12 @@ export class Powers {
     this.frame++;
     this.clock += dt;
     this.gustList.length = 0;
+    // (the benchmark's held ability: held with the aim of the moment, let go when its time is up)
+    const bh = this._benchHold;
+    if (bh) {
+      if (!bh.a.alive) this._benchHold = null;
+      else { const c = this._cast(rig, bh.a.def, 1); bh.left -= dt; if (bh.left > 0) bh.a.hold(dt, c); else { bh.a.release(c); this._benchHold = null; } }
+    }
     // choosing the power
     if (canCast) {
       if (input.hit(NEXT_POWER_KEY) || input.hit('PowerNext')) this.setPower((this.power + (input.down('ShiftLeft') || input.down('ShiftRight') ? POWERS.length - 1 : 1)) % POWERS.length);
@@ -409,10 +415,18 @@ export class Powers {
 
   // In screenshot mode: not ready while the ground of a cast is being rebuilt or the damage drawn.
   get busy() { return !this._shotDone || this.damage.busy || !!this.app.terrain?.deformBusy; }
-  get active() { return this.live.length > 0 || this.charging >= 0 || this.lights.active; }
+  get active() { return this.live.length > 0 || this.charging >= 0 || this.lights.active || !!this.fx.active || !!this.debris.active || (this.particles.alive || 0) > 0 || !!this.water.active; }
 
   // the benchmark's cost test: everything of the powers out
-  partOut(out) { this.scene.visible = !out; this.damage.partOut?.(out); }
+  partOut(out) { this.scene.visible = !out; this.damage.partOut?.(out); this.water.partOut?.(out); this.particles.partOut?.(out); this.fx.partOut?.(out); this.debris.partOut?.(out); }
+
+  // The benchmark's powers route (perf/benchmark.js havenpowers): one cast now at the reticle, by name;
+  // a held ability (the flame stream) held for `held` s first, in the powers' own clock as it runs.
+  benchCast(powerId, slot, charge = 1, held = 0) {
+    const a = this.cast(powerId, slot + 1, charge);
+    if (a && a.def?.hold) this._benchHold = { a, left: Math.max(0.1, held || 1) };
+    return a;
+  }
 
   // a world hand-over turns the axes: what is in flight ends rather than veer
   turnAxes() { this.clearEffects(); }
@@ -453,6 +467,7 @@ export class Powers {
     const live = this.live.length, deforms = this.scars.deforms.length, marks = this.scars.marks.length;
     return {
       power: cur.name, held, charge: k >= 0 ? this.slots[k].charge : 0, aim, live, deforms, marks, casts: this.casts, aimMs: this.aimMs,
+      damage: this.damage.stats, particles: this.particles.stats?.(), fx: this.fx.stats?.(), debris: this.debris.stats?.(),
       text: `${cur.name}${held ? ' · charging ' + held + ' · ' + aim : ''} · ${live} live · ${deforms} ground, ${marks} marks · aim ${this.aimMs.toFixed(2)} ms`,
     };
   }

@@ -67,7 +67,7 @@ const C_LIGHT = 299792458;
 // resolution levels 0, 4, 8 and 12 (0.88 to those powers).
 const CANVAS_STEPS = [1, 0.5997, 0.3596, 0.2157];
 // What the camera reads while a full-screen panel is open: nothing is pressed.
-const NO_INPUT = { dx: 0, dy: 0, wheel: 0, moveX: 0, moveY: 0, aimX: 0, aimY: 0, down: () => false, hit: () => false, up: () => false };
+const NO_INPUT = { dx: 0, dy: 0, wheel: 0, moveX: 0, moveY: 0, aimX: 0, aimY: 0, down: () => false, hit: () => false, up: () => false, lost: () => false };
 
 function fmtDistance(m) {
   if (!Number.isFinite(m)) return '-';
@@ -680,6 +680,7 @@ export class App {
         { label: this.audio.on ? 'Sound: on' : 'Sound: off', sub: 'tap to change', stay: true, on: this.audio.on, act: () => this.toggleSound() },
         { label: 'To the start', sub: `of ${this.world.name}`, act: () => this.applyBookmark(Object.keys(this.world.scene.bookmarks)[0]) },
       ] },
+      ...(this.powers ? [this.powers.menuSection()] : []),
       // (every view of this world's file, by its label: the keys 1 to 9 on a keyboard)
       { title: 'Views', items: Object.entries(this.world.scene.bookmarks).filter(([, b]) => b.label).map(([name, b], k) => (
         { label: b.label, sub: k < 9 ? `key ${k + 1}` : '', on: this.bookmark === name, act: () => this.applyBookmark(name) })) },
@@ -1912,6 +1913,7 @@ export class App {
     const tg = this.resolveTarget(this.targetId, this._tgtH || (this._tgtH = {}));
     if (tg) target = `${tg.name} ${fmtDistance(Math.max(0, tg.kind === 'place' ? groundDistance(site, tg, world.radius) : gapTo(site, tg)))}${this.transfer ? ' (GO)' : ''}`;
     return {
+      powers: this.powers?.stats(),
       world: world.name, mode: rig.mode, shot: this.shotMode ? this.bookmark : '',
       build: BUILD.commit, governor: this.governor.summary, modeLabel: MODES[this.governor.mode].label,
       nativeW: post.width, nativeH: post.height, refresh: this.governor.vsyncMeasured ? Math.round(1000 / this.governor.vsync) : '?',
