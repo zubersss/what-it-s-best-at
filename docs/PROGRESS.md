@@ -41,8 +41,18 @@ powers and when im not its around 8fps".** What was measured (nothing of it on t
   near plane is not drawn again (each was shaded a second time and thrown away pixel by pixel).
 - **Sent**: pull request 53, main 6b6c2e7, deployed 11:52 UTC. The owner was told to play on the
   plain link (no `?scale=`) and asked for the big benchmark.
+- **The wind and fire session's last work** (POWERS-DONE for both, branch at a9f4406, joined here
+  as it was: main and this branch merged into it, its Node checks and smoke passed): the flame
+  stream's shape drawn at 0.45 of the cone it burns and dimmer (it had been a glowing tube 40 m
+  across that filled the view from behind the flier), the inferno at a small charge without a
+  stem, `?castturn=<deg>` for pictures of a cast from the side, and strike pictures of all eight.
+  Its known problems: the flame stream does not read as fire (the shared flame shape is a smooth
+  cone, a balloon at any glow, and its flame particles show in no picture); thrown trees from above
+  are flat yellow ellipses round the cyclone and the trees it lays flat read as standing from 900 m;
+  no picture shows the clouds' holes, cells or glow (a clear sky at t=4 over the wood).
 - **Next**: the big benchmark (its run G casts all sixteen) gives the phone's numbers; then the
-  abilities' own 2 to 3 ms and the ground's rebuilds by what it says.
+  abilities' own 2 to 3 ms and the ground's rebuilds by what it says; then the flame stream and
+  the thrown trees from above.
 
 ### Powers sent 2026-12-01 (milestone 13 at checkpoint)
 
