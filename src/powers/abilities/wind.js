@@ -14,6 +14,8 @@ const JADE = [0.62, 0.95, 0.82];
 const DUST = [0.3, 0.27, 0.21];
 const GRASS = [0.2, 0.32, 0.1];
 const THROWN = 40;                // trees in the air at once (the brief: 40 for wind)
+// the low clouds' base over the sea at the traveller (m), or a fair guess without a sky
+const cloudBase = (ctx) => { const h = ctx.app?.sky?.here; return h && h.base > 0 ? h.base : h?.field?.base > 0 ? h.field.base : 1600; };
 
 // How much a tree's leaves fly off in a gust: a burst from its crown (life/leaves.js Kicked.burst).
 function leavesOff(ctx, t, vel, strength) {
@@ -201,7 +203,9 @@ class Tornado extends Ability {
     this.spout = null;
     this.loop = sound(ctx, 'tornado', 0.5 + 0.5 * c, this.at);
     // the cloud base drawn down into a funnel over it
-    this.cloud = ctx.sky?.cell?.({ at: this.at, radius: 4 * s.r, spin: 0.8, tint: [0.55, 0.56, 0.6], life: s.life + 10, grow: 4, funnel: true }) || null;
+    // (the sky's recipe, docs/briefs/powers-sky-report.md: the wall cloud pulled down over the funnel)
+    const cb = cloudBase(ctx), self = this;
+    this.cloud = ctx.sky?.cell?.({ at: this.at, base: cb - 600, top: cb + 900, radius: 6 * s.r, spin: 2, tint: [0.62, 0.64, 0.68], life: s.life + 10, grow: 4, follow: () => self.at }) || null;
   }
   update(dt) {
     this.age += dt;
@@ -255,11 +259,11 @@ class Tornado extends Ability {
       this.field?.end?.(); this.dust.stop(); this.spout?.stop(); this.loop?.stop?.();
       // (a hole in the clouds where the funnel was, drifting off with them)
       ctx.sky?.hole?.({ at: this.at, radius: 3 * s.r + 60, life: 180, grow: 4 });
-      if (this.cloud) this.cloud.life = 0;
+      this.cloud?.end?.(4);
     }
     return this.age - this.fading < 2;
   }
-  end() { super.end(); this.funnel?.end?.(); this.field?.end?.(); this.dust?.stop(); this.spout?.stop(); this.loop?.stop?.(); }
+  end() { super.end(); this.funnel?.end?.(); this.field?.end?.(); this.dust?.stop(); this.spout?.stop(); this.loop?.stop?.(); this.cloud?.end?.(1); }
 }
 
 // ---- W4 Cyclone: a ring of wind racing out, laying a wood flat outward; a clear eye in the clouds
@@ -281,7 +285,7 @@ class Cyclone extends Ability {
     this.toThrow = ctx.trees?.treesIn ? ctx.trees.treesIn({ at, r: s.uprootK * s.r }, [], { max: THROWN }) : [];
     this.thrownN = 0;
     for (let i = 0; i < Math.min(6, this.toThrow.length); i++) leavesOff(ctx, this.toThrow[this.toThrow.length - 1 - i], scale(norm(sub(this.toThrow[i].at, at)), 15), 1);
-    ctx.sky?.hole?.({ at, radius: s.cloudHoleK * s.r, life: 300, grow: 6 });
+    ctx.sky?.hole?.({ at, radius: 0.5 * s.cloudHoleK * s.r, life: 300, grow: 2 });      // (the clear eye, cloudHoleK r wide)
     if (g.water) ctx.water?.ring?.({ at, energy: 0.8 + 2.2 * c, speed: 0.8 * speed });
     ctx.fx.flash?.({ colour: JADE, power: 0.08 + 0.1 * c, life: 0.4, at, reach: 2 * s.r });
     sound(ctx, 'gust', 0.8 + 0.7 * c, at);
