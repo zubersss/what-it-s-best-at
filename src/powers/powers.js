@@ -277,6 +277,8 @@ export class Powers {
     }
     dt = Math.min(MAX_DT, Math.max(0, dt));
     const canCast = !app.shotMode && rig.mode === 'hero' && !app.photo && !app.benchmark?.active && !app.menuOpen && !app.overlayOpen && !app.switching;
+    // (once a visit, the first time the powers can be used: where the other three powers are, and the gesture)
+    if (canCast && !this._hinted && !app.shotMode) { this._hinted = true; app.toast?.show?.(app.touch?.enabled ? 'Four powers: tap Wind, Fire, Gravity or Sword over the round buttons. Hold an ability to charge, drag to aim, lift to cast.' : 'Four powers: R changes power (Wind, Fire, Gravity, Sword). Hold left click, right click, C or V to charge, aim with the mouse, let go to cast.', 7000); }
     this._step(dt, input, rig, canCast);
     if (this.shaker && this.shake.amount > 1e-4 && !app.shotMode) this.shaker.apply(rig, this.shake.amount, this.clock);
     this.bar?.update(this, rig);
