@@ -372,11 +372,13 @@ class Cleave extends SwordAbility {
     this.L = s.length;
     this.b = along(this.u, this.t, s.length, R, len(this.a));
     this.self = cast.self.slice();
-    // the sword: its guard over the flier's shoulder, behind; first pointing up, then falling forward
-    const su = upOf(this.self);
-    this.guard = add(add(this.self, su, 15), level(this.t, su, this.t), -10);
+    // the sword: it rises out of the light at the start of the line (in front of the flier, where it can
+    // be seen whole: over the flier's own shoulder the eye was inside its glow), leaning back toward the
+    // flier, then falls forward along the heading and lies along the line it cuts
+    const su = this.u;
+    this.guard = add(this.a, su, 2);
     this.su = su;
-    this.giant = ctx.fx?.giantSword?.({ at: this.guard, dir: norm(add(su, this.t, -0.25)), up: this.side, length: 1, width: s.width * 0.6, colour: this.colour, glow: 4, aura: 1 }) || null;
+    this.giant = ctx.fx?.giantSword?.({ at: this.guard, dir: norm(add(su, this.t, -0.25)), up: this.side, length: 1, width: Math.max(12, s.width * 0.35), colour: this.colour, glow: 4, aura: 0.6 }) || null;
     this.holds = true;
     this.sound('ring', this.self, 1);
     this.ran = 0;                // m the light has run
