@@ -10,6 +10,7 @@
 // tree's shadow or a cloud's it is dim). Nothing here is kept per mote.
 import * as THREE from 'three';
 import { GRASS_PRELUDE } from './grass.js';
+import { GUST_UNIFORMS, gustAtJS } from '../powers/gusts.js';
 
 const COUNT = 3200, BOX = 40, NEAR_BOX = 10, TALL = 6;        // BOX divides the grass anchor's step (a step moves no mote), NEAR_BOX divides BOX
 // How fast each mote wanders about its place (radians a second, east, north, up): whole
@@ -19,6 +20,10 @@ const COUNT = 3200, BOX = 40, NEAR_BOX = 10, TALL = 6;        // BOX divides the
 // 0.9 m in one frame.)
 const WANDER = [0.70, 0.53, 0.90], WANDER_PERIOD = 200 * Math.PI;
 const ROW = 2;                   // the row of the grass's light table the motes read (the ring of blades out to 39 m)
+// Sparks: where the powers have left the ground burning or glowing (the damage map's heat), some
+// motes are sparks instead, rising off it and cooling as they rise: their own light (the Sun's
+// irradiance is 1), and how far round the traveller the ground is looked at for heat (m).
+const EMBER_MOTE = 1.6, HEAT_LOOK = 16;
 
 export class Pollen {
   // grass: the Grass (its plane, tables and light); shared: the terrain's shared uniforms (wind, weather)
@@ -35,7 +40,7 @@ export class Pollen {
     this.uniforms = {
       ...grass.shared, uLatOrigin: { value: new THREE.Vector4() }, tTable: { value: mid.tex }, uTab: mid.info, tLight: { value: grass.light.texture }, uLight: grass.lightU[ROW],
       uAir: { value: new THREE.Vector4() },          // xy: the traveller in the box less how far the wind has carried the air (m, wrapped), z: how far the air has risen (m, wrapped), w: time (s)
-      uPollen: { value: new THREE.Vector4() },       // x: how much (0..1), y: a gust (0..1)
+      uPollen: { value: new THREE.Vector4() },       // x: how much (0..1), y: a gust (0..1), z: sparks over hot ground (0..1)
     };
     this.material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, uniforms: this.uniforms, transparent: true, depthWrite: false, depthTest: true,
@@ -63,18 +68,29 @@ export class Pollen {
           bool seed = fract(aSeed.w * 23.0) < 0.045;
           // (which motes there are: more over more flowers and after a gust; each by its own number)
           float keep = smoothstep(own, own + 0.12, rich * 1.5 * uPollen.x * (1.0 + 1.2 * uPollen.y));
-          if (keep <= 0.0) OUT_OF_PICTURE
           float ground = mix(mix(t00.r, t10.r, wq.x), mix(t01.r, t11.r, wq.x), wq.y) + uGrassCurve.x - dot(at, at) * uGrassCurve.y - uGrassCam.z;
+          // (what the powers have done to the ground under it: no pollen over burnt or bare ground;
+          // where it is burning or glowing still, sparks rise off it instead, as many as it is hot)
+          vec4 dmg = powersAt(uGrassEast * p.x + uGrassNorth * p.y + uGrassUp * ground);
+          keep *= 1.0 - max(dmg.x, dmg.y);
+          float ember = uPollen.z * smoothstep(own, own + 0.15, dmg.z * 1.3) * (1.0 - dmg.y);
+          bool spark = ember > keep;
+          keep = max(keep, ember);
+          if (keep <= 0.0) OUT_OF_PICTURE
           // (how high: most of them low over the flowers; rising slowly, some twice as fast)
           float zf = fract(aSeed.z + uAir.z * (1.0 + floor(aSeed.w * 2.0)) / ${TALL.toFixed(1)}), t = uAir.w;
+          // (a spark rises four or eight times as fast: whole numbers of the air's rise, so that it wraps when the air does)
+          if (spark) zf = fract(aSeed.z + uAir.z * (4.0 + 4.0 * floor(aSeed.w * 2.0)) / ${TALL.toFixed(1)});
           // (thickest just over the flowers: most within a metre of the ground)
           float hgt = 0.15 + ${TALL.toFixed(1)} * zf * zf * zf * (box < ${BOX.toFixed(1)} ? 0.3 : 0.45);
+          if (spark) hgt = 0.1 + ${TALL.toFixed(1)} * zf * (box < ${BOX.toFixed(1)} ? 0.5 : 0.8);
           // (thinning with height: low over the flowers, few toward the eye's height and none above it,
-          // where motes against the sky read as dust on the lens)
-          keep *= 1.0 - smoothstep(0.6, 1.9, hgt);
+          // where motes against the sky read as dust on the lens; a spark cools as it rises)
+          keep *= spark ? 1.0 - smoothstep(1.5, 4.8, hgt) : 1.0 - smoothstep(0.6, 1.9, hgt);
           if (keep <= 0.0) OUT_OF_PICTURE
           // (and wandering a little, each its own way)
           vec3 wander = vec3(sin(t * ${WANDER[0].toFixed(2)} + aSeed.x * 40.0), cos(t * ${WANDER[1].toFixed(2)} + aSeed.y * 40.0), sin(t * ${WANDER[2].toFixed(2)} + aSeed.z * 40.0) * 0.6) * (seed ? 0.5 : 0.22);
+          if (spark) wander *= 2.5;
           vec3 rel = uGrassEast * (p.x + wander.x) + uGrassNorth * (p.y + wander.y) + uGrassUp * (ground + hgt + wander.z);
           // (fading at the box's sides and at the top and bottom of its rise: wrapping is never seen)
           float edge = (1.0 - smoothstep(0.38 * box, 0.5 * box, max(abs(p.x), abs(p.y)))) * smoothstep(0.0, 0.08, zf) * (1.0 - smoothstep(0.85, 1.0, zf));
@@ -93,6 +109,14 @@ export class Pollen {
           vec3 tint = seed ? vec3(0.95, 0.95, 0.90) : mix(vec3(1.0, 0.80, 0.34), vec3(1.0, 0.92, 0.6), aSeed.w);
           vCol = tint * (sun * phase * (seed ? 1.6 : 3.5) + sky * 0.35) * (keep * edge * dim * smoothstep(0.6, 1.6, clip.w));
           vSeed = seed ? 1.0 + aSeed.x * 6.0 : 0.0;
+          if (spark) {
+            // (a spark: its own light, redder as it cools, flickering; a glint, never a disc)
+            float sp = 0.03 * uGrassView * abs(projectionMatrix[1][1]) / clip.w;
+            drawn = clamp(sp, 1.5, 6.0); dim = min(1.0, (sp * sp) / (drawn * drawn) * 4.0);
+            float fl = 0.65 + 0.35 * sin(uGrassPow.z * 11.0 + aSeed.x * 60.0);
+            vCol = min(mix(vec3(1.0, 0.55, 0.15), vec3(0.9, 0.18, 0.04), zf) * (${EMBER_MOTE.toFixed(2)} * keep * edge * dim * fl * uExposure * smoothstep(0.6, 1.6, clip.w)), vec3(30000.0));
+            vSeed = 0.0;
+          }
           gl_Position = clip; gl_PointSize = drawn;
         }`,
       fragmentShader: /* glsl */`
@@ -115,6 +139,22 @@ export class Pollen {
     // also while they drift on for some seconds after a climb has left the blades behind)
     grass.lightReaders.push({ row: ROW, drawn: () => this.mesh.visible });
     this.air = [0, 0, 0]; this.time = 0; this.amount = 0; this.gust = 0; this.windSlow = null;
+    this.embers = 0; this.heat = 0; this._heatT = 0; this._g = [0, 0, 0]; this._rel = [0, 0, 0]; this._p = [0, 0, 0]; this._s = {};
+  }
+
+  // How hot the ground round the traveller is (the damage map's own twin, asked at nine places
+  // within the pollen's box twice a second): 0 where nothing burns.
+  _heatNear() {
+    const g = this.grass, dm = g.damage;
+    if (!dm?.sample || !g.has) return 0;
+    const A = g.anchor, e = g._e, n = g._n, cam = g.shared.uGrassCam.value, p = this._p, s = this._s;
+    let most = 0;
+    for (let k = 0; k < 9; k++) {
+      const x = cam.x + ((k % 3) - 1) * HEAT_LOOK, y = cam.y + (Math.floor(k / 3) - 1) * HEAT_LOOK;
+      p[0] = A.x + e[0] * x + n[0] * y; p[1] = A.y + e[1] * x + n[1] * y; p[2] = A.z + e[2] * x + n[2] * y;
+      const r = dm.sample(p, s); if (r && r.heat > most) most = r.heat;
+    }
+    return most;
   }
 
   // The governor: draw this share of the motes.
@@ -127,7 +167,13 @@ export class Pollen {
     const want = g.mesh.visible ? g.keepBlades * Math.min(1, Math.max(0, sunUp / 0.06)) * (rain > 0 ? 0 : 1) * (this.share > 0 ? 1 : 0) * (this.bloom ?? 1) : 0;          // (bloom: how much of the flowers is out, by the season; set by the app)
     this.amount += (want - this.amount) * Math.min(1, dt * (want < this.amount ? 0.8 : 0.4));
     if (g.eager) this.amount = want;                     // (a picture: as it would be after a while)
-    this.mesh.visible = this.amount > 0.004;
+    // (sparks over hot ground: by day and by night, in rain too, as high as the near grass is drawn)
+    this._heatT -= dt;
+    if (this._heatT <= 0 || g.eager) { this._heatT = 0.5; this.heat = g.mesh.visible && !g.powersOff ? this._heatNear() : 0; }
+    const wantE = g.mesh.visible ? g.keepBlades * Math.min(1, this.heat * 3) * (this.share > 0 ? 1 : 0) : 0;
+    this.embers += (wantE - this.embers) * Math.min(1, dt * 1.5);
+    if (g.eager) this.embers = wantE;
+    this.mesh.visible = this.amount > 0.004 || this.embers > 0.004;
     // (a gust: the wind's speed above its own slow mean; it shakes more loose, and dies away)
     const speed = w.w;
     this.windSlow = this.windSlow == null ? speed : this.windSlow + (speed - this.windSlow) * Math.min(1, dt * 0.25);
@@ -135,13 +181,20 @@ export class Pollen {
     if (!this.mesh.visible) return;
     // (the air: carried by the wind at a part of its speed, rising slowly; added up frame by frame)
     const e = g._e, n = g._n, ws = Math.hypot(w.x, w.y, w.z) || 1, k = (0.25 + 0.3 * speed) / ws * dt, mod = (a, m) => ((a % m) + m) % m;
-    this.air[0] = mod(this.air[0] + (w.x * e[0] + w.y * e[1] + w.z * e[2]) * k, BOX);
-    this.air[1] = mod(this.air[1] + (w.x * n[0] + w.y * n[1] + w.z * n[2]) * k, BOX);
-    this.air[2] = mod(this.air[2] + 0.1 * dt, TALL);
+    // (and by the powers' gusts at the traveller's ground: the same sum, frame by frame, so that
+    // nothing jumps when one begins; a gust shakes more loose and lifts the air)
+    const gu = GUST_UNIFORMS.uGust.value, gv = this._g, u3 = g._u;
+    gv[0] = gv[1] = gv[2] = 0;
+    for (let i = 1; i < gu.length; i += 2) if (gu[i].w !== 0) { const h = Math.min(g.agl ?? 2, 4), rel = this._rel; rel[0] = -u3[0] * h; rel[1] = -u3[1] * h; rel[2] = -u3[2] * h; gustAtJS(gu, rel, gv); break; }
+    const gs = Math.hypot(gv[0], gv[1], gv[2]), gup = gv[0] * u3[0] + gv[1] * u3[1] + gv[2] * u3[2];
+    if (gs > 0) this.gust = Math.max(this.gust, Math.min(1, gs / 12));
+    this.air[0] = mod(this.air[0] + (w.x * e[0] + w.y * e[1] + w.z * e[2]) * k + (gv[0] * e[0] + gv[1] * e[1] + gv[2] * e[2]) * 0.7 * dt, BOX);
+    this.air[1] = mod(this.air[1] + (w.x * n[0] + w.y * n[1] + w.z * n[2]) * k + (gv[0] * n[0] + gv[1] * n[1] + gv[2] * n[2]) * 0.7 * dt, BOX);
+    this.air[2] = mod(this.air[2] + 0.1 * dt + Math.max(0, gup) * 0.3 * dt, TALL);
     this.time = mod(this.time + dt, WANDER_PERIOD);
     const cam = g.shared.uGrassCam.value;
     this.uniforms.uAir.value.set(mod(cam.x + g.origin[0] - this.air[0], BOX), mod(cam.y + g.origin[1] - this.air[1], BOX), this.air[2], this.time);
-    this.uniforms.uPollen.value.set(this.amount, this.gust, 0, 0);
+    this.uniforms.uPollen.value.set(this.amount, this.gust, this.embers, 0);
     this.geo.setDrawRange(0, Math.round(COUNT * Math.min(1, this.share)));
   }
 }
