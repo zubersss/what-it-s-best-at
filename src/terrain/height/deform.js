@@ -62,6 +62,7 @@ export const EPS = 0.05;                   // m: a feature made shallower than t
 const WALL = 0.3;                          // a cut's and a gash's walls: this share of the half-width each side
 const DRY = 2;                             // m of digging over which a river goes dry, and a flooded hollow fills
 const PREP_MAX = 24;                       // a patch's prepared list longer than this: the hash instead
+const LEVEL_MW = [16, 256];                // m: the details up to which the fine and the middle hash answer
 
 // The deepest any deformation may dig on a world (m above the datum): FLOOR_MIN where the world's
 // lowest ground is about 100 m under its datum (Haven, Earth), always 150 to 250 m under the world's
@@ -96,7 +97,7 @@ export function compileDeform(rec, R, floor) {
   const kind = KINDS.indexOf(rec?.kind);
   if (kind < 0) return null;
   if (kind === CUT || kind === PLANE ? !finite(rec.a) || (rec.b != null && !finite(rec.b)) : !finite(rec.at)) return null;
-  const it = { rec, kind, R: R, floor, seq: 0, cells: null, cellsC: null, rfine: 0, raise: 0, flood: null, stretches: null };
+  const it = { rec, kind, R: R, floor, seq: 0, keys: null, reach: null, bb: null, bx: 0, by: 0, bz: 0, raise: 0, flood: null, stretches: null };
   if (kind === CUT || kind === PLANE) {
     const a = unit(rec.a), b = unit(rec.b ?? rec.a);
     let nx = a[1] * b[2] - a[2] * b[1], ny = a[2] * b[0] - a[0] * b[2], nz = a[0] * b[1] - a[1] * b[0];
@@ -162,10 +163,19 @@ export function compileDeform(rec, R, floor) {
 // (the families cross at right angles: every pair of places along them meets once).
 function latticeMean(it) {
   const sp = it.sp, hw = it.w / 2, wall = WALL * hw, N = 32 * 64;
-  const fam = (seed) => { const v = []; let zero = 0, sum = 0; for (let i = 0; i < N; i++) { const g = gash((i + 0.5) / 64 * sp, sp, hw, wall, seed).v; if (g > 0) { v.push(g); sum += g; } else zero++; } return { v, zero, sum }; };
-  const a = fam(it.s1), b = fam(it.s2);
-  let both = 0; for (const x of a.v) for (const y of b.v) both += x > y ? x : y;
-  return (a.zero * b.sum + b.zero * a.sum + both) / (N * N);
+  const fam = (seed) => { const v = []; let sum = 0; for (let i = 0; i < N; i++) { const g = gash((i + 0.5) / 64 * sp, sp, hw, wall, seed).v; if (g > 0) { v.push(g); sum += g; } } v.sort((p, q) => p - q); return { v, sum }; };
+  const A = fam(it.s1), B = fam(it.s2), a = A.v, b = B.v;
+  // (E[max] = E[a] + E[b] - E[min], and E[min] = the integral over v of P(a > v) P(b > v): a sweep
+  // over both sorted lists, where each is a step function)
+  let i = 0, j = 0, v = 0, emin = 0;
+  while (i < a.length && j < b.length) {
+    const next = a[i] < b[j] ? a[i] : b[j];
+    emin += (a.length - i) * (b.length - j) * (next - v);
+    v = next;
+    while (i < a.length && a[i] === v) i++;
+    while (j < b.length && b[j] === v) j++;
+  }
+  return (A.sum + B.sum) / N - emin / (N * N);
 }
 const _g = { v: 0, dv: 0 };
 // One family's gash at a coordinate across its lines: depth share (0..1, times the line's own
@@ -192,6 +202,10 @@ export function distanceTo(it, x, y, z) {
   const dx = x * R - it.qx, dy = y * R - it.qy, dz = z * R - it.qz;
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
+
+// How far from its core a deformation changes the ground at any detail up to mw (m): its reach at
+// mw, or, where it has faded out by then, the widest it reached before (it.rmax).
+export function reachUpTo(it, mw) { const r = reachAt(it, mw); return r > 0 ? r : it.rmax; }
 
 // How far from its core a deformation changes the ground on a patch of this detail (m; 0: not at
 // all there, it has faded out). The widest it ever reaches is it.rmax.
@@ -333,18 +347,22 @@ export function bedAfter(it, x, y, z, px, py, pz, bed, mw, out) {
 // --- the op -------------------------------------------------------------------------------------
 export function makeDeform(world) {
   const R = world.radius, floor = floorOf(world);
-  // Two hashes of 3-D cells near the datum sphere: fine cells (CELL) holding each deformation as
-  // far as it reaches on patches of detail up to MW_SPLIT, and coarse ones (16 CELL) holding it as
-  // far as it ever reaches (widened on the coarsest patches and the far shadow rays). A place is
-  // looked up in the one its detail asks of. Each holds its deformations in their order.
-  const CELL = Math.max(1024, Math.ceil(R / 16384)), CELLC = CELL * 16, MW_SPLIT = 256;
+  // Three hashes of 3-D cells near the datum sphere, by the detail a place is asked at: up to
+  // LEVEL_MW[0] (16 m: patches near the eye, the walker, the trees) cells of 256 m holding each
+  // deformation as far as it reaches at that detail; up to LEVEL_MW[1] (256 m) cells of 1 km; beyond
+  // that cells of 16 km holding it as far as it ever reaches (widened on the coarsest patches and the
+  // far shadow rays). A place is looked up in the one its detail asks of; each holds its
+  // deformations in their order. (One level only, a cluster of small craters shared a cell and every
+  // sample of a shadow ray went through all of them: a patch's bake took twice as long.)
+  const base = Math.max(1, Math.ceil(R / 16384) / 1024), SIZES = [256 * base, 1024 * base, 16384 * base];
   const items = [];                  // compiled, in order
-  const cells = new Map(), cellsC = new Map();
+  const maps = [new Map(), new Map(), new Map()];
   let seq = 0, raises = 0;
-  const prep = []; let prepN = 0, prepOn = false, prepAll = 0, ppx = 0, ppy = 0, ppz = 0, prho2 = 0;
-  let mx = NaN, my = NaN, mz = NaN, mlist = null, cx0 = NaN, cy0 = NaN, cz0 = NaN, clist = null;     // the cells looked up last
+  const prep = []; let prepN = 0, prepOn = false, prepAll = 0, ppx = 0, ppy = 0, ppz = 0, prho2 = 0, prepMW = Infinity, prepLv = 2;
+  const memo = [[NaN, NaN, NaN, null], [NaN, NaN, NaN, null], [NaN, NaN, NaN, null]];      // the cell of each level looked up last
   const o = { hit: false, dv: 0, k: 0, tilt: 0, fl: NOFL, fw: 0 };
   const key = (ix, iy, iz) => ((ix + 32768) * 65536 + (iy + 32768)) * 65536 + (iz + 32768);
+  const levelOf = (mw) => (mw <= LEVEL_MW[0] ? 0 : mw <= LEVEL_MW[1] ? 1 : 2);
 
   // Every cell (of size S, in map M) near the datum sphere that a ball (centre metres, radius) meets.
   const ball = (it, cx, cy, cz, rad, M, S, keys) => {
@@ -381,59 +399,56 @@ export function makeDeform(world) {
     } else ball(it, it.qx, it.qy, it.qz, rad + 1, M, S, keys);
   };
   const insert = (it) => {
-    // (how far it reaches on any patch of detail up to MW_SPLIT: the reach grows with the widening
+    // (how far it reaches at any detail up to each level's: the reach grows with the widening
     // until the feature fades out, then it is nothing there)
-    const r = reachAt(it, MW_SPLIT);
-    it.rfine = r > 0 ? r : it.rmax;
-    it.cells = []; it.cellsC = [];
-    cover(it, it.rfine, cells, CELL, it.cells);
-    cover(it, it.rmax, cellsC, CELLC, it.cellsC);
-  };
-  const unlink = (keys, M, it) => {
-    for (const k of keys) {
-      const arr = M.get(k); if (!arr) continue;
-      const i = arr.indexOf(it); if (i >= 0) arr.splice(i, 1);
-      if (!arr.length) M.delete(k);
-    }
+    const seg = it.kind === CUT || it.kind === PLANE;
+    it.reach = [reachUpTo(it, LEVEL_MW[0]), reachUpTo(it, LEVEL_MW[1]), it.rmax];
+    // (a bounding sphere for each level, tried before anything else at a place)
+    it.bx = seg ? it.mx : it.qx; it.by = seg ? it.my : it.qy; it.bz = seg ? it.mz : it.qz;
+    it.bb = it.reach.map((r) => { const b = r + (seg ? it.half : 0) + 1; return b * b; });
+    it.keys = [[], [], []];
+    for (let l = 0; l < 3; l++) cover(it, it.reach[l], maps[l], SIZES[l], it.keys[l]);
   };
   const remove = (it) => {
-    unlink(it.cells, cells, it); unlink(it.cellsC, cellsC, it);
-    it.cells = it.cellsC = null;
+    for (let l = 0; l < 3; l++) for (const k of it.keys[l]) {
+      const arr = maps[l].get(k); if (!arr) continue;
+      const i = arr.indexOf(it); if (i >= 0) arr.splice(i, 1);
+      if (!arr.length) maps[l].delete(k);
+    }
+    it.keys = null;
     if (it.raise > 0) raises--;
   };
+  const forget = () => { for (const m of memo) m[0] = NaN; topKey = NaN; };
   const push = (rec) => {
     const it = compileDeform(rec, R, floor);
     if (!it) return;
     it.seq = seq++;
     items.push(it); insert(it);
     if (it.raise > 0) raises++;
-    mx = NaN; cx0 = NaN; topKey = NaN;
+    forget();
   };
-  // The deformations a place can be reached by at a detail (the live list of its cell).
-  const listAt = (px, py, pz, mw) => {
-    if (mw <= MW_SPLIT) {
-      const ix = Math.floor(px / CELL), iy = Math.floor(py / CELL), iz = Math.floor(pz / CELL);
-      if (ix !== mx || iy !== my || iz !== mz) { mx = ix; my = iy; mz = iz; mlist = cells.get(key(ix, iy, iz)) || null; }
-      return mlist;
-    }
-    const ix = Math.floor(px / CELLC), iy = Math.floor(py / CELLC), iz = Math.floor(pz / CELLC);
-    if (ix !== cx0 || iy !== cy0 || iz !== cz0) { cx0 = ix; cy0 = iy; cz0 = iz; clist = cellsC.get(key(ix, iy, iz)) || null; }
-    return clist;
+  // The deformations a place can be reached by at a level (the live list of its cell).
+  const listAt = (px, py, pz, lv) => {
+    const S = SIZES[lv], m = memo[lv], ix = Math.floor(px / S), iy = Math.floor(py / S), iz = Math.floor(pz / S);
+    if (ix !== m[0] || iy !== m[1] || iz !== m[2]) { m[0] = ix; m[1] = iy; m[2] = iz; m[3] = maps[lv].get(key(ix, iy, iz)) || null; }
+    return m[3];
   };
 
   const fn = (c) => {
     if (items.length === 0) return;
-    let list, cnt;
-    if (prepOn) {
+    let list, cnt, lv;
+    if (prepOn && c.minWL <= prepMW) {
       const ex = c.px - ppx, ey = c.py - ppy, ez = c.pz - ppz;
-      if (ex * ex + ey * ey + ez * ez <= prho2) { list = prep; cnt = prepN; }
+      if (ex * ex + ey * ey + ez * ez <= prho2) { list = prep; cnt = prepN; lv = prepLv; }
     }
-    if (list === undefined) { list = listAt(c.px, c.py, c.pz, c.minWL); cnt = list ? list.length : 0; }
+    if (list === undefined) { lv = levelOf(c.minWL); list = listAt(c.px, c.py, c.pz, lv); cnt = list ? list.length : 0; }
     if (!cnt) return;
-    const bed0 = c.h - c.water, mw = c.minWL;
+    const bed0 = c.h - c.water, mw = c.minWL, px = c.px, py = c.py, pz = c.pz;
     let bed = bed0, sl = c.slope, hit = false, fl = NOFL, fw = 0;
     for (let i = 0; i < cnt; i++) {
-      bed = bedAfter(list[i], c.x, c.y, c.z, c.px, c.py, c.pz, bed, mw, o);
+      const it = list[i], dx = px - it.bx, dy = py - it.by, dz = pz - it.bz;
+      if (dx * dx + dy * dy + dz * dz >= it.bb[lv]) continue;
+      bed = bedAfter(it, c.x, c.y, c.z, px, py, pz, bed, mw, o);
       if (!o.hit) continue;
       hit = true;
       if (o.dv > sl) sl = o.dv;
@@ -466,14 +481,22 @@ export function makeDeform(world) {
     c.slope = c.water > 0 ? sl * (1 - smoothstep(0, 1, c.water)) : sl;
   };
 
-  // A patch's region: the deformations that can reach it, collected once.
-  fn.prepare = (px, py, pz, rho) => {
+  // A patch's region: the deformations that can reach it, collected once. mwMax (optional): the
+  // coarsest detail it will be asked at (a patch's own): then only what reaches that far at a detail
+  // up to that is kept (a fine patch among small craters holds only the few round it), and a place
+  // asked at a coarser detail goes to the hash.
+  fn.prepare = (px, py, pz, rho, mwMax) => {
     prepN = 0; prepOn = false; prepAll = 0;
     if (!items.length) return;
-    const x = px / R, y = py / R, z = pz / R, l = Math.hypot(x, y, z) || 1;
-    for (const it of items) if (distanceTo(it, x / l, y / l, z / l) < it.rmax + rho * 1.05 + 2) prep[prepN++] = it;
+    const x = px / R, y = py / R, z = pz / R, l = Math.hypot(x, y, z) || 1, tight = mwMax > 0;
+    for (const it of items) {
+      let r = it.rmax;
+      if (tight) r = reachUpTo(it, mwMax);
+      if (distanceTo(it, x / l, y / l, z / l) < r + rho * 1.05 + 2) prep[prepN++] = it;
+    }
     // (a region so wide that it holds many is better served by the hash's finer cells)
-    ppx = px; ppy = py; ppz = pz; prho2 = rho * rho; prepOn = prepN <= PREP_MAX; prepAll = prepN;
+    ppx = px; ppy = py; ppz = pz; prho2 = rho * rho; prepMW = tight ? mwMax : Infinity; prepLv = tight ? levelOf(mwMax) : 2;
+    prepOn = prepN <= PREP_MAX; prepAll = prepN;
   };
   fn.release = () => { prepOn = false; prepN = 0; prepAll = 0; prep.length = 0; };
   // Does any deformation change the ground within rho metres of a place (unit direction), on a
@@ -488,7 +511,7 @@ export function makeDeform(world) {
   let topKey = NaN, topReach = NaN, topVal = 0;
   fn.top = (x, y, z, reach) => {
     if (!raises) return 0;
-    const q = Math.max(CELL, reach / 4), k = key(Math.floor(x * R / q), Math.floor(y * R / q), Math.floor(z * R / q));
+    const q = Math.max(SIZES[1], reach / 4), k = key(Math.floor(x * R / q), Math.floor(y * R / q), Math.floor(z * R / q));
     if (k === topKey && reach === topReach) return topVal;
     let top = 0;
     for (const it of items) if (it.raise > top && distanceTo(it, x, y, z) < reach + it.rmax + q * 0.87) top = it.raise;
@@ -497,8 +520,8 @@ export function makeDeform(world) {
   };
 
   fn.set = (list) => {
-    for (const it of items) it.cells = it.cellsC = null;
-    items.length = 0; cells.clear(); cellsC.clear(); raises = 0; mx = NaN; cx0 = NaN; topKey = NaN; fn.release();
+    for (const it of items) it.keys = null;
+    items.length = 0; for (const m of maps) m.clear(); raises = 0; forget(); fn.release();
     const from = Math.max(0, (list?.length || 0) - POOL.deform);
     for (let i = from; i < (list?.length || 0); i++) push(list[i]);
   };
@@ -513,11 +536,11 @@ export function makeDeform(world) {
     records: { get: () => items.map((it) => it.rec) },
     count: { get: () => items.length },
     prepared: { get: () => prepAll },
-    cellCount: { get: () => cells.size + cellsC.size },
+    cellCount: { get: () => maps[0].size + maps[1].size + maps[2].size },
   });
-  fn.floor = floor; fn.cell = CELL; fn.cellC = CELLC; fn.split = MW_SPLIT;
+  fn.floor = floor; fn.sizes = SIZES; fn.levels = LEVEL_MW;
   fn.items = items;                 // (read-only: for the tests)
-  fn.listAt = (px, py, pz, mw = 0) => listAt(px, py, pz, mw) || [];     // (for the tests: the live list)
+  fn.listAt = (px, py, pz, mw = 0) => listAt(px, py, pz, levelOf(mw)) || [];     // (for the tests: the live list)
   return fn;
 }
 

@@ -17,7 +17,8 @@ const _rel = new THREE.Vector3(), _sphere = new THREE.Sphere(), _m = new THREE.M
 const FADE_MS = 600;       // how long a new chunk takes to settle from its parent's look into its own
 // The powers' deformations (height/deform.js; Terrain.deform): the patches a deformation touches
 // are built again and land together, when the whole set is ready or after DEFORM_WAIT_MS, at most
-// DEFORM_BURST in a frame; the log of changes answers deformedSince for DEFORM_LOG of them.
+// DEFORM_BURST in a frame (Terrain.deformBurst: the governor may take fewer); the log of changes
+// answers deformedSince for DEFORM_LOG of them.
 const DEFORM_WAIT_MS = 1500, DEFORM_BURST = 48, DEFORM_LOG = 256;
 const STALE_SUN = Object.freeze([]);       // a patch's baked shadow is out of date (not baked for any Sun)
 
@@ -50,6 +51,7 @@ export class Terrain {
     // patches built again for them (_refreshDeforms).
     this.deformSerial = 0; this.deformLog = []; this.deformLost = 0; this.deepest = world.terrain.minAltitude;
     this.readyDeform = []; this.deformInFlight = 0; this.deformPending = 0; this.deformWaiting = 0; this._deformWaitAt = 0;
+    this.deformBurst = DEFORM_BURST;               // (lowered by the governor: a set lands over more frames, a frame takes in fewer)
     this.tiles = new TileRings({ onElevation: (slot, raster) => this.setRing(slot, raster), onPicture: (name, pic) => this.setRingPicture(name, pic) });
     this.lodScale = 1;
     this.maxChunks = CONFIG.MAX_RENDER_CHUNKS;     // lowered by the governor's terrain steps
@@ -274,7 +276,7 @@ export class Terrain {
       if (!this._deformWaitAt) this._deformWaitAt = this.now;
       if ((!(this.deformWaiting > 0) && !(this.deformInFlight > 0)) || this.now - this._deformWaitAt > DEFORM_WAIT_MS) {
         this.readyDeform.sort((a, b) => a.node.dist - b.node.dist);
-        for (let k = 0; k < DEFORM_BURST && this.readyDeform.length; k++) this._uploadDeform(this.readyDeform.shift());
+        for (let k = 0, n = this.deformBurst || DEFORM_BURST; k < n && this.readyDeform.length; k++) this._uploadDeform(this.readyDeform.shift());
         if (!this.readyDeform.length) this._deformWaitAt = 0;
       }
     }

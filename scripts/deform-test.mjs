@@ -282,10 +282,10 @@ const breakFlood = (hs) => { if (BREAK === 'flood') hs.setDeforms(hs.deforms.map
   const op = makeDeform(haven); op.set(list);
   const core = (it) => (it.len !== undefined ? [it.mx, it.my, it.mz] : [it.qx, it.qy, it.qz]);
   if (BREAK === 'hash') { let k = 0; for (const it of op.items) { if (k++ % 3) continue; const [x, y, z] = core(it), arr = op.listAt(x, y, z, 0), i = arr.indexOf(it); if (i >= 0) arr.splice(i, 1); } }
-  // every cell a deformation can reach holds it: the fine cells as far as it reaches at fine
-  // detail, the coarse ones as far as it ever reaches; places every quarter cell over that
+  // every cell a deformation can reach holds it: at each of the three levels, as far as it reaches at
+  // any detail up to that level's (the coarsest: as far as it ever reaches); places every quarter cell over that
   let asked = 0, missing = 0;
-  for (const it of op.items) for (const [reach, mw, S] of [[it.rfine, 0, op.cell], [it.rmax, op.split * 2, op.cellC]]) {
+  for (const it of op.items) for (const [reach, mw, S] of [[it.reach[0], 0, op.sizes[0]], [it.reach[1], op.levels[0] * 2, op.sizes[1]], [it.reach[2], op.levels[1] * 2, op.sizes[2]]]) {
     const step = S / 4, len = it.len || 0, seg = it.len !== undefined;
     for (let s = -reach; s <= len + reach + 1e-6; s += Math.min(step, Math.max(1, (len + 2 * reach) / 4))) for (let c = -reach; c <= reach + 1e-6; c += Math.min(step, Math.max(1, reach / 2))) {
       let u;
@@ -299,7 +299,7 @@ const breakFlood = (hs) => { if (BREAK === 'flood') hs.setDeforms(hs.deforms.map
       if (!op.listAt(u[0] * R, u[1] * R, u[2] * R, mw).includes(it)) missing++;
     }
   }
-  check(`F1 the hashes: every cell within a deformation's reach holds it, fine and coarse (${asked} places round 60 deformations of every kind, 2 m to 3 km)`, missing === 0 && asked > 5000, `${missing} missing; ${op.cellCount} cells`);
+  check(`F1 the hashes: every cell within a deformation's reach holds it, at each level of detail (${asked} places round 60 deformations of every kind, 2 m to 3 km)`, missing === 0 && asked > 5000, `${missing} missing; ${op.cellCount} cells`);
   // a patch's prepared list: the same heights as the hash
   const hs2 = plain(); hs.setDeforms(list); hs2.setDeforms(list);
   let differ = 0, n = 0;
@@ -313,7 +313,7 @@ const breakFlood = (hs) => { if (BREAK === 'flood') hs.setDeforms(hs.deforms.map
   // cost: a sample among 60 deformations, against none
   const t0 = realPerf.now(); for (let i = 0; i < 40000; i++) { const u = off(u0, (i % 200) * 100 - 10000, Math.floor(i / 200) * 100 - 10000); hs2.height(...u, 0.5); } const tA = realPerf.now() - t0;
   hs2.setDeforms([]); const t1 = realPerf.now(); for (let i = 0; i < 40000; i++) { const u = off(u0, (i % 200) * 100 - 10000, Math.floor(i / 200) * 100 - 10000); hs2.height(...u, 0.5); } const tB = realPerf.now() - t1;
-  console.log(`  (a sample: ${(tA * 25).toFixed(2)} us among 60 deformations, ${(tB * 25).toFixed(2)} us with none; ${op.cellCount} cells hold them)`);
+  console.log(`  (a sample: ${(tA * 25).toFixed(0)} ns among 60 deformations, ${(tB * 25).toFixed(0)} ns with none; ${op.cellCount} cells hold them)`);
   lap('F');
 }
 

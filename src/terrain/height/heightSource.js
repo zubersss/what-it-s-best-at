@@ -91,7 +91,9 @@ export function createHeightSource(world, rasters = [], deforms = null, opts = {
     nearWater: 1e9,
     // Optional speed-up when many nearby points follow: (x,y,z) unit direction of the
     // region's centre and its radius in metres. Call release() before querying elsewhere.
-    prepare(x, y, z, rho) { for (const f of regional) f.prepare(x * radius, y * radius, z * radius, rho); },
+    // minWL (optional): the coarsest detail the region will be asked at (a patch's own), for the
+    // ops that can use it (the deformations).
+    prepare(x, y, z, rho, minWL) { for (const f of regional) f.prepare(x * radius, y * radius, z * radius, rho, minWL); },
     release() { for (const f of regional) f.release(); },
     // The powers' deformations (deform.js): the whole list (a world's record handed back), or one
     // more (returns the oldest it let go, whose ground springs back, or null). The records are kept

@@ -108,7 +108,7 @@ export class ChunkBuilder {
     faceToDir(face, a0 + size / 2, b0 + size / 2, dir);
     // (a power has changed the ground's shape here, on a patch of this detail: see the skirts; the
     // samples reach 0.716 of the edge from the middle, Terrain._touches asks at least as far)
-    hs.prepare(dir[0], dir[1], dir[2], edge * 0.76);
+    hs.prepare(dir[0], dir[1], dir[2], edge * 0.76, minWL);
     const deformed = (hs.deformsPrepared || 0) > 0 && !!hs.deformedNear?.(dir[0], dir[1], dir[2], edge * 0.72, minWL);
     for (let j = 0; j < M; j++) {
       const b = b0 + (j - 1) / NR * size;
