@@ -1,6 +1,6 @@
 // What the powers have done, as the grass, the flowers, the pollen, the leaves and the rocks read
 // it (docs/briefs/powers.md, part F), without a browser (some seconds):
-//   node scripts/grass-damage-test.mjs [--break early|stubble|length|ragged|glow|still|restale|rockgone|fargone|blow|gust]
+//   node scripts/grass-damage-test.mjs [--break early|stubble|length|ragged|glow|press|still|restale|rockgone|fargone|blow|gust]
 // 1. The shaders' own text, as the game builds its materials: in every ring of blades, in the
 //    flowers and in the pollen the damage map is read at the foot after the picture's own test and
 //    before the four reads of the ground's table (a blade where nothing stands any more costs next
@@ -116,6 +116,7 @@ if (brk === 'stubble') block = block.replace('(0.8 - 0.12 * own)', '(1.0 - 0.0 *
 if (brk === 'length') block = block.replace('a2 = a * c + v * sn', 'a2 = a + v * sn');
 if (brk === 'ragged') block = block.replace('gone > 0.02 + 0.96 * own', 'gone > 0.5');
 if (brk === 'glow') block = block.replace('* fl * uExposure)', '* fl)');
+if (brk === 'press') block = block.replace('uGrassPow.w > 0.5 ? dmgB(rel) : vec4(0.0)', 'dmgB(rel)');
 if (brk === 'still') block = block.replace('return a > 0.0001 ? vec3(v / a, min(a, 1.45)) : vec3(0.0);', 'return vec3(v.x + 1.0, v.y, min(length(v) + 0.01, 1.45));');
 // a damage map of 256 x 256 texels laid out as the game's (four windows), each window filled with one value
 const N = 256, H = N / 2;
@@ -126,7 +127,7 @@ function mapOf(A, B = [128, 128, 0, 0]) {
 }
 const gustsOf = (list) => { const save = GUST_UNIFORMS.uGust.value.map((v) => v.clone()); setGusts(list, new THREE.Vector3()); const flat = GUST_UNIFORMS.uGust.value.map((v) => [v.x, v.y, v.z, v.w]).flat(); GUST_UNIFORMS.uGust.value.forEach((v, i) => v.copy(save[i])); return flat; };
 const NOGUST = gustsOf([]);
-function run({ A = [0, 0, 0, 255], B = [128, 128, 0, 0], drawn = 1, pow = [1, 1, 0, 0], gust = NOGUST, exposure = 1, far = false } = {}) {
+function run({ A = [0, 0, 0, 255], B = [128, 128, 0, 0], drawn = 1, pow = [1, 1, 0, 1], gust = NOGUST, exposure = 1, far = false } = {}) {
   const src = `${far ? '#define FAR 1\n' : ''}uniform vec3 uGrassEast, uGrassNorth, uGrassUp;\nuniform float uExposure;\n${DAMAGE_GLSL}\n${GUST_GLSL}\n${block}`;
   return runGlsl(src, {
     uGrassEast: [1, 0, 0], uGrassNorth: [0, 1, 0], uGrassUp: [0, 0, 1], uExposure: exposure,
@@ -172,6 +173,17 @@ if (g) {
     check(b[0] > 0.99 && Math.abs(b[1]) < 0.02 && Math.abs(b[2] - 1.4) < 0.01, `pressed flat to the east: bent ${b[2].toFixed(2)} rad toward (${b[0].toFixed(2)}, ${b[1].toFixed(2)})`);
     const half = run({ B: [128, 255, 0, 128] }), bh = half.powerBend(rel, 0.5);
     check(bh[1] > 0.99 && bh[2] > 0.6 && bh[2] < 0.8, `pressed half flat to the north: ${bh[2].toFixed(2)} rad`);
+    // (the B layer read only while some mark presses grass: uGrassPow.w, set from the record)
+    const unread = run({ B: [255, 128, 0, 255], pow: [1, 1, 0, 0] }).powerBend(rel, 0.5);
+    check(unread[2] === 0, 'no mark presses grass (uGrassPow.w 0): the B layer is not read');
+    {
+      const gp = new Grass(terrain, shared.uWind), rec = { w: {}, marks: [{ id: 1, shape: 'disc', burn: 1 }], markSerial: 1 };
+      gp.damage = { scars: rec };
+      const a = gp._pressing(); rec.marks.push({ id: 2, shape: 'disc', press: { amount: 0.8 } }); rec.markSerial++;
+      const b = gp._pressing(); rec.marks.length = 1; rec.markSerial++;
+      const c = gp._pressing(); gp.damage = null;
+      check(a === 0 && b === 1 && c === 0 && gp._pressing() === 1, `the grass reads the B layer while the record has a mark that presses grass (${a}, ${b}, ${c}), and without a record (${gp._pressing()})`);
+    }
     // (a gust along the north at 30 m/s, round the place)
     const gu = gustsOf([{ at: [rel[0], rel[1], rel[2]], radius: 200, axis: [0, 1, 0], mode: 'along', speed: 30 }]);
     const w = run({ gust: gu });

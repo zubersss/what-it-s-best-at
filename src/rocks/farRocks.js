@@ -266,7 +266,12 @@ export class FarRocks {
   _gone(b, i) {
     if (!b.hurt) return false;
     const f = b.full, o = b.origin;
-    return this.hurt.gone(this.damage, o.x + f.off[i * 4], o.y + f.off[i * 4 + 1], o.z + f.off[i * 4 + 2], f.shape[i * 4 + 1] / 255);
+    return this.hurt.gone(this.damage, o.x + f.off[i * 4], o.y + f.off[i * 4 + 1], o.z + f.off[i * 4 + 2], f.shape[i * 4 + 1] / 255, b.taken || this.hurt.taken);
+  }
+  // A tile told what the powers have done round it: whether anything has (hurt), and the rocks taken up in it (a short list).
+  _hurtTile(b) {
+    b.hurt = this.hurt.any && this.hurt.touches(b.center, b.radius);
+    b.taken = b.hurt ? this.hurt.takenNear(b.center, b.radius, b.taken || []) : null;
   }
 
   // The powers, every frame: tiles where the ground's shape has changed (terrain.deformedSince) are
@@ -286,7 +291,7 @@ export class FarRocks {
     for (const s of this.slots) {
       const b = s.tile;
       if (!b?.center || !this.hurt.touches(b.center, b.radius, fresh)) continue;
-      b.hurt = this.hurt.touches(b.center, b.radius); b.dirty = true; b.hurtDirty = true; this.hurtFills++;
+      this._hurtTile(b); b.dirty = true; b.hurtDirty = true; this.hurtFills++;
     }
     this.casterDirty = true; this.solidSerial = (this.solidSerial || 0) + 1;
   }
@@ -312,7 +317,18 @@ export class FarRocks {
   }
 
   // Far rocks a power has taken up (entries of rocksIn with far: true): gone from where they lay, for good.
-  take(list) { for (const r of list) if (r.far) this.hurt.take(r.at[0], r.at[1], r.at[2], r.size); }
+  // (the tiles that held them are filled again at once: the map may be busy with something else)
+  take(list) {
+    let any = false;
+    for (const r of list) if (r.far) { this.hurt.take(r.at[0], r.at[1], r.at[2], r.size); any = true; }
+    if (!any) return;
+    for (const s of this.slots) {
+      const b = s.tile;
+      if (!b?.center || !list.some((r) => r.far && Math.hypot(r.at[0] - b.center.x, r.at[1] - b.center.y, r.at[2] - b.center.z) < b.radius + r.size)) continue;
+      this._hurtTile(b); b.dirty = true; b.hurtDirty = true; this.hurtFills++;
+    }
+    this.casterDirty = true; this.solidSerial = (this.solidSerial || 0) + 1;
+  }
 
   // The pool: every tile's buffers and its two meshes, made once.
   _makePool() {
@@ -592,7 +608,7 @@ export class FarRocks {
       b.full = { off, quat: new Float32Array(res.quat), scale: new Float32Array(res.scale), shape: new Uint8Array(res.shape), misc, tint, sizes };
       b.sizes = new Float32Array(n); b.filled = 0; b.tinted = false; b.key = key;
       // (where the powers have taken rocks away already: those are left out of what is filled)
-      b.hurt = this.hurt.any && this.hurt.touches(b.center, b.radius);
+      this._hurtTile(b);
       this._tint(b);
       this._fill(slot, b); this.casterDirty = true; this.solidSerial = (this.solidSerial || 0) + 1;
       for (const m of [slot.mesh, slot.shade]) { m.geometry.boundingSphere.center.set(res.bound[0], res.bound[1], res.bound[2]); m.geometry.boundingSphere.radius = res.bound[3]; }

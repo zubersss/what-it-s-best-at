@@ -694,7 +694,7 @@ export class Kicked {
       const ask = (x, y, z) => { p[0] = x; p[1] = y; p[2] = z; return dm.sample(p, s); };
       this.blowLying({
         at: b.at, r: b.r,
-        keep: (x, y, z, k, shed) => ask(x, y, z).press <= 0.02 + 0.96 * shed.lieGeo.attributes.aSeed.array[k * 4 + 1],
+        keep: (x, y, z, k, shed) => { const r = ask(x, y, z); return Math.max(r.press, r.lean) <= 0.02 + 0.96 * shed.lieGeo.attributes.aSeed.array[k * 4 + 1]; },
         vel: (x, y, z, out) => {
           const r = ask(x, y, z), sp = 6 + 10 * Math.max(r.press, r.lean);
           out[0] = (E.x * r.leanE + N.x * r.leanN) * sp; out[1] = (E.y * r.leanE + N.y * r.leanN) * sp; out[2] = (E.z * r.leanE + N.z * r.leanN) * sp;

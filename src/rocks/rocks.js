@@ -65,9 +65,18 @@ export class RockHurt {
     for (const t of this.taken) if (Math.hypot(t[0] - cx, t[1] - cy, t[2] - cz) < t[3] + r) return true;
     return false;
   }
-  // Whether the rock at (x, y, z) planet m (own: its own number 0..1) is gone: taken, or the map says so.
-  gone(damage, x, y, z, own) {
-    for (const t of this.taken) { const dx = t[0] - x, dy = t[1] - y, dz = t[2] - z; if (dx * dx + dy * dy + dz * dz < t[3] * t[3]) return true; }
+  // The rocks taken up within r of c (a short list for a tile or a scatter: asked rock by rock, the
+  // whole list was a thousand sums a rock).
+  takenNear(c, r, out = []) {
+    out.length = 0;
+    const cx = c.x ?? c[0], cy = c.y ?? c[1], cz = c.z ?? c[2];
+    for (const t of this.taken) if (Math.hypot(t[0] - cx, t[1] - cy, t[2] - cz) < t[3] + r) out.push(t);
+    return out;
+  }
+  // Whether the rock at (x, y, z) planet m (own: its own number 0..1) is gone: taken (of `taken`,
+  // all of them unless a short list is given), or the map says so.
+  gone(damage, x, y, z, own, taken = this.taken) {
+    for (const t of taken) { const dx = t[0] - x, dy = t[1] - y, dz = t[2] - z; if (dx * dx + dy * dy + dz * dz < t[3] * t[3]) return true; }
     if (!this.marks.size || typeof damage?.sample !== 'function') return false;
     const p = this._p; p[0] = x; p[1] = y; p[2] = z;
     return rockGoneAt(damage.sample(p, this._s).gone || 0, own);
@@ -374,7 +383,7 @@ export class Rocks {
     this.anchor.copy(rig.pos);
     const cam = rig.pos, d = this._d, q = new THREE.Quaternion(), e = new THREE.Euler(), up = new THREE.Vector3(), zAxis = new THREE.Vector3(0, 0, 1), qUp = new THREE.Quaternion();
     let n = 0;
-    const maxN = Math.min(this.capacity, def.count | 0), hurt = this.hurt.any;
+    const maxN = Math.min(this.capacity, def.count | 0), hurt = this.hurt.any, taken = hurt ? this.hurt.takenNear(cam, radius + 2, this._taken || (this._taken = [])) : null;
     this.scatters++;
     // cells nearest the camera first, so the first instances are the nearest rocks (the fine
     // shadow tile draws only the first so-many: see nearCount; and the governor's share, setFraction)
@@ -399,7 +408,7 @@ export class Rocks {
       if (dist > radius) continue;
       // (none where the powers have left nothing standing, or have taken it up: by its own number, as the shader has it)
       const h3 = hash3(i, j, 61, 911);
-      if (hurt && this.hurt.gone(this.damage, x, y, z, ((h3 >>> 8) & 0xff) / 256)) continue;
+      if (hurt && this.hurt.gone(this.damage, x, y, z, ((h3 >>> 8) & 0xff) / 256, taken)) continue;
       const u = (h2 & 0xffff) / 65536;
       const size = def.size[0] * Math.pow(def.size[1] / def.size[0], u * u);
       up.set(d[0], d[1], d[2]);

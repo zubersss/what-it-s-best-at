@@ -103,7 +103,7 @@ const EMBER = 0.2;
 // shader's own text: scripts/grass-damage-test.mjs.)
 export const GRASS_POWERS_GLSL = /* glsl */`
   // -- the powers
-  uniform vec4 uGrassPow;            // x 1: the damage map is read (0: the cost test's switch), y 1: the far rings are bent by the powers too (0: the governor's step), z the embers' clock (s, wrapped at 2 pi; 0 in pictures)
+  uniform vec4 uGrassPow;            // x 1: the damage map is read (0: the cost test's switch), y 1: the far rings are bent by the powers too (0: the governor's step), z the embers' clock (s, wrapped at 2 pi; 0 in pictures), w 1: some mark presses grass (its B layer is read)
   // What the powers have done at a place (camera-relative, planet axes): (burn, gone, heat, cut height m or -1)
   vec4 powersAt(vec3 rel) { return uGrassPow.x > 0.5 ? dmgA(rel) : vec4(0.0, 0.0, 0.0, -1.0); }
   // Gone, for a thing whose own number is own (0..1): an edge where some are gone is ragged by them
@@ -123,7 +123,9 @@ export const GRASS_POWERS_GLSL = /* glsl */`
     if (uGrassPow.y < 0.5) return vec3(0.0);
     #endif
     vec2 v = vec2(0.0);
-    vec4 b = dmgB(rel);
+    // (the B layer only while some mark presses grass: after a fire or a sword the map holds
+    // much and nothing pressed, and every blade would read it for nothing)
+    vec4 b = uGrassPow.w > 0.5 ? dmgB(rel) : vec4(0.0);
     if (b.w > 0.0) {
       vec3 d = dmgLeanDir(b);
       vec2 d2 = vec2(dot(d, uGrassEast), dot(d, uGrassNorth));
@@ -875,6 +877,19 @@ export class Grass {
     return false;
   }
 
+  // 1 while some mark of the record presses grass (powers/scars.js `press`), else 0: the blades read
+  // the damage map's B layer only then. Looked at again when the record changes. (1 without the
+  // record: read, as the map may hold it.)
+  _pressing() {
+    const sc = this.damage?.scars;
+    if (!sc?.marks) return 1;
+    if (sc.markSerial !== this._pressSerial || sc.w !== this._pressW) {
+      this._pressSerial = sc.markSerial; this._pressW = sc.w; this._press = 0;
+      for (const m of sc.marks) if ((m.press?.amount || 0) > 0) { this._press = 1; break; }
+    }
+    return this._press;
+  }
+
   // The ground's shape changed by a power (terrain.deformSerial, docs/briefs/powers.md part C): the
   // tables' entries where it changed are worked out again, from hs.height, which has the new shape,
   // nearest first at the tables' own pace. Asked once the ground's patches are rebuilt
@@ -1122,7 +1137,7 @@ export class Grass {
     this.keepBlades = kb; this.keepClumps = kc; this.agl = agl;
     // (the powers: the switches and the embers' clock; and the tables told where the ground's shape
     // has changed, also while the grass is not drawn: they are kept for when it is again)
-    this.shared.uGrassPow.value.set(this.powersOff ? 0 : 1, this.powersThin ? 0 : 1, this.eager ? 0 : (this._fireClock = (this._fireClock + (dt || 0)) % (2 * Math.PI)), 0);
+    this.shared.uGrassPow.value.set(this.powersOff ? 0 : 1, this.powersThin ? 0 : 1, this.eager ? 0 : (this._fireClock = (this._fireClock + (dt || 0)) % (2 * Math.PI)), this._pressing());
     this._deformWatch(dt || 0);
     if (!show) { this.mesh.visible = false; tone.w = 0; this._toneK = 0; return; }
     const p = rig.pos, w = t.shared.uWind.value;
