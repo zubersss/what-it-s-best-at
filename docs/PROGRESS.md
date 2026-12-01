@@ -39,8 +39,10 @@ powers and when im not its around 8fps".** What was measured (nothing of it on t
   governor's step power-particles, which also halves the count as before): no puff fills the picture;
   in the eye's slice (in flight) a particle or a shape that cannot reach nearer than the terrain's
   near plane is not drawn again (each was shaded a second time and thrown away pixel by pixel).
-- **Next**: the owner on the plain link; the big benchmark (its run G casts all sixteen) gives the
-  phone's numbers; then the abilities' own 2 to 3 ms and the ground's rebuilds by what it says.
+- **Sent**: pull request 53, main 6b6c2e7, deployed 11:52 UTC. The owner was told to play on the
+  plain link (no `?scale=`) and asked for the big benchmark.
+- **Next**: the big benchmark (its run G casts all sixteen) gives the phone's numbers; then the
+  abilities' own 2 to 3 ms and the ground's rebuilds by what it says.
 
 ### Powers sent 2026-12-01 (milestone 13 at checkpoint)
 
