@@ -61,12 +61,50 @@ singularity asking for trees at most once a frame; the uplift falling back when 
 by a second press and by `?again=`; two runs make the same calls. `--break bound|crater|again|random`
 each make checks fail (6, 11, 4, 4).
 
-## Pictures (`docs/shots/powers/gravity/`, 440 x 206 small size first)
+## Pictures (`docs/shots/powers/gravity/`, 440 x 206)
 
-From 600 m over the wood east of the opening view's lake (`?shot=wood300&alt=1100&heading=125&pitch=-32&hero=1`):
-- `crush_full_a` (0.35 s): the pillar's rings coming down. `crush_full_b` (1.2 s): the bowl pressed,
-  a ring of dust, a ring of light racing out over the wood. `crush_full_c` (8 s): the bare bowl, the
-  ring of flattened wood round it.
-- Judged: Crush reads at once (where, what it did). Its rings were white (glow lowered since);
-  an earlier pale lattice dome read as the sword's (taken out). Still weak: the flattened ring is
-  faint from 600 m, and the thrown trees are not seen at this distance.
+All on Haven east of the opening view's lake, `?shot=wood300&heading=125` with `hero=1` unless said,
+at full charge unless said, from frozen builds after the screenshot cast's wait (549ee66) was merged:
+- Crush (`alt=1100&pitch=-32`): `crush_a` 0.35 s, the pillar's rings coming down; `crush_b` 1.5 s,
+  the bowl pressed, broken timber in it, dust round the rim, a ring of light racing out; `crush_c`
+  8 s, the bowl with darkened walls, dust hanging, fallen timber; `crush_air` from 1.9 km, no figure.
+- Uplift: `up_a` (from 300 m) the island floating over its pit; `up_b` 2 s after the throw (`again=4`),
+  the island over the wood toward where it lands; `up_c` 12 s, its crater beyond the pit.
+- Singularity (`alt=1700&pitch=-22`, under the cloud base): `sing_a` 5 s, the sphere and its disc, the
+  pull's ring; `sing_b` 13.5 s, the ground stripped under it; `sing_c` 5 s after the collapse, the
+  crater; `sing_air` from 1.3 km, no figure.
+- Starfall (`alt=6000/5000`, over the cloud): `star_a` falling, `star_b` the strike (fireball, the ring
+  of light, the clouds opening), `star_c` 12 s after from 5 km (`pitch=-50`): a crater 3 km across, the
+  ring of dust, the land burnt round it, the clouds blown open; `star_tap` the same at a tap: the cloud
+  unbroken, a small fire under it.
+
+Judged by looking: Starfall at full charge is the largest mark in the game. Crush and the singularity's
+craters read once their walls were darkened. Faults found by the pictures and mended: a pale lattice
+dome on Crush (the sword's shape), pillar rings out of the frame, a disc of the singularity burnt to
+pink by its glow, a dust cloud hiding Starfall's crater, the rock coming in from behind the flier,
+the uplift's throw not reaching pictures, rings of fallen timber invisible (gone 0.35 takes 12 % of
+trees: the trees' threshold runs 0.3 to 0.7; now 0.55), no dust hanging after Crush.
+
+## Shared files touched (small named commits)
+
+- `src/core/params.js`: `again` read from the URL ("Powers: ?again=<s> read from the URL").
+- `scripts/all-node-checks.sh`: `powers-gravity-test` added (kept through every merge).
+
+## Behaviour changes
+
+- The four gravity abilities replace the placeholders: left click Crush, right click Uplift (right
+  click again throws), C Singularity, V Starfall, each as described above.
+- `?again=<s>` in screenshot mode throws the uplift's island at that age.
+
+## Not done / known
+
+- No picture at the full reference size (880 x 412 at 1.25) and no `npm run smoke` on the final build
+  yet at the time of writing (see the hand-back for whether they ran).
+- The singularity's disc is the effects part's shader (`HOLE_DISC`): its hot ramp is near white, and
+  the gravity code can only lower its glow (0.15 now).
+- The ring of trees laid flat round Crush and outward round Starfall shows mostly as the share of the
+  wood broken (gone); from the air a lying tree is a few pixels.
+- The wide damage window fades at 6.5 to 7.5 km from the traveller: Starfall's lean ring (out to 6 km
+  from its middle) is drawn only near the viewer.
+- No governor step of its own: the abilities' cost is in the services' steps (particles, debris, sky,
+  damage map), each bounded here (trees 12 a frame, 120 a cast; one to three deformations a cast).
