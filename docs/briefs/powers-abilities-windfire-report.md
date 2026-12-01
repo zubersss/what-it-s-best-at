@@ -75,6 +75,7 @@ from `s`, randomness only from `ctx.random()`, time only from `dt`. `src/powers/
 - The eight wind and fire abilities replace their placeholders.
 - The inferno at a small charge (r under 150 m) has no mushroom stem; its glow on the clouds grows
   with the charge (0.4 to 1.5).
+- The flame stream's drawn flame is 0.45 of the cone it burns and at 0.6 of its glow.
 - Screenshot casts happen when the scene is in, not at frame 2 (all powers' pictures).
 
 ## Tests
@@ -116,6 +117,12 @@ Judged by looking, and fixed after it:
 - the gale, blade and stream were first pictured from among the crowns, where nothing they do can be
   seen (the gale's cone did not reach the ground): taken again from 85 and 58 m over the ground,
   looking down where they strike.
+- the flame stream was drawn as wide as the cone it burns (12 degrees): from behind the flier a
+  glowing tube 40 m across that filled the view and took the exposure down (now drawn at 0.45 of it,
+  dimmer);
+- the gale and the wind blade were pictured too early (at 0.5 s a thrown tree has hardly tipped and
+  reads as one standing; at 1 s the blade had not come down to the ground): taken later, from the side
+  (`castturn`);
 - From 1.4 km up a tree laid flat is drawn like a standing one (the trees seen from above, part E):
   the felled ring is lost there; it reads from 900 m over a closed wood.
 
