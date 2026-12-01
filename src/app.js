@@ -1614,6 +1614,10 @@ export class App {
         renderer.render(this.heroScene, rig.camera);
         renderer.render(this.dustScene, rig.camera);
       }
+    } else if (near > 1.0) {
+      // (no figure: the powers' effects nearer the eye than the terrain's near plane still drawn)
+      renderer.clearDepth(); rig.finalize(aspect, 0.2, 400);
+      this.powers.drawEye({ renderer, rig, aspect, near, far, slice: true });
     }
     post.endScene();
     prof.mark(10);

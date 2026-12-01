@@ -350,8 +350,11 @@ export class Debris {
     const al = qFromTo([0, 0, 1], up); for (let k = 0; k < 4; k++) this.align[i * 4 + k] = al[k];
     this.burn[i] = o.burning ? 1 : 0;
     const crown = t.crown || H * 0.22;
-    const slot = this.treeMake?.add?.(t, { cut: base, burnt: this.burn[i] });
-    this.meta[i] = { tree: t, slot: slot ?? null, base, crown: Math.max(0.5, crown), trunk: t.trunk || [0.2, 0.13, 0.08], leaf: t.leaf || [0.14, 0.24, 0.07], pull: o.pull ?? null };
+    // (a whole tree is taken out of the wood by the trees' make itself; a cut top leaves its stump.
+    // The make answers -1 when it has no room: then our own trunk and crown draw it.)
+    const s0 = this.treeMake?.add?.(t, { cut: base > 0 ? base : undefined, burnt: this.burn[i] });
+    const slot = s0 != null && s0 >= 0 ? s0 : null;
+    this.meta[i] = { tree: t, slot, base, crown: Math.max(0.5, crown), trunk: t.trunk || [0.2, 0.13, 0.08], leaf: t.leaf || [0.14, 0.24, 0.07], pull: o.pull ?? null };
     this._write(i);
     return this._handle(i, { kind: 'tree' });
   }
