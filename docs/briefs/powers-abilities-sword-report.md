@@ -87,7 +87,9 @@ away from the sea to the west), pitch -35. Small first (440 x 206), the full siz
 - Heaven-Splitting Cleave, charge 0.6 (36 km x 146 m x 600 m), V: `cleave_1_rise` (0.8 s: the
   colossal sword rising out of the light at the start of the line), `cleave_2_strike` (1.9 s: fallen
   along the line, the light running on, the strip cleared), `cleave_3_after` (6 s: the canyon).
-- Sword Domain, charge 0.25 (r 485 m), 70 m over the wood, pitch -18: (to come).
+- Sword Domain, charge 0.35 (r 820 m, gashes 5 m wide and 19 m deep every 22 m), 210 m over the
+  wood (700 m over the sea), pitch -30, the eye inside the dome: (to come at full size; the small
+  check showed the ground inside diced into blocks, the dome's lattice overhead, a lake inside cut too).
 - From the air, 2.6 km over the sea, pitch -30, full charge: (to come).
 
 What the pictures changed:
@@ -95,7 +97,10 @@ What the pictures changed:
   and the picture was a pale wall (`cleave_1` of the first run). It now rises from the start of
   the line, in front of the flier, 0.35 of the canyon's width wide, and falls along the line.
 - The domain at a tap from 400 m up opens round the ground under the flier, out of a following
-  camera's view: it is pictured from 70 m (a domain is a close-quarters ability; see Not done).
+  camera's view; a view from 70 m over the wood did not settle in 45 minutes here (trees near):
+  it is pictured from 210 m at a larger charge.
+- The pictures before the screenshot cast waited for the scene (549ee66) were cast at frame 2:
+  no trees had come in to be thrown. The full-size set is from a build with the wait.
 
 ## Behaviour changes
 
@@ -103,4 +108,11 @@ What the pictures changed:
 
 ## Not done
 
-(to come)
+- The domain is centred on the ground under the flier with radius r, as section 7 says; cast high
+  up at a small charge it opens out of view below. A sphere round the flier (carving only where it
+  meets the ground) would read better from the air; left as designed.
+- Rocks in a cut's path are taken by the marks (gone) but not thrown as themselves
+  (`rocks.rocksIn`/`take`): the cleave throws rocks of the debris' own make.
+- The shared check list (`scripts/all-node-checks.sh`) conflicts at every merge, one line for every
+  session's test: a glob over `scripts/powers-*-test.mjs` would end that (not changed here: it is
+  the owning session's file).
