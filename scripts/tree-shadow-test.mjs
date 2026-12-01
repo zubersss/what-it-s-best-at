@@ -46,6 +46,7 @@ import { loadWorld } from './lib/loadWorld.mjs';
 import { setMadeCover } from './lib/madeCover.mjs';
 import { treeBlock, blockDeg, blockLon } from '../src/life/treeBlock.js';
 import { radii, treeD2 } from '../src/life/treeLod.js';
+import * as POWERS from '../src/life/treePowers.js';          // (the powers' turn of a tree: not in a build before them)
 
 globalThis.fetch = () => new Promise(() => {}); globalThis.createImageBitmap = () => new Promise(() => {});      // (the trees' picture: not needed)
 const { Trees, TREE_VERT, treeReach } = TREES;          // (treeReach: not in a build before it, where part 3's first check is left out)
@@ -163,19 +164,28 @@ const placeVertex = (() => {
       out.push(`if (aCrown.z > 2.5) { const fx = foot.x + uTreeUp.x * (iA.w * ${K}), fy = foot.y + uTreeUp.y * (iA.w * ${K}), fz = foot.z + uTreeUp.z * (iA.w * ${K}), fl = Math.hypot(fx, fy, fz) || 1, d = -(fx * uTreeUp.x + fy * uTreeUp.y + fz * uTreeUp.z) / fl;`
         + ` const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, k0 = ${A} + (1 - ${A}) * ss(${T0}, ${T1}, d), k = k0 + (1 - k0) * ss(${D0}, ${D1}, Math.hypot(foot.x, foot.y, foot.z)); if (!(k <= 1 + 1e-9)) throw new Error('the crown top grew'); p.x *= k; p.z *= k; }`);
     }
-    else if (/^treeCull = /.test(l) || l === 'leaf = aLeaf;') continue;          // (whether it is drawn, and what it is: not where)
+    else if (/^treeCull = /.test(l) || /^treeCutD = /.test(l) || l === 'leaf = aLeaf;') continue;          // (whether it is drawn, and what it is: not where)
+    // (the powers, life/treePowers.js: what the damage map and their winds make of a tree, its turns
+    // treeLean and treeGust, are this test's to give, env.lean and env.gust, none unless given;
+    // treePowers itself is run as the shader's text in scripts/trees-damage-test.mjs)
+    else if (l === 'treePowers(foot, iB0, iE0, iA.w, uTreeUp, uSeason.z);') out.push('const treeLean = env.lean || [0, 0, 0], treeGust = env.gust || [0, 0, 0];');
     else if (l === 'vec3 flutter = vec3(0.0);') out.push('const flutter = { x: 0, y: 0, z: 0 };');
     else if ((m = /^if \((.+?)\) \{ float (.+?); flutter = \(uTreeEast \* sin\((.+?)\) \+ uTreeUp \* sin\((.+?)\) \+ uTreeNorth \* sin\((.+?)\)\) \* amp; \}$/.exec(l))) {
       out.push(`if (${js(m[1])}) { ${decl(m[2])} const fe = sin(${js(m[3])}) * amp, fu = sin(${js(m[4])}) * amp, fn = sin(${js(m[5])}) * amp;`
         + ' flutter.x = uTreeEast.x * fe + uTreeUp.x * fu + uTreeNorth.x * fn; flutter.y = uTreeEast.y * fe + uTreeUp.y * fu + uTreeNorth.y * fn; flutter.z = uTreeEast.z * fe + uTreeUp.z * fu + uTreeNorth.z * fn; }');
     } else if (l === 'return foot + (uTreeEast * l.x + uTreeUp * l.y + uTreeNorth * l.z + uTreeWind.xyz * bend + flutter) * fade;') {
       out.push('return { x: foot.x + (uTreeEast.x * l.x + uTreeUp.x * l.y + uTreeNorth.x * l.z + uTreeWind.x * bend + flutter.x) * fade, y: foot.y + (uTreeEast.y * l.x + uTreeUp.y * l.y + uTreeNorth.y * l.z + uTreeWind.y * bend + flutter.y) * fade, z: foot.z + (uTreeEast.z * l.x + uTreeUp.z * l.y + uTreeNorth.z * l.z + uTreeWind.z * bend + flutter.z) * fade };');
+    } else if (l === 'return foot + treeTurn(uTreeEast * l.x + uTreeUp * l.y + uTreeNorth * l.z + uTreeWind.xyz * bend + flutter, p.y, uTreeUp) * fade;') {
+      // (turned about the foot as the powers turn it: life/treePowers.js tiltAt and tiltTurn, their JS twins)
+      out.push('const v = [uTreeEast.x * l.x + uTreeUp.x * l.y + uTreeNorth.x * l.z + uTreeWind.x * bend + flutter.x, uTreeEast.y * l.x + uTreeUp.y * l.y + uTreeNorth.y * l.z + uTreeWind.y * bend + flutter.y, uTreeEast.z * l.x + uTreeUp.z * l.y + uTreeNorth.z * l.z + uTreeWind.z * bend + flutter.z];'
+        + ' const w = tiltTurnJS(v, tiltAtJS(treeLean, treeGust, p.y), [uTreeUp.x, uTreeUp.y, uTreeUp.z]);'
+        + ' return { x: foot.x + w[0] * fade, y: foot.y + w[1] * fade, z: foot.z + w[2] * fade };');
     } else throw new Error(`TREE_VERT's treePosition has a line this test cannot read: "${l}" (teach the test, and Trees.fineCount, what it does)`);
   }
   const names = ['position', 'aLeaf', 'aSway', 'aCrown', 'iA', 'iB', 'uAnchorRel', 'uTreeEast', 'uTreeUp', 'uTreeNorth', 'uTreeWind', 'uGustPhase', 'uSeason'];
-  const fn = new Function('sin', 'cos', 'min', 'max', 'dot', 'vec3', 'env', `const { ${names.join(', ')} } = env; ${out.join('\n')}`);
+  const fn = new Function('sin', 'cos', 'min', 'max', 'dot', 'vec3', 'tiltTurnJS', 'tiltAtJS', 'env', `const { ${names.join(', ')} } = env; ${out.join('\n')}`);
   const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, vec3 = (x, y = x, z = x) => ({ x, y, z });
-  return (env) => fn(Math.sin, Math.cos, Math.min, Math.max, dot, vec3, env);
+  return (env) => fn(Math.sin, Math.cos, Math.min, Math.max, dot, vec3, POWERS.tiltTurnJS, POWERS.tiltAtJS, env);
 })();
 
 // every tree drawn now, by its own number and place: [set, instance]
@@ -322,21 +332,25 @@ for (const [label, leaves, far, walk] of [['every saving on', false, false, 120]
     for (const c of casters) {
       const g = c.mesh.geometry; if (seen.has(g.attributes.position)) continue; seen.add(g.attributes.position);
       const P = g.attributes.position.array, L = g.attributes.aLeaf.array, S = g.attributes.aSway.array, lo = h * c.bound.lo, hi = h * c.bound.hi;
-      for (const [crown, turn, own, drops, bare] of [[0.7, 0.4, 0.13, 0, 0], [1.3, 2.2, 0.71, 1, 1]]) for (const W of [0, 8, 20]) {
-        env3.iB = { x: crown, y: turn, z: own, w: drops }; env3.uSeason.y = bare; env3.uTreeWind = { x: 0.6, y: 0, z: 0.8, w: W };
-        const lim = treeReach(c.bound, h, crown, W);
+      // (and, while the powers can turn trees, laid over and bent hard in their wind: then the rule is
+      // treeReachTurned, life/treePowers.js, which Trees.fineCount takes whenever powersOnTrees() says so)
+      const turns = POWERS.treeReachTurned ? [[null, null], [[1.2, 0, 0], [0, 0, 0.9]], [[0, 0, -0.5], [-1.3, 0, 0]]] : [[null, null]];
+      for (const [lean, gust] of turns) for (const [crown, turn, own, drops, bare] of (lean ? [[1.3, 2.2, 0.71, 0, 0]] : [[0.7, 0.4, 0.13, 0, 0], [1.3, 2.2, 0.71, 1, 1]])) for (const W of (lean ? [8] : [0, 8, 20])) {
+        env3.iB = { x: crown, y: turn, z: own, w: drops }; env3.uSeason.y = bare; env3.uTreeWind = { x: 0.6, y: 0, z: 0.8, w: W }; env3.lean = lean; env3.gust = gust;
+        const lim = lean ? POWERS.treeReachTurned(c.bound, h, crown, W, treeReach(c.bound, h, crown, W)) : treeReach(c.bound, h, crown, W);
         for (let t = 0; t < 8; t++) {
           env3.uSeason.z = 2.3 * t + 0.7;
           for (let j = 0, n = P.length / 3; j < n; j++) {
             env3.position.x = P[3 * j]; env3.position.y = P[3 * j + 1]; env3.position.z = P[3 * j + 2]; env3.aLeaf = L[j]; env3.aSway.x = S[2 * j]; env3.aSway.y = S[2 * j + 1]; { const C = g.attributes.aCrown; env3.aCrown.z = C ? C.array[3 * j + 2] : 0; }
             const v = placeVertex(env3), y = Math.min(hi, Math.max(lo, v.y)), d = Math.hypot(v.x, v.y - y, v.z);
             verts++; used = Math.max(used, d / lim);
-            if (d > lim * (1 + 1e-9) + 1e-9) { over++; if (!worst) worst = `a vertex of a ${M[c.make]} mesh ${d.toFixed(2)} m from the trunk of a tree ${h} m tall, crown ${crown}, wind ${W} m/s, where treeReach allows ${lim.toFixed(2)} m`; }
+            if (d > lim * (1 + 1e-9) + 1e-9) { over++; if (!worst) worst = `a vertex of a ${M[c.make]} mesh ${d.toFixed(2)} m from the trunk of a tree ${h} m tall, crown ${crown}, wind ${W} m/s${lean ? ', turned by the powers' : ''}, where ${lean ? 'treeReachTurned' : 'treeReach'} allows ${lim.toFixed(2)} m`; }
           }
         }
       }
+      env3.lean = env3.gust = null;
     }
-    console.log(`3. ${seen.size} meshes that cast, ${verts} vertices placed by TREE_VERT: the farthest from its trunk is at ${(100 * used).toFixed(1)} % of treeReach; ${over} beyond it`);
+    console.log(`3. ${seen.size} meshes that cast, ${verts} vertices placed by TREE_VERT: the farthest from its trunk is at ${(100 * used).toFixed(1)} % of treeReach (treeReachTurned where the powers turn them); ${over} beyond it`);
     check(verts > 1e5, `3. only ${verts} vertices were placed: the check of treeReach tests nothing`);
     check(over === 0, `3. ${over} vertices lie farther from their trunk than treeReach (the fine count's rule) allows: ${worst}`);
   } else console.log('3. (no treeReach in this build: the vertex-by-vertex check of the fine count\'s rule is left out)');
