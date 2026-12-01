@@ -75,10 +75,27 @@ shave (the planes' check).
 
 ## Pictures
 
-`docs/shots/powers/sword/` (from a frozen build, `hero=1`, the view: lat -58.68 lon 26.99, 900 m over
-the sea, about 400 m over the wood, heading 100, pitch -35, the wood300 bookmark's hour):
-- `myriad_1_form_small.png` (charge 0.6, 0.6 s): the ring of swords formed over the wood.
-- `myriad_2_strike_small.png` (1.9 s): the swords raining down, the disc cut bare.
+`docs/shots/powers/sword/`, from frozen builds, `hero=1`, at the wood300 bookmark's hour. The view
+(V): lat -58.68 lon 26.99, 900 m over the sea (about 400 m over the wood), heading 100 (over the wood,
+away from the sea to the west), pitch -35. Small first (440 x 206), the full size after.
+- Myriad Swords, charge 0.6 (r 346 m, 558 swords), V: `myriad_1_form` (0.6 s: the ring of swords
+  formed over the wood), `myriad_2_strike` (1.9 s: raining down, the disc cut bare),
+  `myriad_3_after` (7 s: the lattice of gashes, the swords standing in it, fading).
+- Sword Qi, charge 0.6 (span 495 m, range 16 km, shave 182 m), V: `qi_1_cast` (0.15 s: the crescent,
+  a bar of light across the view as it leaves the blade), `qi_2_strike` (0.9 s: the slice shaved
+  through the rising wood ahead, flat-floored, its walls lit), `qi_3_after` (5 s).
+- Heaven-Splitting Cleave, charge 0.6 (36 km x 146 m x 600 m), V: `cleave_1_rise` (0.8 s: the
+  colossal sword rising out of the light at the start of the line), `cleave_2_strike` (1.9 s: fallen
+  along the line, the light running on, the strip cleared), `cleave_3_after` (6 s: the canyon).
+- Sword Domain, charge 0.25 (r 485 m), 70 m over the wood, pitch -18: (to come).
+- From the air, 2.6 km over the sea, pitch -30, full charge: (to come).
+
+What the pictures changed:
+- The cleave's colossal sword first rose over the flier's own shoulder: the eye was inside its glow
+  and the picture was a pale wall (`cleave_1` of the first run). It now rises from the start of
+  the line, in front of the flier, 0.35 of the canyon's width wide, and falls along the line.
+- The domain at a tap from 400 m up opens round the ground under the flier, out of a following
+  camera's view: it is pictured from 70 m (a domain is a close-quarters ability; see Not done).
 
 ## Behaviour changes
 
