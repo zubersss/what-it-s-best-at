@@ -23,7 +23,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { G } from '../render/globals.js';
-import { SKY_FIELD_GLSL, SKY_UNIFORMS } from './skyGlsl.js';
+import { SKY_FIELD_GLSL, SKY_UNIFORMS, SKY_POWER_GLSL, SKY_MID_H, SKY_HIGH_H } from './skyGlsl.js';
 import { STEER_GLSL } from '../weather/sky/steer.js';
 import { CLOUD_LOOK } from './cloudLook.js';
 import { CELL_GLSL, ANVIL_GLSL, CELL_MAX, ANVIL_MAX, ANVIL_VEC4, CELL_UNIFORMS, CELL_SHAPE } from '../weather/sky/cellShape.js';
@@ -41,7 +41,7 @@ function shell(detail) {
 
 // the look's numbers (the report lists them; the world file may pin them)
 export const UPPER_LOOK = Object.freeze({
-  MID_H: 5000, HIGH_H: 9000,      // m above the sea
+  MID_H: SKY_MID_H, HIGH_H: SKY_HIGH_H,      // m above the sea (sky/skyGlsl.js: the shade atlas finds the powers' gaps in them there)
   MID_K: 2.2, HIGH_K: 0.8,        // how fine each layer's pattern is (the noise's period over this)
   MID_CELL: 520,                  // m: a cloudlet of the mackerel sky (what counts as smaller than a pixel)
   MID_ALPHA: 0.92,                // the most a thick altostratus veil takes
@@ -100,6 +100,7 @@ const FRAG = /* glsl */`
 ${LIGHTING_PARS}
 precision highp sampler3D;
 ${SKY_FIELD_GLSL}
+${SKY_POWER_GLSL}
 ${STEER_GLSL}
 ${CELL_GLSL}
 ${ANVIL_GLSL}
@@ -130,10 +131,13 @@ vec4 anvilSeen(int k, vec3 o, vec3 d) {
   bool thin = uUpper.w > 0.5;
   int steps = thin ? ${U.ANVIL_STEPS_THIN} : ${U.ANVIL_STEPS};
   float ds = (ch.y - ch.x) / float(steps), T = 1.0, mx = 0.0, t0 = ch.x, tIn = -1.0;
+  bool marks = skyKeepN() > 0;
   for (int i = 0; i < ${U.ANVIL_STEPS}; i++) {
     if (i >= steps) break;
     float t = ch.x + (float(i) + 0.5) * ds;
     float dn = anvilDensity(k, o + d * t);
+    // (the powers' gaps go through an anvil as through every layer: sky/skyGlsl.js SKY_DIST)
+    if (marks && dn > 0.0) dn *= skyKeepP(o + d * t);
     if (dn <= 0.0) { if (tIn < 0.0) t0 = t; continue; }
     if (tIn < 0.0) tIn = t;
     T *= exp(-dn * ds / ${glf(U.ANVIL_EXT)}); mx = max(mx, dn);
@@ -181,6 +185,10 @@ void main() {
     an *= 1.0 - left;
   }
   if (cover < 0.015 && an <= 0.0) discard;
+  // THE POWERS' GAPS (sky/skyGlsl.js SKY_DIST): a hole or a cut goes through this layer as through
+  // the low one; where it takes the whole of the layer nothing more is read
+  float keep = skyKeepP(planetPos);
+  if (keep <= 0.004 && an <= 0.0) discard;
   // A tower stands through both layers: where one does, this shell is not drawn (the march
   // draws the tower itself, with its own depth). uCellCut: the towers the march DOES draw this
   // frame (none when it does not run: a hole cut for a tower that nothing draws is a hole over nothing).
@@ -293,6 +301,7 @@ void main() {
     // was still a cream blotch)
     alpha *= left;
   }
+  if (an <= 0.0) alpha *= keep; else alpha *= mix(keep, 1.0, smoothstep(0.05, 0.5, an));
   if (alpha < 0.004) discard;
   // light: the Sun through the air at this height (so it goes gold and then pink after the land's
   // sunset), the sky from above and below
@@ -307,6 +316,8 @@ void main() {
   float fwd = 0.75 + 0.9 * pow(max(cs, 0.0), 8.0);
   if (high) fwd += ${glf(U.HALO)} * (1.0 - smoothstep(0.0, 0.02, abs(cs - 0.927))) * smoothstep(0.1, 0.4, cover);
   vec3 col = vec3(0.9) * (sun * fwd * shade + (uUpperOld > 0.5 ? skyLight(uUpper.z > 0.5 ? -up : up, up) : vSky) * (0.8 * skyShade)) / PI;
+  // (the powers' glows: a fire under the layer lights it from below, sky/powerSky.js)
+  if (uSkyGlow[0].w > 0.0 || uSkyGlow[2].w > 0.0) col += vec3(0.9) * skyGlowAt(vRel) / PI;
   // (its shade is the tower's slate, not the warm grey of the ground's light)
   col *= mix(vec3(1.0), mix(vec3(${glf(CLOUD_LOOK.CELL_TINT[0])}, ${glf(CLOUD_LOOK.CELL_TINT[1])}, ${glf(CLOUD_LOOK.CELL_TINT[2])}), vec3(${U.STORM_TINT.map(glf).join(', ')}), uStormLook), mix(0.8, 1.0, uStormLook) * anUnder);
   // (an anvil keeps the share of the air's veil its tower keeps (CLOUD_LOOK.CELL_HAZE): through
@@ -324,7 +335,9 @@ export class UpperClouds {
       uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
       tCloudNoise: SKY_UNIFORMS.tCloudNoise, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
       uSteerInv: { value: SKY_UNIFORMS.uSteerInv.value }, uSteerSpin: { value: SKY_UNIFORMS.uSteerSpin.value }, uSteerRise: { value: SKY_UNIFORMS.uSteerRise.value },
-      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uCellCut: { value: 0 }, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount, uStormLook: SKY_UNIFORMS.uStormLook };
+      uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uCellCut: { value: 0 }, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount, uStormLook: SKY_UNIFORMS.uStormLook,
+      // (the powers' marks and glows: sky/powerSky.js)
+      uSkyDist: SKY_UNIFORMS.uSkyDist, uSkyDistN: SKY_UNIFORMS.uSkyDistN, uSkyGlow: SKY_UNIFORMS.uSkyGlow, uSkyTint: SKY_UNIFORMS.uSkyTint };
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, CELL_MAX, ANVIL_MAX }, uniforms: this.uniforms,
       vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: true, depthWrite: false, transparent: true,

@@ -12,7 +12,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G } from '../render/globals.js';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
-import { HEAP_GLSL, SKY_UNIFORMS, SKY_NOISE_UNIFORM_GLSL, SKY_STEER_UNIFORM_GLSL, SKY_FIELD_GLSL, SKY_V0, CLOUD_RULE } from './skyGlsl.js';
+import { HEAP_GLSL, SKY_UNIFORMS, SKY_NOISE_UNIFORM_GLSL, SKY_STEER_UNIFORM_GLSL, SKY_FIELD_GLSL, SKY_V0, CLOUD_RULE, SKY_POWER_GLSL } from './skyGlsl.js';
 import { CLOUD_LOOK as TONE } from './cloudLook.js';
 
 // A round shell with each corner handed to the GPU once: three's polyhedra are triangle soup
@@ -69,6 +69,7 @@ in vec3 vRel;
 layout(location = 0) out vec4 fragColor;
 ${SKY_FIELD_GLSL}
 ${HEAP_GLSL}
+${SKY_POWER_GLSL}
 float hash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vnoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -127,6 +128,11 @@ void main() {
     // (clear sky: nothing more is read. Most of a fair day's sky ends here.)
     if (max(L.x, L.y) < 0.02) discard;
     float share = skyLowShare(A, L), depth = max(L.w - L.z, 1.0);
+    // THE POWERS' MARKS (sky/skyGlsl.js SKY_DIST): a gap at each place the line of sight is read, the
+    // pattern turned by a swirl, and the veil seen from far off thinned by the gap over this place
+    bool marks = skyDistOn();
+    float keepHere = marks ? skyKeepP(planetPos) : 1.0;
+    if (far >= 1.0 && keepHere <= 0.0) discard;          // (from far off the veil is all there is of it, and the gap takes it)
     float h0 = length(planetPos) - uSkyLow.y;            // where this pixel of the shell stands (m over the sea)
     float fine = 1.0 - smoothstep(150.0, 600.0, px * (uSkyLow.y + h0));
     // A HEAP HAS HEIGHT. The line of sight is followed through the layer at up to three heights,
@@ -145,21 +151,23 @@ void main() {
       float yi = uHeights == 1 ? ${glf(SKY_V0.WIDEST)} : sinE > 0.0 ? 0.2 + 0.3 * float(i) : 0.8 - 0.3 * float(i);
       float hi = L.z + yi * depth;
       vec3 pp = uHeights == 1 ? planetPos : planetPos + rd * ((hi - h0) * inv);
-      vec3 qs = skyToLow(uCloudSteer, pp) * uSkyLow.x;
+      vec3 pl = skyToLow(uCloudSteer, pp), qs = pl * uSkyLow.x;
+      float keep = 1.0;
+      if (marks) { keep = skyKeepL(pl); qs = skySwirl(qs, uSkyLow.x); }
       vec3 qf = skyFormQ(qs, normalize(qs), share, uSkyLow.y * uSkyLow.x);
       float low = skyMassLow(tCloudNoise, qf);
       vec2 n = skyMassOf(skyLowNoise2(tCloudNoise, qf, uSkyLow.y + hi, uCloudRise.x), low);
       // (a sheet thinner than the layer lies at its foot: asked at a height inside it)
       // (uHeights 3: the dome's height from the coarse reading mostly, as the volume has it)
       float d = max(uHeights == 1 ? skyHeapAt(n.x, L.x, yi) : skyHeapAtT(n.x, mix(n.x, low, ${glf(CLOUD_RULE.TOP_LOW)}), skyCarve(L.x), L.x, yi), skySheetAt(n.x, L.y, min(yi, 0.5 * share), share));
-      d = skyEdgeEat(d, n.y * fine);
+      d = skyEdgeEat(d, n.y * fine) * keep;
       float a = smoothstep(0.0, 0.45, d);
       yHit += through * a * yi; wHit += through * a;
       through *= 1.0 - a;
       if (i == (uHeights == 1 ? 0 : 1)) { dMid = d; pMid = pp; yMid = yi; }
     }
-    float c = max(L.x, L.y);
-    cFar = c; deck = L.y;
+    float c = max(L.x, L.y) * keepHere;
+    cFar = c; deck = L.y * keepHere;
     cover = mix((1.0 - through) * 0.75, c * 0.5, far);
     // Its two tones, as the volume gives them near the traveller: where the sight line meets
     // the cloud high in the heap, or on the side turned to the Sun (less cloud a few hundred
@@ -168,8 +176,10 @@ void main() {
     if (far < 1.0 && wHit > 0.003) {
       float yM = yHit / wHit, mu0s = max(dot(up, uSunDir), 0.0);
       vec3 ps = pMid + uSunDir * 450.0;
-      vec3 q1 = skyToLow(uCloudSteer, ps) * uSkyLow.x;
-      float d1 = skyHeapAt(skyMass(tCloudNoise, skyFormQ(q1, normalize(q1), share, uSkyLow.y * uSkyLow.x), length(ps), uCloudRise.x), L.x, yMid + 450.0 * mu0s / depth);
+      vec3 pl1 = skyToLow(uCloudSteer, ps), q1 = pl1 * uSkyLow.x;
+      float keep1 = 1.0;
+      if (marks) { keep1 = skyKeepL(pl1); q1 = skySwirl(q1, uSkyLow.x); }
+      float d1 = skyHeapAt(skyMass(tCloudNoise, skyFormQ(q1, normalize(q1), share, uSkyLow.y * uSkyLow.x), length(ps), uCloudRise.x), L.x, yMid + 450.0 * mu0s / depth) * keep1;
       float sunward = clamp(0.5 + (dMid - d1) * 2.2 + (yM - 0.42) * 1.1 - 0.3 * dot(rd, uSunDir) * (1.0 - yM), 0.0, 1.0);
       float inSun = smoothstep(0.4, 0.56, sunward);
       vec3 shade = vec3(${TONE.SHADE_TINT.map(glf).join(', ')}) * (${glf(TONE.SHADE)} * mix(${glf(TONE.UNDER)}, 1.0, smoothstep(0.02, 0.3, yM)));
@@ -223,6 +233,8 @@ void main() {
     relief = mix(relief, clamp(1.0 + 1.3 * (m - m1), 0.55, 1.25), far);
   }
   if (uNearFade > 0.0) alpha *= smoothstep(0.7 * uNearFade, uNearFade, dist);
+  // (a world without a field: the powers' gaps at the shell's own place, sky/skyGlsl.js SKY_DIST)
+  if (!field) alpha *= skyKeepP(planetPos);
   if (alpha < 0.004) discard;
   // light: the Sun through the air to this height, more of it at the cloud's sunward edge
   // and around the Sun's direction; from below a thick cloud is grey
@@ -251,6 +263,8 @@ void main() {
   // (... and as white without the volume, in the painted look: with the governor's last
   // saving on, the same clouds were grey)
   vec3 col = vec3(0.86) * (sun * tone * (uVol.x > 0.0 ? 0.8 : mix(0.42, 0.8, uPaint.x)) + skyLight(below > 0.5 ? -up : up, up) * 0.9 + skyLight(up, up) * 0.25) / PI;
+  // (the powers' glows on the cloud: a fire's light on its underside, sky/powerSky.js)
+  if (uSkyGlow[0].w > 0.0 || uSkyGlow[2].w > 0.0) col += vec3(0.86) * skyGlowAt(vRel) / PI;
   // (... in two tones: its body, and its thick middle a step darker. From below only: seen
   // from above the thick middle of a heap is its sunlit top, and with it darkened a field
   // of heaps from 30 km was grey flakes with pale rims.)
@@ -266,7 +280,9 @@ export class CloudLayer {
     const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
     this.blank = blank; this.texture = blank;
     this.uniforms = { ...lightingUniforms(), tCloudMap: { value: blank }, uCloud: { value: new THREE.Vector4(0.8, 1, 0, 1) }, uNearFade: { value: 0 }, uHeights: { value: 3 }, uFair: { value: 0 }, tCloudNoise: { value: null }, uVol: { value: new THREE.Vector4() }, uCloudSteer: SKY_UNIFORMS.uCloudSteer,
-      uShellR: { value: 1 }, uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC, uCloudRise: SKY_UNIFORMS.uCloudRise };
+      uShellR: { value: 1 }, uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC, uCloudRise: SKY_UNIFORMS.uCloudRise,
+      // (the powers' marks and glows: sky/powerSky.js)
+      uSkyDist: SKY_UNIFORMS.uSkyDist, uSkyDistN: SKY_UNIFORMS.uSkyDistN, uSkyGlow: SKY_UNIFORMS.uSkyGlow, uSkyTint: SKY_UNIFORMS.uSkyTint };
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1 }, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG,
       side: THREE.DoubleSide, depthTest: true, depthWrite: false, transparent: true,

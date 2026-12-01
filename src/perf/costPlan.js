@@ -39,7 +39,7 @@ export const GROUPS = [
 export const SAVING_GROUPS = [
   { id: 'grass', label: 'the grass (grass-mid, grass, pollen, grass-powers)', steps: ['grass-mid', 'grass', 'pollen', 'grass-powers'] },
   { id: 'trees', label: 'the trees and leaves (trees-far, far-trees, tree-leaves, tree-shadows, leaves, leaf-carpet)', steps: ['trees-far', 'far-trees', 'tree-leaves', 'tree-shadows', 'leaves', 'leaf-carpet'] },
-  { id: 'sky', label: "the sky's (the twelve cloud, fog, rain and lightning savings)", steps: ['cloud-far', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'cloud-shade-coarse', 'clouds', 'cloud-volume', 'cloud-steps', 'rain', 'bolt-glow'] },
+  { id: 'sky', label: "the sky's (the thirteen cloud, fog, rain, lightning and powers' savings)", steps: ['cloud-far', 'cloud-upper', 'rain-shafts', 'cloud-shade-rate', 'lenses', 'fog-sheet', 'cloud-shade-coarse', 'clouds', 'cloud-volume', 'cloud-steps', 'rain', 'bolt-glow', 'power-sky'] },
   { id: 'shadows', label: 'the shadows (fine-shadows, soft-shadows, contact, far-rock-shadows, air-shadow)', steps: ['fine-shadows', 'soft-shadows', 'contact', 'far-rock-shadows', 'air-shadow'] },
   { id: 'ground', label: "the ground's (detail, far-relief, ground-far, water, snow-edge)", steps: ['detail', 'far-relief', 'ground-far', 'water', 'snow-edge'] },
   { id: 'things', label: 'rocks and the figure (rocks, far-rocks, cloak, figure, dust)', steps: ['rocks', 'far-rocks', 'cloak', 'figure', 'dust'] },

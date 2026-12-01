@@ -65,7 +65,7 @@ import * as THREE from 'three';
 import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { G } from '../render/globals.js';
-import { FAIR_GLSL, SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, SKY_UNIFORMS, CLOUD_RULE } from './skyGlsl.js';
+import { FAIR_GLSL, SKY_FIELD_GLSL, SKY_FIELD_UNIFORMS_GLSL, SKY_UNIFORMS, CLOUD_RULE, SKY_POWER_GLSL, SKY_DIST } from './skyGlsl.js';
 import { CELL_GLSL, ANVIL_GLSL, CELL_MAX, ANVIL_MAX } from '../weather/sky/cellShape.js';
 import { makeSkyAt, FIELD_GLSL } from '../weather/sky/format.js';
 import { CLOUD_LOOK, CLOUD_TONE_GLSL, SHAFT_STREAK_GLSL } from './cloudLook.js';
@@ -141,6 +141,7 @@ uniform vec4 uHull;            // x 1: beyond HULL.NEAR the layer's cloud is dra
 in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
 ${SKY_FIELD_GLSL}
+${SKY_POWER_GLSL}
 ${FAIR_GLSL}
 ${CELL_GLSL}
 ${STORM_SHADOW_GLSL}
@@ -210,6 +211,8 @@ void cloudAdd(float d, float dt, float lit, vec3 sunTint, float glow, float skyK
     vec3 fb = gDir * t - uBolt[b].xyz;
     light += vec3(0.8, 0.88, 1.0) * (uBolt[b].w / (1.0 + dot(fb, fb) / (900.0 * 900.0)));
   }
+  // (the powers' glows: a fire's light on the cloud over it, sky/powerSky.js)
+  if (uSkyGlow[0].w > 0.0 || uSkyGlow[2].w > 0.0) light += skyGlowAt(gDir * t);
   float a = 1.0 - exp(-gSigma * d * dt);
   gC += gT * a * light;
   gTMean += t * gT * a; gWSum += gT * a;
@@ -240,6 +243,8 @@ void cloudFindCells(vec3 o, vec3 dir, float t0, float t1) {
   }
 }
 vec3 gCellQ; float gCellB;      // (the storm's look) where the cell's noise was last read, and its broad reading there (the bulges)
+// a cell a power made (sky/powerSky.js: the first slots): its own tint, and no gap of the powers cuts it
+bool cloudPowerCell(int k) { return k < 4 && uSkyTint[k].w > 0.5; }
 float gCellN;       // the cell's own noise where it was last asked (cloudCellDensity): the light takes its bulges from it
 // how solid the cell k is at p, its hull eroded by its own noise, boiling in its own moving frame
 float cloudCellDensity(int k, vec3 p) {
@@ -308,7 +313,10 @@ void cloudCellAdd(int k, vec3 p, float d, float dt, float t, float y) {
   // (the sky's light is shut out of a tower as the Sun's is: a storm's base is slate, not a grey
   // that the sky keeps lighting)
   float skyK = mix(1.0, ${glf(K.CELL_SKY)}, dark), groundK = ${glf(K.GROUND_HALF)};
-  if (uStormLook > 0.0) {
+  // (a cloud a power made: smoke, dust, a funnel: its own colour, darker on its shade side, no storm's slate)
+  bool made = cloudPowerCell(k);
+  if (made) tint = uSkyTint[k].rgb * (1.0 - 0.45 * dark);
+  if (uStormLook > 0.0 && !made) {
     // THE STORM'S OWN TONES. Dark by how much of the cell stands straight OVER this place: under
     // kilometres of its own cloud the sky's light is gone whatever the height in the tower, and
     // what comes up from the ground under it is the light of land in its shadow. And the side
@@ -367,6 +375,8 @@ void cloudShafts(float t0, float t1, float country) {
     // the field's rain, under its own base; virga where that base stands high over the land
     float rate = 0.0, ofCell = 0.0;
     if (h < base) rate = fieldRain * (1.0 - smoothstep(0.35, 1.0, (base - country) / ${glf(K.VIRGA)}) * (1.0 - smoothstep(2.0, 6.0, fieldRain)));
+    // (no rain falls in a power's hole: there is no cloud over it, sky/skyGlsl.js SKY_DIST)
+    if (gSkyMask > 0.0 && rate > 0.0) rate *= skyKeepL(gCamQ + gDirQ * t);
     for (int c = 0; c < 2; c++) {
       if (c >= gShafts) break;
       float cr = cellRain(gShaftK[c], p);
@@ -406,8 +416,12 @@ float cloudLayerD(float t) {
   float share = skyLowShare(A, Lf);
   gLayY = (r - uSkyLow.y - Lf.z) / max(Lf.w - Lf.z, 1.0);
   if (!((cover > 0.01 || Lf.y > 0.01) && gLayY > 0.0 && gLayY < 1.0)) return 0.0;
-  vec3 qr = marchPattern(gCamQ, gDirQ, t), qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
-  return layerAt(qf, r, cover, Lf.y, share, gLayY, skyHeapYK(max(Lf.w - Lf.z, 1.0), Lf.x), true, skyMassLow(tCloudNoise, qf));
+  vec3 qr = marchPattern(gCamQ, gDirQ, t);
+  // (the powers' marks this line of sight passes near)
+  float keep = 1.0;
+  if (gSkyMask > 0.0) { keep = skyKeepL(qr / uCloud.z); qr = skySwirl(qr, uCloud.z); }
+  vec3 qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
+  return layerAt(qf, r, cover, Lf.y, share, gLayY, skyHeapYK(max(Lf.w - Lf.z, 1.0), Lf.x), true, skyMassLow(tCloudNoise, qf)) * keep;
 }
 void cloudEntry(float t) {
   float lo = gClearT, hi = t;
@@ -466,12 +480,19 @@ void cloudStep(float t, float dt, bool far) {
   gSteps += 1.0;
   vec3 p = uCamPlanetPos + gDir * t;
   float r = length(p); vec3 up = p / r;
+  // THE POWERS' MARKS on this step (sky/skyGlsl.js SKY_DIST; only on a line of sight that passes near
+  // one): the share of the step that lies outside every hole and cut, worked out exactly from where
+  // the line enters and leaves each (a gap narrower than a step is a gap all the same), and the
+  // lattices at the step's own place
+  float kGap = 1.0;
+  if (gSkyMask > 0.0) kGap = (1.0 - skyGapShare(gCamQ, gDirQ, t - 0.5 * dt, t + 0.5 * dt)) * skyLatticeKeep(gCamQ + gDirQ * t);
   // the cell on this ray at this step, if any (arithmetic, but for its own noise)
   float cd = 0.0; int ck = -1;
   for (int c = 0; c < 2; c++) {
     if (c >= gCells) break;
     if (t < gCellT[c].x || t > gCellT[c].y) continue;
     float d = cloudCellDensity(gCellK[c], p);
+    if (!cloudPowerCell(gCellK[c])) d *= kGap;
     if (d > cd) { cd = d; ck = gCellK[c]; }
   }
   // the layer's own cloud at this place, from the field (one read) or from the day's map
@@ -489,12 +510,14 @@ void cloudStep(float t, float dt, bool far) {
     cover *= 1.0 - smoothstep(0.7 * uCloud.w, uCloud.w, t);
     if (gSheetsOnly) cover = 0.0;
     y = (r - uSkyLow.y - base) / depth;
-    if ((cover > 0.01 || sheet > 0.01) && y > 0.0 && y < 1.0) {
+    if ((cover > 0.01 || sheet > 0.01) && y > 0.0 && y < 1.0 && kGap > 0.0) {
       vec3 qr = marchPattern(gCamQ, gDirQ, t);
+      if (gSkyMask > 0.0) qr = skySwirl(qr, uCloud.z);
       vec3 qf = skyFormQ(qr, normalize(qr), share, uSkyLow.y * uCloud.z);
       // (a world without a field keeps its own rule: Earth's heaps as they were)
       if (uSkyLow.w > 0.5) { low = skyMassLow(tCloudNoise, qf); ld = layerAt(qf, r, cover, sheet, share, y, yk, true, low); }
       else ld = density(qf, r, cover, y, true);
+      ld *= kGap;
     }
   }
   if (cd > 0.0 && cd >= ld) {
@@ -520,9 +543,12 @@ void cloudStep(float t, float dt, bool far) {
   // (less cloud a little way toward the Sun than here), little in the hearts and under the
   // masses; and under a deep deck hardly any reaches the base.
   vec3 q2 = marchPattern(gCamQ, gDirQ, t) + gSunQ * (${glf(K.SUN_LOOK)} * uCloud.z);
+  // (a gap toward the Sun lets the Sun onto the cloud beside it: a cut's face is lit)
+  float keep2 = 1.0;
+  if (gSkyMask > 0.0) { keep2 = skyKeepL(q2 / uCloud.z); q2 = skySwirl(q2, uCloud.z); }
   float y2 = y + ${glf(K.SUN_LOOK)} * gMu0 / depth;
   vec3 q2f = skyFormQ(q2, normalize(q2), share, uSkyLow.y * uCloud.z);
-  float dl = uSkyLow.w > 0.5 ? layerAt(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, sheet, share, y2, yk, false, low) : density(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, y2, false);
+  float dl = (uSkyLow.w > 0.5 ? layerAt(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, sheet, share, y2, yk, false, low) : density(q2f, r + ${glf(K.SUN_LOOK)} * gMu0, cover, y2, false)) * keep2;
   float sunward = clamp(0.5 + (d - dl) * 2.2 + (y - 0.42) * 1.1, 0.0, 1.0);
   float inSun = smoothstep(0.4, 0.56, sunward);
   // (a heap takes its hull's tone; a sheet's own greys are as they were)
@@ -568,6 +594,11 @@ void main() {
   }
   t0 = max(t0, tA); t1 = min(t1, tB);
   if (cellsOnly) { t0 = 1.0; t1 = -1.0; }
+  // THE POWERS' MARKS this line of sight passes near in its slice (sky/skyGlsl.js SKY_DIST): its
+  // steps and its search for the surface ask those alone, and a line that passes near none pays
+  // nothing more than this
+  gSkyMask = 0.0;
+  if (skyDistOn()) skySelect(skyToLow(uCloudSteer, uCamPlanetPos), skyToLow(uCloudSteer, dir), tA, tB, ${glf(SKY_DIST.MARGIN)});
   // WHERE THE SHEETS ARE ON THIS RAY (the slices that march the sheets alone). Most rays cross
   // the sheets' slab and meet no sheet: marched whole, each of their steps read the field and
   // found nothing. The field is asked first, a look every SHEET_LOOK metres of the stretch (its
@@ -599,7 +630,8 @@ void main() {
     // laid, at the screen's own pixels (HULL_LAY below).
     if (t1 <= t0) { fragColor = vec4(0.0); return; }
     gSkyReads = 0.0;
-    vec4 res = hullSight(uCamPlanetPos, dir, skyToLow(uCloudSteer, uCamPlanetPos), skyToLow(uCloudSteer, dir), skyToLow(uCloudSteer, uSunDir), uSunDir, t0, t1, uHull.y, uHull.z, vec3(uHull.w > 0.5 ? 0.012 * uDense * LAYER_TWICE : 0.0, uCellZ[1], uCellZ[2]));
+    // (a line of sight through a power's swirl takes twice the steps: its pattern changes faster there, sky/skyGlsl.js SKY_DIST)
+    vec4 res = hullSight(uCamPlanetPos, dir, skyToLow(uCloudSteer, uCamPlanetPos), skyToLow(uCloudSteer, dir), skyToLow(uCloudSteer, uSunDir), uSunDir, t0, t1, uHull.y, uHull.z * (1.0 + gSkySwirls), vec3(uHull.w > 0.5 ? 0.012 * uDense * LAYER_TWICE : 0.0, uCellZ[1], uCellZ[2]));
 #ifdef CLOUD_READS
     fragColor = vec4(gSkyReads, gHullSteps, res.a, gSkyReads);
     return;
@@ -994,6 +1026,7 @@ const HULL_LAY = /* glsl */`
 ${LIGHTING_PARS}
 precision highp sampler3D;
 ${SKY_FIELD_GLSL}
+${SKY_POWER_GLSL}
 uniform sampler2D tCloudPass;
 uniform float uSlice;
 uniform vec2 uPixel, uUsed;
@@ -1054,6 +1087,7 @@ void main() {
     vec3 fb = dir * t - uBolt[b].xyz;
     light += vec3(0.8, 0.88, 1.0) * (uBolt[b].w / (1.0 + dot(fb, fb) / (900.0 * 900.0)));
   }
+  if (uSkyGlow[0].w > 0.0 || uSkyGlow[2].w > 0.0) light += skyGlowAt(dir * t);
   vec3 col = aerialPerspective(light / PI, dir * t);
   fragColor = vec4(col * uExposure * a, a);
 }`;
@@ -1090,6 +1124,8 @@ export class CloudVolume {
       uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
       uCells: SKY_UNIFORMS.uCells, uCellCount: SKY_UNIFORMS.uCellCount, uAnvils: SKY_UNIFORMS.uAnvils, uAnvilCount: SKY_UNIFORMS.uAnvilCount, uStormLook: SKY_UNIFORMS.uStormLook,
       uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uShaft: { value: new THREE.Vector4(1, 0, 0, 0) }, uShaftTop: { value: 0 }, uLayerOn: { value: 1 }, uHull: { value: new THREE.Vector4(0, 0.01, HULL.STEPS, 0) }, uCellZ: { value: new Float32Array(CELL_Z.length + 1) },
+      // (the powers' marks, glows and made cells' tints: sky/powerSky.js fills them)
+      uSkyDist: SKY_UNIFORMS.uSkyDist, uSkyDistN: SKY_UNIFORMS.uSkyDistN, uSkyGlow: SKY_UNIFORMS.uSkyGlow, uSkyTint: SKY_UNIFORMS.uSkyTint,
     };
     const defs = { ...atmosphereDefines(), SPACE_HAZE: 1, OWN_CLOUD_SHADOW: 1, HAZE_UV: 1, SLICES, COLS, ROWS, NEAR_SLICES, BOLTS, CELL_MAX, HULL_SLICE, CELL_SLICES: CELL_Z.length };
     this.march = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: defs, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: MARCH, depthTest: false, depthWrite: false });

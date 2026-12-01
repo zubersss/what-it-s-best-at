@@ -422,7 +422,7 @@ export class Powers {
   get active() { return this.live.length > 0 || this.charging >= 0 || this.lights.active || !!this.fx.active || !!this.debris.active || (this.particles.alive || 0) > 0 || !!this.water.active; }
 
   // the benchmark's cost test: everything of the powers out
-  partOut(out) { this.scene.visible = !out; this.damage.partOut?.(out); this.water.partOut?.(out); this.particles.partOut?.(out); this.fx.partOut?.(out); this.debris.partOut?.(out); }
+  partOut(out) { this.scene.visible = !out; this.damage.partOut?.(out); this.water.partOut?.(out); this.particles.partOut?.(out); this.fx.partOut?.(out); this.debris.partOut?.(out); this.sky.partOut?.(out); }
 
   // The benchmark's powers route (perf/benchmark.js havenpowers): one cast now at the reticle, by name;
   // a held ability (the flame stream) held for `held` s first, in the powers' own clock as it runs.

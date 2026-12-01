@@ -144,6 +144,9 @@ void main() {
   bool inside = sinE >= 0.0;
   float path = !inside ? d / max(-sinE, 0.22) : min(max(length(planetPos) - length(uCamPlanetPos), 0.0), d) / max(sinE, 0.004);
   float alpha = (inside ? 1.0 : ${glf(F.ALPHA * F.ABOVE)}) * smoothstep(${glf(F.EDGE0)}, ${glf(F.EDGE1)}, vFog) * (1.0 - exp(-path / ${glf(F.EXT)}));
+  // (the powers' gaps clear the mist as they clear the cloud: sky/skyGlsl.js SKY_DIST; at every
+  // pixel, the lattice's points are 469 m apart)
+  alpha *= skyKeepP(planetPos);
   // (from INSIDE the mist the sheet is over the eye and veils the sky; what lies below the eye's
   // level is veiled by the air's own veil, which the sheet hands the sky system: eyeVeil)
   if (alpha < 0.01) discard;
@@ -189,6 +192,7 @@ export class FogSheet {
     this.uniforms = {
       ...lightingUniforms(), uSkyLow: SKY_UNIFORMS.uSkyLow, tWxA: SKY_UNIFORMS.tWxA, tWxB: SKY_UNIFORMS.tWxB, tWxC: SKY_UNIFORMS.tWxC,
       tCloudNoise: SKY_UNIFORMS.tCloudNoise, uCloudSteer: SKY_UNIFORMS.uCloudSteer, uCloudRise: SKY_UNIFORMS.uCloudRise,
+      uSkyDist: SKY_UNIFORMS.uSkyDist, uSkyDistN: SKY_UNIFORMS.uSkyDistN,      // (the powers' gaps: sky/powerSky.js)
       uAnchor: { value: new THREE.Vector3() }, uEast: { value: new THREE.Vector3() }, uNorth: { value: new THREE.Vector3() }, uStep: { value: F.SPAN / (F.N - 1) },
       tFogLand: { value: null }, uFogLand: { value: new THREE.Vector2(0, 1) },
     };
