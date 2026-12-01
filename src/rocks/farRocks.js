@@ -30,7 +30,8 @@ import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { SHADE_READ_GLSL, CLOUD_SHADE_UNIFORMS } from '../sky/cloudShade.js';
 import { CONFIG } from '../config.js';
 import { shadowTileDistance, tileShare } from '../shadows/nearShadow.js';
-import { ROCK_SHAPE_GLSL, rockGeometry } from './rocks.js';
+import { ROCK_SHAPE_GLSL, ROCK_GONE_GLSL, RockHurt, inShape, shapeBound, rockGeometry } from './rocks.js';
+import { DAMAGE_UNIFORMS } from '../powers/damageMap.js';
 import { rocksFarDef, tileDeg, tileLon, rockTop, SMALL_SHARE, shareOf, ROCKS_FAR_DEFAULTS, tileCap } from './rockBlock.js';
 
 const POOL = [14, 14, 14, 16];            // tiles held at once, by level (fixed: memory cannot creep)
@@ -59,11 +60,14 @@ uniform vec2 uShareSize; // the size up to which a rock is small, and from which
 uniform vec3 uCamPlanetPos, uSunDir; uniform float uPlanetRadius;
 ${ABOVE_GLSL}
 ${ROCK_SHAPE_GLSL}
-// A rock's place and size; false when this mesh does not draw it.
+${ROCK_GONE_GLSL}
+// A rock's place and size; false when this mesh does not draw it (beyond its reach, or gone where
+// the powers have left nothing standing: rocks.js rockGone).
 bool rockPlace(out vec3 centre, out float grow) {
   centre = (modelMatrix * vec4(aOff.xyz, 1.0)).xyz;
   float seen = aOff.w * aTint.a, key = length(centre) / seen, reach = uFar.x * mix(uFar.z, 1.0, smoothstep(uShareSize.x, uShareSize.y, seen)) * aboveReach(centre);
   grow = 1.0 - smoothstep(0.78, 1.0, key / reach);
+  if (grow > 0.0 && rockGone(centre, aShape.y)) grow = 0.0;
   return grow > 0.0;
 }`;
 
@@ -90,8 +94,9 @@ export class FarRocks {
     this.lump = { pos: this.base.attributes.position.array, idx: this.base.index.array };      // (the block's own faces, for whoever stands on one: riseAt)
     const sh = terrain.shared;
     this.uFar = { value: new THREE.Vector4(420, 0, 1, CONFIG.NEAR_SHADOW_RADIUS) }; this.uShareSize = { value: new THREE.Vector2(3.4, 8) };
+    this.powRead = { value: 1 };
     this.uniforms = {
-      ...lightingUniforms(), ...SNOW_UNIFORMS, uFar: this.uFar, uShareSize: this.uShareSize,
+      ...lightingUniforms(), ...SNOW_UNIFORMS, ...DAMAGE_UNIFORMS, uPowRead: this.powRead, uFar: this.uFar, uShareSize: this.uShareSize,
       uRockAlbedo: { value: new THREE.Vector3(0.2, 0.15, 0.1) }, uDustAlbedo: { value: new THREE.Vector3(0.2, 0.17, 0.12) }, uRoughness: { value: 0.5 }, uDustCap: { value: 0.55 },
       // (the ground's own: the clouds' shade from the one atlas, and the beds of coloured rock)
       ...CLOUD_SHADE_UNIFORMS,
@@ -153,14 +158,15 @@ export class FarRocks {
     this.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { ...atmosphereDefines(), OWN_CLOUD_SHADOW: 1 }, uniforms: this.uniforms, vertexShader: vertex, fragmentShader: fragment });
     // (into the near shadow map: the blocks near the eye, as they are drawn)
     this.depthMaterial = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, colorWrite: false, uniforms: { uShadowReach: { value: CONFIG.NEAR_SHADOW_RADIUS * 1.6 } },
+      glslVersion: THREE.GLSL3, colorWrite: false, uniforms: { uShadowReach: { value: CONFIG.NEAR_SHADOW_RADIUS * 1.6 }, ...DAMAGE_UNIFORMS, uPowRead: this.powRead },
       vertexShader: /* glsl */`
         in vec4 aOff; in vec4 aQuat; in vec3 aScale; in vec4 aShape;
         uniform float uShadowReach;
         ${ROCK_SHAPE_GLSL}
+        ${ROCK_GONE_GLSL}
         void main() {
           vec3 c = (modelMatrix * vec4(aOff.xyz, 1.0)).xyz, nrm = normal;
-          if (length(c) > uShadowReach) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          if (length(c) > uShadowReach || rockGone(c, aShape.y)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           gl_Position = projectionMatrix * viewMatrix * vec4(c + qrot(rockShape(position, nrm) * aScale, aQuat), 1.0);
         }`,
       fragmentShader: /* glsl */`layout(location = 0) out vec4 fragColor; void main() { fragColor = vec4(1.0); }`,
@@ -176,16 +182,18 @@ export class FarRocks {
       // (no slope-scaled depth offset: seen at a low angle that is metres, and the patch was drawn over the rock itself)
       polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4,
       vertexShader: /* glsl */`
-        in vec4 aOff; in vec4 aQuat; in vec3 aScale; in vec4 aMisc; in vec4 aTint;
+        in vec4 aOff; in vec4 aQuat; in vec3 aScale; in vec4 aMisc; in vec4 aTint; in vec4 aShape;
         uniform vec4 uFar; uniform vec2 uShareSize;
         ${SUN_VERT}
         ${ABOVE_GLSL}
+        ${ROCK_GONE_GLSL}
         out vec3 vRel; out vec2 vDisc; flat out vec4 vSh;          // vSh: xyz the ground's normal, w how dark
         void main() {
           vec3 c = (modelMatrix * vec4(aOff.xyz, 1.0)).xyz;
           float d = length(c), size = aOff.w, seen = size * aTint.a, key = d / seen, reach = uFar.x * mix(uFar.z, 1.0, smoothstep(uShareSize.x, uShareSize.y, seen)) * aboveReach(c);
-          // (not for a rock that is a pixel or two: its shadow would be less)
+          // (not for a rock that is a pixel or two: its shadow would be less; none for a rock the powers have taken)
           float show = (1.0 - smoothstep(0.5, 0.72, key / reach));
+          if (show > 0.0 && rockGone(c, aShape.y)) show = 0.0;
           vec3 planetPos = uCamPlanetPos + c, up = normalize(planetPos);
           float sun = show > 0.0 ? rockSun(planetPos, up) : 0.0;
           vec2 g = (aMisc.zw * 255.0 - 127.5) / 63.75;
@@ -243,7 +251,83 @@ export class FarRocks {
     this.frame = 0; this.asked = 0; this.missing = 0; this.fraction = 1; this.count = 0; this.drawn = [0, 0]; this.triangles = 0;
     this.coverSerial = -1; this.visSun = [0, 0, 0]; this.sun = [0, 0, 1]; this.sunHalf = 0.0046;
     this._c = new THREE.Vector3(); this._q = [0, 0, 0];
+    // What the powers have done (docs/briefs/powers.md, part F): the damage map (the app hands it
+    // over), the places they have taken rocks from (rocks.js RockHurt), the ground's shape as last
+    // seen (terrain.deformSerial).
+    this.damage = null; this.hurt = new RockHurt(); this._defSeen = null; this.hurtFills = 0;
     this.setWorld(world);
+  }
+
+  // The cost test's switch: the damage map not read (docs/briefs/powers.md).
+  set powersOff(v) { this.powRead.value = v ? 0 : 1; }
+  get powersOff() { return this.powRead.value === 0; }
+
+  // Whether rock i of tile b is gone (the powers have left nothing standing there, or taken it up).
+  _gone(b, i) {
+    if (!b.hurt) return false;
+    const f = b.full, o = b.origin;
+    return this.hurt.gone(this.damage, o.x + f.off[i * 4], o.y + f.off[i * 4 + 1], o.z + f.off[i * 4 + 2], f.shape[i * 4 + 1] / 255, b.taken || this.hurt.taken);
+  }
+  // A tile told what the powers have done round it: whether anything has (hurt), and the rocks taken up in it (a short list).
+  _hurtTile(b) {
+    b.hurt = this.hurt.any && this.hurt.touches(b.center, b.radius);
+    b.taken = b.hurt ? this.hurt.takenNear(b.center, b.radius, b.taken || []) : null;
+  }
+
+  // The powers, every frame: tiles where the ground's shape has changed (terrain.deformedSince) are
+  // asked of the workers again (their ground has the new shape); tiles where a mark that takes things
+  // away has been drawn, or a rock taken up, are filled again without the rocks gone there.
+  _powers() {
+    const t = this.terrain, ser = t.deformSerial;
+    if (ser != null && typeof t.deformedSince === 'function') {
+      if (this._defSeen == null) this._defSeen = ser;
+      else if (ser !== this._defSeen) {
+        const since = this._defSeen; this._defSeen = ser;
+        for (const b of this.tiles.values()) if (b.state === 1 && b.center && !b.asking && t.deformedSince(since, [b.center.x, b.center.y, b.center.z], b.radius + 20)) b.stale = true;
+      }
+    }
+    const fresh = this.hurt.poll(this.damage);
+    if (!fresh) return;
+    for (const s of this.slots) {
+      const b = s.tile;
+      if (!b?.center || !this.hurt.touches(b.center, b.radius, fresh)) continue;
+      this._hurtTile(b); b.dirty = true; b.hurtDirty = true; this.hurtFills++;
+    }
+    this.casterDirty = true; this.solidSerial = (this.solidSerial || 0) + 1;
+  }
+
+  // The far rocks standing in a shape of the powers (rocks.js inShape), for the debris; as
+  // Rocks.rocksIn (which asks here too), far: true, key 'level:bi:bj:i'. Gone ones left out.
+  rocksIn(shape, opts = {}, out = []) {
+    const max = opts.max ?? Infinity, B = shapeBound(shape), minSize = opts.minSize ?? 0;
+    if (!this.def || !this.group.visible) return out;
+    for (const s of this.slots) {
+      const b = s.tile;
+      if (!b?.center || !b.full || out.length >= max) continue;
+      if (Math.hypot(b.center.x - B.at[0], b.center.y - B.at[1], b.center.z - B.at[2]) > b.radius + B.r) continue;
+      const f = b.full, o = b.origin;
+      for (let i = 0; i < b.count && out.length < max; i++) {
+        if (f.off[i * 4 + 3] < minSize) continue;
+        const x = o.x + f.off[i * 4], y = o.y + f.off[i * 4 + 1], z = o.z + f.off[i * 4 + 2];
+        if (!inShape(shape, x, y, z) || this._gone(b, i)) continue;
+        out.push({ at: [x, y, z], quat: [f.quat[i * 4], f.quat[i * 4 + 1], f.quat[i * 4 + 2], f.quat[i * 4 + 3]], scale: [f.scale[i * 3], f.scale[i * 3 + 1], f.scale[i * 3 + 2]], shape: [f.shape[i * 4] / 255, f.shape[i * 4 + 1] / 255, f.shape[i * 4 + 2] / 255, f.shape[i * 4 + 3] / 255], size: f.off[i * 4 + 3], far: true, key: `${b.key}:${i}` });
+      }
+    }
+    return out;
+  }
+
+  // Far rocks a power has taken up (entries of rocksIn with far: true): gone from where they lay, for good.
+  // (the tiles that held them are filled again at once: the map may be busy with something else)
+  take(list) {
+    let any = false;
+    for (const r of list) if (r.far) { this.hurt.take(r.at[0], r.at[1], r.at[2], r.size); any = true; }
+    if (!any) return;
+    for (const s of this.slots) {
+      const b = s.tile;
+      if (!b?.center || !list.some((r) => r.far && Math.hypot(r.at[0] - b.center.x, r.at[1] - b.center.y, r.at[2] - b.center.z) < b.radius + r.size)) continue;
+      this._hurtTile(b); b.dirty = true; b.hurtDirty = true; this.hurtFills++;
+    }
+    this.casterDirty = true; this.solidSerial = (this.solidSerial || 0) + 1;
   }
 
   // The pool: every tile's buffers and its two meshes, made once.
@@ -266,7 +350,7 @@ export class FarRocks {
         this.group.add(mesh);
         const sg = new THREE.InstancedBufferGeometry();
         sg.setAttribute('position', this.discPos); sg.setIndex(this.discIdx);
-        for (const name of ['aOff', 'aQuat', 'aScale', 'aMisc', 'aTint']) sg.setAttribute(name, at[name]);
+        for (const name of ['aOff', 'aQuat', 'aScale', 'aMisc', 'aTint', 'aShape']) sg.setAttribute(name, at[name]);
         sg.instanceCount = 0; sg.boundingSphere = new THREE.Sphere();
         const shade = new THREE.Mesh(sg, this.shadowMaterial);
         shade.visible = false; shade.renderOrder = 2;            // after the ground it lies on
@@ -283,6 +367,7 @@ export class FarRocks {
     this.caster.geometry.instanceCount = 0; this.casterDirty = true;
     this.tiles.clear(); this.missing = 0;          // (not `asked`: the last world's replies still arrive and each takes one off)
     this.missing0 = undefined; this.count = 0; this.coverSerial = -1; this.visSun = [0, 0, 0];
+    this.hurt?.clear(); this._defSeen = null;
     this.group.visible = !!this.def;
     if (!this.def) return;
     this._makePool();
@@ -298,7 +383,7 @@ export class FarRocks {
   // The governor: the share of their distance the small rocks keep (the large ones keep all of it).
   setFraction(f) { this.fraction = f; }
   // True while tiles that are wanted have not arrived (screenshots wait for them).
-  get busy() { return !!this.def && this.group.visible && (this.asked > 0 || this.missing > 0 || this.visBusy > 0); }
+  get busy() { return !!this.def && this.group.visible && (this.asked > 0 || this.missing > 0 || this.visBusy > 0 || (this.hurtFills > 0 && this.slots.some((s) => s.tile?.hurtDirty))); }
 
   // The near shadow map draws the blocks near the eye: every slot's mesh is a
   // caster, on while its tile has rocks within the map's reach (app.js adds them).
@@ -328,7 +413,7 @@ export class FarRocks {
       const off = b.full.off;
       for (let i = 0; i < b.count; i++) {
         const x = ox + off[i * 4], y = oy + off[i * 4 + 1], z = oz + off[i * 4 + 2], d = Math.sqrt(x * x + y * y + z * z) - off[i * 4 + 3];
-        if (d < R) list.push({ d, b, i });
+        if (d < R && !(b.hurt && this._gone(b, i))) list.push({ d, b, i });
       }
     }
     list.sort((x, y) => x.d - y.d);
@@ -403,6 +488,7 @@ export class FarRocks {
     // asked for when a worker is free: the ground itself comes first (it has taken its workers already this frame)
     this.ask();
     this._refreshVis();
+    this._powers();
     // tiles left far behind are let go (their slots are free for others at once)
     if (this.frame % 120 === 0) for (const [k, b] of this.tiles) if (this.frame - b.used > 300 && !b.asking) { if (b.slot) this._free(b.slot); this.tiles.delete(k); }
     // what each tile draws from here: its rocks are largest first, so the first so-many
@@ -520,7 +606,9 @@ export class FarRocks {
       const sizes = new Float32Array(n);
       for (let i = 0; i < n; i++) { sizes[i] = off[i * 4 + 3] * seen[i] / 255; tint[i * 4 + 3] = seen[i]; misc[i * 4] = vis[i]; }
       b.full = { off, quat: new Float32Array(res.quat), scale: new Float32Array(res.scale), shape: new Uint8Array(res.shape), misc, tint, sizes };
-      b.sizes = new Float32Array(n); b.filled = 0; b.tinted = false;
+      b.sizes = new Float32Array(n); b.filled = 0; b.tinted = false; b.key = key;
+      // (where the powers have taken rocks away already: those are left out of what is filled)
+      this._hurtTile(b);
       this._tint(b);
       this._fill(slot, b); this.casterDirty = true; this.solidSerial = (this.solidSerial || 0) + 1;
       for (const m of [slot.mesh, slot.shade]) { m.geometry.boundingSphere.center.set(res.bound[0], res.bound[1], res.bound[2]); m.geometry.boundingSphere.radius = res.bound[3]; }
@@ -554,7 +642,7 @@ export class FarRocks {
         const off = b.solid.off, ox = px - b.origin.x, oy = py - b.origin.y, oz = pz - b.origin.z;
         for (let i = 0; i < b.count; i++) {
           const x = ox - off[i * 4], y = oy - off[i * 4 + 1], z = oz - off[i * 4 + 2], lim = 40 + 1.6 * off[i * 4 + 3];
-          if (x * x + y * y + z * z <= lim * lim) c.list.push(b, i);
+          if (x * x + y * y + z * z <= lim * lim && !(b.hurt && this._gone(b, i))) c.list.push(b, i);          // (no standing on a rock the powers have taken)
         }
       }
     }
@@ -600,6 +688,7 @@ export class FarRocks {
     for (let i = 0; i < n; i++) {
       const x = ox + f.off[i * 4], y = oy + f.off[i * 4 + 1], z = oz + f.off[i * 4 + 2], e = f.sizes[i], r = e * reach * shareOf(e, small, lo, hi) + slack;
       if (x * x + y * y + z * z >= r * r) continue;
+      if (b.hurt && this._gone(b, i)) continue;          // (the powers have left nothing standing there)
       const i4 = i * 4, k4 = k * 4, i3 = i * 3, k3 = k * 3;
       aOff[k4] = f.off[i4]; aOff[k4 + 1] = f.off[i4 + 1]; aOff[k4 + 2] = f.off[i4 + 2]; aOff[k4 + 3] = f.off[i4 + 3];
       aQuat[k4] = f.quat[i4]; aQuat[k4 + 1] = f.quat[i4 + 1]; aQuat[k4 + 2] = f.quat[i4 + 2]; aQuat[k4 + 3] = f.quat[i4 + 3];
@@ -610,7 +699,7 @@ export class FarRocks {
       b.sizes[k] = e; k++;
     }
     if (k) for (const name in at) { const a = at[name]; a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; }
-    b.filled = k; b.dirty = false; b.fillSlack = slack; b.fillSmall = small;
+    b.filled = k; b.dirty = false; b.hurtDirty = false; b.fillSlack = slack; b.fillSmall = small;
     (b.fillPos || (b.fillPos = new THREE.Vector3())).copy(p);
   }
 

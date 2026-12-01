@@ -200,6 +200,7 @@ export const FEATURE_STEPS = [
   // stays covered.)
   { id: 'grass-mid', buys: 0.3, label: 'thinner grass in the middle distance', live: (app) => (app.grass?.keepClumps ?? 0) > 0 && !!app.grass.mesh?.visible, apply: (app, off) => { app.grass?.setMidShare(off ? 0.5 : 1); } },
   { id: 'grass', buys: 0.3, label: 'half the grass', live: (app) => (app.grass?.keepBlades ?? 0) > 0 && !!app.grass.mesh?.visible, apply: (app, off) => { app.grass?.setFraction(off ? 0.5 : 1); } },
+  { id: 'grass-powers', buys: 0.3, label: 'far grass not bent by the powers', live: (app) => !!app.grass?.mesh?.visible && !!app.grass.powersLive, apply: (app, off) => { if (app.grass) app.grass.powersThin = off; } },
   // (pollen in the air over flowers: 3 200 points at most, a point each)
   { id: 'pollen', buys: 0.3, label: 'less pollen in the air', live: (app) => !!app.pollen?.mesh?.visible, apply: (app, off) => { app.pollen?.setShare(off ? 0.4 : 1); } },
   // (the robe: the page's own work, which cannot shorten a frame the GPU is late on)
