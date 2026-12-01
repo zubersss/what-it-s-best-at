@@ -504,13 +504,22 @@ for (let i = 0; i < 400 && found.length < 14; i++) {
       else if (m[1] === 'if') live.push({ on: true }); else if (m[1] === 'else') live[live.length - 1].on = !live[live.length - 1].on;
       else if (m[1] === 'endif') live.pop(); else if (on) defs.set(m[2], m[3].trim());
     }
-    const code = lines.join('\n'), size = (s) => (s == null ? 1 : /^\d+$/.test(s) ? +s : +(defs.get(s) || 1));
+    // (an array's size may be an expression of the defines: uSliceZ[SLICES + 1])
+    const code = lines.join('\n'), size = (s) => {
+      if (s == null) return 1;
+      const e = s.replace(/\b[A-Za-z_]\w*\b/g, (n) => defs.get(n) ?? 'NaN');
+      return /^[\d\s+\-*/()]+$/.test(e) ? Function(`return (${e});`)() : NaN;
+    };
     let vectors = 0, textures = 0;
+    const unknown = [];
     for (const m of code.matchAll(/\buniform\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+([^;{}()]+);/g)) for (const d of m[2].split(',')) {
-      const v = d.trim().match(/^(\w+)\s*(?:\[\s*(\w+)\s*\])?$/);
+      const v = d.trim().match(/^(\w+)\s*(?:\[\s*([^\]]+?)\s*\])?$/);
       if (!v || (code.match(new RegExp('\\b' + v[1] + '\\b', 'g')) || []).length < 2) continue;
-      if (/^sampler/.test(m[1])) textures += size(v[2]); else vectors += ({ mat3: 3, mat4: 4 }[m[1]] || 1) * size(v[2]);
+      const n = size(v[2]);
+      if (!(n > 0)) { unknown.push(v[1]); continue; }
+      if (/^sampler/.test(m[1])) textures += n; else vectors += ({ mat3: 3, mat4: 4 }[m[1]] || 1) * n;
     }
+    if (unknown.length) throw new Error(`an array of a size not worked out: ${unknown.join(', ')}`);
     return { vectors, textures };
   };
   const cv = new CloudVolume(null), cl = new CloudLayer(null), up = new UpperClouds(null), fg = new FogSheet(null);
