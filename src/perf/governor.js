@@ -172,6 +172,7 @@ export const FEATURE_STEPS = [
   // (the strokes of lightning: a narrower, fainter glow and half as many at once; a stroke still
   // strikes and reaches the ground. Live only while one is drawn. Unmeasured.)
   skyStep('bolt-glow', 0.1, "lightning's glow narrower, fewer strokes at once"),
+  skyStep('power-sky', 0.3, "the powers' marks on the clouds thinned (the nearest three holes and cuts, no lattice, no swirl)"),
   // (nothing: -0.6, -4.5)
   { id: 'leaves', buys: 0.3, label: 'leaves in the wind', apply: (app, off) => { if (app.leaves) app.leaves.enabled = !off; if (app.petals) app.petals.enabled = !off; if (app.treeLeaves) app.treeLeaves.enabled = !off; if (app.kicked) app.kicked.enabled = !off; } },          // (petals: thinned to a third, not taken away)
   // (the glow round bright things: 0.4 in one view of the tenth, -2.4 on the thirteenth)
