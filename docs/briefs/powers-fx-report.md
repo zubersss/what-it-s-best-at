@@ -199,7 +199,7 @@ heavy one: the dome, swords, rings and particles at once).
   fade, the sky's slot, clear); the lights' cap (failed on the skeleton's lights: 8 000 000).
   Breaks: `limits`, `typo` (a misspelt function: its run fails), `pow` (a square taken by `pow()` of
   a base that may be under nought, undefined in GLSL and NaN on some phones: the lint finds it),
-  `bend`, `pool`, `fade`.
+  `link` (a fragment input of another type than its vertex output), `bend`, `pool`, `fade`.
 - `node scripts/debris-test.mjs` on a made-up ground with a lake: 232 bodies thrown come to rest in
   22 s, their lowest points within -0.07..0.05 m of the ground, all thrown trees lying; wood floats,
   stone sinks; at most 128 ground questions a frame; a crater under a body at rest drops it 12 m; the

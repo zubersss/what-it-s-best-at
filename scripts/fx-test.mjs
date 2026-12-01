@@ -11,7 +11,7 @@
 //  4. the shapes' handles: lives and fades, crescents flying their range, rings growing and hugging
 //     the ground, the sword pool handed out and given back whole, the marker of every kind, flashes
 //     fading, the sky's slot found.
-//   node scripts/fx-test.mjs [--break limits|typo|pow|bend|pool|fade]
+//   node scripts/fx-test.mjs [--break limits|typo|pow|link|bend|pool|fade]
 import * as THREE from 'three';
 import { runGlsl, GLSL_RESERVED } from './lib/glslRun.mjs';
 import { countVaryings, PHONE } from './lib/glLimits.mjs';
@@ -72,6 +72,8 @@ deb.update(0.016, rig, 0);
 // (a name misspelt in a shader: its run in Node must fail)
 // (a square taken by pow() of a base that may be under nought: the lint must find it)
 if (brk === 'pow') fx.holeRing.material.fragmentShader = fx.holeRing.material.fragmentShader.replace('exp(-d1 * d1)', 'exp(-pow(r - 1.06, 2.0))');
+// (an input of a fragment stage of another type than its vertex stage's output: the link fails on a device)
+if (brk === 'link') fx.domeMesh.material.fragmentShader = fx.domeMesh.material.fragmentShader.replace('in vec2 vDm;', 'in vec3 vDm;');
 if (brk === 'typo') fx.crescentMesh.material.fragmentShader = fx.crescentMesh.material.fragmentShader.replace('fxNoise(vec2(vC.z', 'fxNoize(vec2(vC.z');
 
 // ---- 1. the limits
@@ -132,6 +134,11 @@ function lint(t) {
   }
   return out;
 }
+// a stage's in or out declarations (our own part of it), name -> type
+function varyingDecls(t, q) {
+  const re = new RegExp('^\\s*' + q + '\\s+(?:highp\\s+|mediump\\s+|lowp\\s+|flat\\s+)?(\\w+)\\s+(\\w+)\\s*;', 'gm');
+  return new Map([...own(t).replace(/\/\/.*$/gm, '').matchAll(re)].map((m) => [m[2], m[1]]));
+}
 const limits = brk === 'limits' ? { ...PHONE, vertVectors: 60 } : PHONE;
 const rows = [];
 for (const [name, mesh] of Object.entries(MATERIALS)) {
@@ -144,6 +151,9 @@ for (const [name, mesh] of Object.entries(MATERIALS)) {
   if (/gl_FragColor/.test(fs)) bad.push('gl_FragColor');
   if (!/layout\s*\(\s*location\s*=\s*0\s*\)\s*out\s+vec4\s+fragColor/.test(fs)) bad.push('no fragColor');
   if ((vs + fs).includes('`')) bad.push('a backtick');
+  // (the link: every input of the fragment stage is an output of the vertex stage, of the same type)
+  const outs = varyingDecls(vs, 'out'), ins = varyingDecls(fs, 'in');
+  for (const [nm, ty] of ins) if (outs.get(nm) !== ty) bad.push(`the fragment's input ${ty} ${nm} is ${outs.has(nm) ? 'the vertex stage\'s output as a ' + outs.get(nm) : 'no output of the vertex stage'}`);
   const l = [...lint(vs), ...lint(fs)];
   if (l.length) bad.push(...l.slice(0, 3));
   rows.push(`${name}: ${vary} varyings, ${v.vectors}/${f.vectors} vectors, ${v.samplers}/${f.samplers} textures`);
