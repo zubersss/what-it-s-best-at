@@ -272,13 +272,13 @@ class Inferno extends Ability {
     this.thrown = thrown;
     // the fireball: swelling to 0.25 r, rising to 0.8 r, then smoke; the mushroom and the hole in the clouds
     this.ball = ctx.fx.fireball({ at, radius: 0.05 * r, heat: 1, corona: 1.5, glow: 2 });
-    this.column = ctx.particles.emitter({ kind: 'smoke', at, radius: 0.1 * r, upward: 0.04 * r, spread: 0.02 * r, rate: 60 + 80 * k, size: [0.06 * r, 0.2 * r], life: [6, 12] });
+    this.column = ctx.particles.emitter({ kind: 'smoke', at, radius: 0.06 * r, upward: 0.04 * r, spread: 0.02 * r, rate: 40 + 50 * k, size: [0.03 * r, 0.1 * r], life: [5, 10] });
     this.flames = ctx.particles.emitter({ kind: 'flame', at, radius: 0.12 * r, spread: 0.03 * r, rate: 80 + 80 * k, size: [0.04 * r, 0.1 * r], life: [0.5, 1.2] });
     ctx.particles.burst({ kind: 'dust', at, shape: 'ring', radius: 0.15 * r, outward: 0.25 * r, upward: 6, spread: 6, count: Math.round(200 + 300 * k), size: [4, 0.05 * r + 10], life: [3, 7] });
     ctx.particles.burst({ kind: 'ember', at, radius: 0.3 * r, upward: 15, spread: 15, count: Math.round(150 + 300 * k), life: [2, 6], birth: 3 });
     // the mushroom as two clouds, a stem and a cap s.plume high over the ground; the hole 2 r wide, a glow on the clouds
     const h0 = len(at) - ctx.R;
-    ctx.sky?.cell?.({ at, radius: 0.15 * r + 200, base: h0, top: h0 + 0.75 * s.plume, tint: [0.3, 0.27, 0.24], life: 300, grow: 6 });
+    ctx.sky?.cell?.({ at, radius: 0.06 * r + 60, base: h0 + 0.3 * r, top: h0 + 0.75 * s.plume, tint: [0.42, 0.38, 0.34], life: 300, grow: 6 });   // (a stem 540 m wide from the ground was a dark wall before the eye)
     ctx.sky?.cell?.({ at, radius: 0.6 * r + 600, base: h0 + 0.6 * s.plume, top: h0 + s.plume, tint: [0.35, 0.31, 0.28], life: 300, grow: 8 });
     ctx.sky?.hole?.({ at, radius: 0.5 * s.cloudHoleK * r, life: 300, grow: 8 });
     ctx.sky?.glow?.({ at: along(at, up, 600), radius: 2500, strength: 1.5, colour: [1, 0.55, 0.2], life: 6 });
