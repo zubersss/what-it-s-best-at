@@ -127,7 +127,7 @@ export class Crush extends GravityAbility {
     const r = s.r, col = this.colour;
     this.top = 0.9 * r + 120;    // (m over the ground: where the pillar's rings come down from)
     // the pillar: rings of violet light coming down round the aim point, and streaks falling inside
-    this.rings = [0, 1, 2].map((k) => ctx.fx.ring({ at: add(this.at, this.up, this.top * (1 + 0.25 * k)), up: this.up, radius: r * (0.7 + 0.1 * k), width: Math.max(4, 0.05 * r), colour: col, glow: 3, drape: false, life: Crush.SLAM + 0.15 }));
+    this.rings = [0, 1, 2].map((k) => ctx.fx.ring({ at: add(this.at, this.up, this.top * (1 + 0.25 * k)), up: this.up, radius: r * (0.7 + 0.1 * k), width: Math.max(4, 0.05 * r), colour: col, glow: 1.5, drape: false, life: Crush.SLAM + 0.15 }));
     ctx.particles.burst({ kind: 'streak', at: add(this.at, this.up, this.top), shape: 'disc', radius: 0.8 * r, count: Math.round(80 + 160 * s.charge), vel: this.up.map((x) => -x * (this.top / Crush.SLAM)), spread: 4, size: [Math.max(0.6, 0.006 * r), Math.max(0.3, 0.003 * r)], life: [Crush.SLAM * 0.9, Crush.SLAM * 1.1], colour: [col[0] * 2.5, col[1] * 2.5, col[2] * 2.5], drag: 0.05, stretch: 0.12 });
     this.glow = ctx.lights.add({ at: add(this.at, this.up, 0.3 * r), colour: DEEP, power: 1.2 * (0.5 + s.charge), reach: 1.2 * r, life: Crush.SLAM + 1.2, rise: Crush.SLAM * 0.8 });
     this.sound('rumble', this.at, 0.6);
