@@ -95,7 +95,7 @@ away from the sea to the west), pitch -35. Small first (440 x 206), the full siz
 - From the air, 2.6 km over the sea, heading 100, pitch -30: `cleave_air_charge015` and
   `cleave_air_charge1` (4 s after, a tap against full charge: a thin line against a canyon cut into
   the ridge ahead, the far part under the clouds), `myriad_air` (full charge, 7 s: the swords' dome of
-  light standing over the land), `qi_air` (full charge, 6 s).
+  light standing over the land), `qi_air` (full charge, 6 s: the ridge ahead shaved level, the swath's two walls standing in it).
 
 The full-size set was taken from a frozen build (b4) made before the review fixes of 98fce17
 (cool-downs a slot, debris in the eye's slice, the damage map's wide window fading at 6.5-7.5 km);
@@ -110,6 +110,9 @@ What the pictures changed:
   it is pictured from 210 m at a larger charge.
 - The pictures before the screenshot cast waited for the scene (549ee66) were cast at frame 2:
   no trees had come in to be thrown. The full-size set is from a build with the wait.
+
+Smoke (`npm run smoke -- --no-bench`) on a frozen build of the merged branch (c17c378): passed,
+every shader within a phone's limits, none failed to compile.
 
 ## Behaviour changes
 
