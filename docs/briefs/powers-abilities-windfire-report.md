@@ -83,7 +83,19 @@ from `s`, randomness only from `ctx.random()`, time only from `dt`. `src/powers/
 
 ## Pictures (`docs/shots/powers/wind/`, `.../fire/`)
 
-(being taken; see the list at the end when done)
+Taken from frozen builds at the phone's shape (880 x 412, dsf 1.25), over the wood by the lake at
+lat -58.68, lon 26.99, t=4 (at the opening hour that wood lies in mist), `hero=1`.
+
+- Cyclone (wind's strongest): `cyclone_1_cast` (0.3 s: the eye torn bare, the first trees lifting),
+  `cyclone_2_strike` (1.4 s: the wood felled outward in streaks, a ring of trees in the air, dust),
+  `cyclone_3_after` (6 s: the felled ring round the bare eye, dust drifting off), `cyclone_4_air`,
+  `cyclone_5_tap` (charge 0.15).
+- Judged by looking: the felled wood reads at once from 200 m. From 1.4 km up a tree laid flat
+  is drawn like a standing one (the trees seen from above, part E), so the felled ring is lost
+  there; the air view was taken again from 600 m.
+- Fixed after looking: the eye was torn bare before the front reached it (now it grows with the
+  front); a line of light for the front glared white over the lake and hid under the canopy on land
+  (removed: the dust carries the front).
 
 ## Not done / notes
 

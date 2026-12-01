@@ -96,7 +96,7 @@ for (const charge of [0.15, 1]) {
     check(`cyclone ${tag}: every tree inside laid flat outward, growing with the ring`, lean && lean.shape === 'disc' && lean.lean.mode === 'out' && lean.lean.amount === 1 && near(lean.r, s.r, 1e-6) && lean.grow === s.grow);
     check(`cyclone ${tag}: the grass pressed outward, rising over 40 s`, press && press.press.mode === 'out' && press.heal === 40 && near(press.r, s.r, 1e-6));
     const hole = calls(r.ctx.log, 'sky.hole');
-    check(`cyclone ${tag}: a clear eye in the clouds 3 r wide`, hole.length === 1 && near(hole[0].radius, s.cloudHoleK * s.r, 1e-6) && hole[0].life === 300);
+    check(`cyclone ${tag}: a clear eye in the clouds 3 r wide`, hole.length === 1 && near(2 * hole[0].radius, s.cloudHoleK * s.r, 1e-6) && hole[0].life === 300);
     const thrown = calls(r.ctx.log, 'debris.tree'), mid = high.at;
     check(`cyclone ${tag}: the inner third thrown outward`, thrown.length > 0 && thrown.length <= 40 && thrown.every((t) => dist(t.tree.at, mid) <= s.uprootK * s.r + 5), `${thrown.length}`);
     check(`cyclone ${tag}: no ground moved (wind)`, calls(r.ctx.log, 'deform').length === 0);

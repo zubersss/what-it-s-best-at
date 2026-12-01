@@ -1743,6 +1743,34 @@ exposure alone decides whether they are visible.
   filters for wind (gain by the air's density at the traveller), flight and warp; three
   sine tones for the suit; noise bursts for steps and landings; a three-note chime.
 
+## The powers (`src/powers/`, milestone 13)
+
+The design, the controls, the sixteen abilities and their numbers are `docs/briefs/powers.md`; the
+parts' reports beside it (`powers-*-report.md`, `powers-abilities-*-report.md`) say how each is
+built. In short:
+
+- **Input**: hold to charge, aim with the view, let go to cast (`Powers._step`); R / Shift+R the
+  power; left and right mouse, C and V the abilities; on the phone an arc of four buttons round a
+  power button (`src/controls/touch.js`, `src/ui/powerBar.js`). A screenshot cast:
+  `?cast=<power>.<n>&charge=..&castage=..` (it waits for the scene to come in).
+- **One record, many readers** (`scars.js`): deformations go to the height function's last op
+  (`terrain/height/deform.js`, after `sea`; the page and every worker hold the same list; touched
+  patches rebuilt and landed together); marks go to the damage map (`damageMap.js`: four windows of
+  an RGBA8 texture, drawn on the CPU, read in vertex shaders by the ground, trees, far trees, grass,
+  flowers and rocks: burnt, gone, heat, cut height, lean, press); the sky's holes, cuts, lattices and
+  swirls go into the clouds' one rule (`sky/powerSky.js`, `SKY_DISTURB` in `skyGlsl.js`); clouds a
+  power makes are storm cells.
+- **What flies**: particles in closed form (`fx/particles.js`), the shapes (`powers/fx.js`), bodies
+  in a fixed pool (`powers/debris.js`; trees drawn by `life/treeDebris.js`), the powers' two lights
+  in the lighting chunk (`powerLight()`), the lens, flash and shimmer in the last pass.
+- **Frame**: `powers.update` after the character is placed (aim from the hand, casts, the record,
+  the services' frame, uploads between frames); `powers.drawWorld` after the weather with the
+  terrain's depth; `powers.drawEye` in the eye's slice (0.2 m to the terrain's near plane);
+  `powers.endFrame` takes the view's shake out after post.
+- **Governor**: power-particles, power-shapes, power-debris, power-ground, power-trees (family
+  `powers`), grass-powers (grass), power-sky (sky); the cost test's rows `powers` and `powers-read`;
+  the benchmark's `bench=havenpowers` (all sixteen cast at Haven's five views; big benchmark run G).
+
 ## Post
 
 HDR RGBA16F → bloom downsample (13-tap, clamped; the first level is capped at about

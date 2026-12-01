@@ -100,7 +100,8 @@ class Fireball extends Ability {
       ctx.particles.burst({ kind: 'smoke', at, radius: s.size, outward: 3, spread: 2, count: Math.round(12 + 30 * k), size: [2, 10 + 10 * k], life: [4, 8], birth: 1 });
     }
     ctx.fx.ring?.({ at, up, radius: 1, width: 0.12 * s.burn + 1, speed: 2.5 * s.burn, maxRadius: 1.2 * s.burn, life: 1.2, dust: true, drape: !g.water, colour: [0.25, 0.22, 0.2] });
-    ctx.fx.shimmer?.({ at, radius: s.burn, strength: 0.003, life: 6 });
+    ctx.fx.shimmer?.({ at: along(at, up, 0.3 * s.burn), radius: 0.5 * s.burn, strength: 0.001, life: 5 });
+    ctx.sky?.glow?.({ at: along(at, up, 50), radius: 1500, strength: 0.4, colour: [1, 0.45, 0.15], life: 3 });
     sound(ctx, 'explosion', 0.3 + 0.5 * c, at);
     ctx.shake((0.15 + 0.35 * c) * nearness(ctx, at, 3 * s.burn), 3);
   }
@@ -192,8 +193,10 @@ class Firestorm extends Ability {
     this.craters = 0; this.fires = 0; this.thrown = 0; this.left = n;
     this.every = Math.max(1, Math.ceil(n / MAX_FIRES)); this.craterEvery = Math.max(1, Math.ceil(n / MAX_CRATERS));
     // the clouds over it lit red from below, and a pyrocumulus rising over the burning ground
-    this.glow = ctx.sky?.glow?.({ at: along(this.at, g.up, 1200), radius: 1.6 * s.r + 400, strength: 0.6 + 0.8 * c, colour: [1, 0.35, 0.1], life: s.over + 20 }) || null;
-    ctx.sky?.cell?.({ at: this.at, radius: 0.7 * s.r + 300, top: 3000 + 3000 * c, tint: [0.3, 0.27, 0.25], spin: 0, life: 240, grow: 25, kind: 'pyrocumulus' });
+    // (the sky's recipes, docs/briefs/powers-sky-report.md)
+    const h0 = len(this.at) - ctx.R;
+    this.glow = ctx.sky?.glow?.({ at: along(this.at, g.up, 300), radius: 1.5 * s.r + 1200, strength: 0.3, colour: [1, 0.4, 0.12], life: s.over + COMET_FALL + 12 }) || null;
+    ctx.sky?.cell?.({ at: this.at, radius: s.r, base: Math.max(1200, h0 + 700), top: Math.max(4500, h0 + 3500), tint: [0.55, 0.52, 0.5], life: 240, grow: 25 });
     this.light = ctx.lights.add({ at: along(this.at, g.up, 0.3 * s.r), colour: ORANGE, power: 2 + 4 * c, reach: 1.5 * s.r, life: s.over + COMET_FALL + 8, flicker: 0.4 });
   }
   update(dt) {
@@ -269,13 +272,17 @@ class Inferno extends Ability {
     this.thrown = thrown;
     // the fireball: swelling to 0.25 r, rising to 0.8 r, then smoke; the mushroom and the hole in the clouds
     this.ball = ctx.fx.fireball({ at, radius: 0.05 * r, heat: 1, corona: 1.5, glow: 2 });
-    this.column = ctx.particles.emitter({ kind: 'smoke', at, radius: 0.1 * r, upward: 0.04 * r, spread: 0.02 * r, rate: 60 + 80 * k, size: [0.06 * r, 0.2 * r], life: [6, 12] });
+    this.column = ctx.particles.emitter({ kind: 'smoke', at, radius: 0.06 * r, upward: 0.04 * r, spread: 0.02 * r, rate: 40 + 50 * k, size: [0.03 * r, 0.1 * r], life: [5, 10] });
     this.flames = ctx.particles.emitter({ kind: 'flame', at, radius: 0.12 * r, spread: 0.03 * r, rate: 80 + 80 * k, size: [0.04 * r, 0.1 * r], life: [0.5, 1.2] });
     ctx.particles.burst({ kind: 'dust', at, shape: 'ring', radius: 0.15 * r, outward: 0.25 * r, upward: 6, spread: 6, count: Math.round(200 + 300 * k), size: [4, 0.05 * r + 10], life: [3, 7] });
     ctx.particles.burst({ kind: 'ember', at, radius: 0.3 * r, upward: 15, spread: 15, count: Math.round(150 + 300 * k), life: [2, 6], birth: 3 });
-    ctx.sky?.cell?.({ at, radius: 0.5 * r + 300, top: s.plume, tint: [0.28, 0.25, 0.23], spin: 0, life: 300, grow: 12, kind: 'mushroom' });
-    ctx.sky?.hole?.({ at, radius: s.cloudHoleK * r, life: 300, grow: 8 });
-    ctx.fx.shimmer?.({ at, radius: r, strength: 0.004, life: 12 });
+    // the mushroom as two clouds, a stem and a cap s.plume high over the ground; the hole 2 r wide, a glow on the clouds
+    const h0 = len(at) - ctx.R;
+    ctx.sky?.cell?.({ at, radius: 0.06 * r + 60, base: h0 + 0.3 * r, top: h0 + 0.75 * s.plume, tint: [0.42, 0.38, 0.34], life: 300, grow: 6 });   // (a stem 540 m wide from the ground was a dark wall before the eye)
+    ctx.sky?.cell?.({ at, radius: 0.6 * r + 600, base: h0 + 0.6 * s.plume, top: h0 + s.plume, tint: [0.35, 0.31, 0.28], life: 300, grow: 8 });
+    ctx.sky?.hole?.({ at, radius: 0.5 * s.cloudHoleK * r, life: 300, grow: 8 });
+    ctx.sky?.glow?.({ at: along(at, up, 600), radius: 2500, strength: 1.5, colour: [1, 0.55, 0.2], life: 6 });
+    ctx.fx.shimmer?.({ at: along(at, up, 0.2 * r), radius: 0.25 * r, strength: 0.0008, life: 10 });     // (over the fireball only: across the whole view it wobbled the picture and the figure)
     sound(ctx, 'explosion', 1 + k, at);
     sound(ctx, 'rumble', 0.5 + 0.5 * k, at);
     ctx.shake((0.5 + 0.6 * k) * nearness(ctx, at, 2 * r), 1.5);
