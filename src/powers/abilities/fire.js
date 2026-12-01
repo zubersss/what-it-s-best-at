@@ -110,12 +110,15 @@ class Fireball extends Ability {
 
 // ---- F2 Flame Stream: held, a stream of fire from the hand along the aim, setting alight what it touches
 const STREAM_SAMPLES = 10;
+const FLAME_DRAWN = 0.45;        // the drawn flame's half angle, of the cone it burns
 class Stream extends Ability {
   constructor(ctx, s, cast, def) {
     super(ctx, s, cast);
     this.def = def; this.held = true; this.since = 0; this.fires = []; this.lit = 0;
     this.reach = s.reach; this.from = cast.from.slice(); this.dir = cast.dir.slice(); this.end_ = along(this.from, this.dir, this.reach);
-    this.shape = ctx.fx.flame({ from: this.from, dir: this.dir, reach: this.reach, half: s.halfAngle * Math.PI / 180 });
+    // (the flame drawn narrower than the cone it burns: drawn whole, 12 degrees was a glowing tube 40 m
+    // across that filled the view from behind the flier and took the picture's exposure down)
+    this.shape = ctx.fx.flame({ from: this.from, dir: this.dir, reach: this.reach, half: FLAME_DRAWN * s.halfAngle * Math.PI / 180, glow: 0.6 });
     this.flames = ctx.particles.emitter({ kind: 'flame', at: this.from, radius: 0.3, cone: { dir: this.dir, half: 0.7 * s.halfAngle * Math.PI / 180 }, vel: scale(this.dir, 1.4 * this.reach), spread: 2, rate: 160, size: [0.5, 2.5], life: [0.4, 0.75], wind: 0.2 });
     this.smoke = ctx.particles.emitter({ kind: 'smoke', at: this.end_, radius: 2, spread: 1.5, rate: 14, size: [2, 8], life: [3, 6] });
     const self = this;
@@ -137,7 +140,7 @@ class Stream extends Ability {
     this.reach = hitT > 0 ? hitT : s.reach;
     this.end_ = along(this.from, this.dir, this.reach);
     this.wet = hitT > 0 && g.water; this.hit = hitT > 0;
-    const sh = this.shape; sh.from = this.from; sh.dir = this.dir; sh.reach = this.reach; sh.half = half;
+    const sh = this.shape; sh.from = this.from; sh.dir = this.dir; sh.reach = this.reach; sh.half = FLAME_DRAWN * half;
     const fl = this.flames; fl.at = this.from; fl.cone = { dir: this.dir, half: 0.7 * half }; fl.vel = scale(this.dir, 1.4 * this.reach); fl.rate = 120 + 2.5 * this.reach;
     this.smoke.at = this.end_; this.smoke.kind = this.wet ? 'steam' : 'smoke'; this.smoke.rate = this.hit ? 14 + 0.3 * this.reach : 3;
     this.light.power = 1 + 0.03 * this.reach; this.light.reach = 10 + 0.4 * this.reach;
