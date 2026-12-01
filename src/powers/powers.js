@@ -255,7 +255,10 @@ export class Powers {
   update(dt, input, rig) {
     const app = this.app;
     if (app.shotMode) {
-      if (!this._shotDone && app.frameCount >= 2) this._shotRun(rig);
+      // (the cast waits for the scene to have come in: the ground at full detail, the lakes' water,
+      // the trees near and far; cast at frame 2 it struck a lake's bed under water that had not
+      // arrived and found no trees to throw. At most 400 frames.)
+      if (!this._shotDone && app.frameCount >= 2 && (app.frameCount > 400 || this._sceneIn(app))) this._shotRun(rig);
       dt = 0;
     }
     dt = Math.min(MAX_DT, Math.max(0, dt));
@@ -418,6 +421,10 @@ export class Powers {
   endFrame(rig) { this.shaker?.restore(rig); }
 
   // In screenshot mode: not ready while the ground of a cast is being rebuilt or the damage drawn.
+  _sceneIn(app) {
+    const t = app.terrain;
+    return app.frameCount > 6 && !!t?.idle && !t.tiles?.busy && !(t.readyRefresh?.length) && !app.trees?.busy && !app.farForest?.busy && !app.grass?.busy;
+  }
   get busy() { return !this._shotDone || this.damage.busy || !!this.app.terrain?.deformBusy; }
   get active() { return this.live.length > 0 || this.charging >= 0 || this.lights.active || !!this.fx.active || !!this.debris.active || (this.particles.alive || 0) > 0 || !!this.water.active; }
 

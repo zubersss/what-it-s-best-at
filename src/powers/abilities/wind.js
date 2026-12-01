@@ -275,7 +275,7 @@ class Cyclone extends Ability {
     // the ring: a lit wall of dust, and a thin pale jade line of wind ahead of it
     const speed = s.r / s.grow;
     this.wall = ctx.fx.ring({ at, up, radius: 2, width: 0.06 * s.r + 4, speed, maxRadius: s.r, life: s.grow + 1.5, dust: true, colour: DUST });
-    this.line = ctx.fx.ring({ at, up, radius: 3, width: 0.015 * s.r + 1, speed, maxRadius: s.r * 1.05, life: s.grow + 0.6, glow: 1.2 + c, colour: JADE });
+    this.line = ctx.fx.ring({ at, up, radius: 3, width: 0.015 * s.r + 1, speed, maxRadius: s.r * 1.05, life: s.grow + 0.6, glow: 0.35 + 0.25 * c, colour: JADE });
     this.speed = speed; this.dustT = 0;
     // the trees of the inner third, thrown outward as the ring reaches them (nearest first)
     this.toThrow = ctx.trees?.treesIn ? ctx.trees.treesIn({ at, r: s.uprootK * s.r }, [], { max: THROWN }) : [];
