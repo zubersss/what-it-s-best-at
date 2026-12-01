@@ -165,7 +165,7 @@ into the singularity), `ctx.trees.debris` through part G. Area effects go throug
   from the assembled shader text in Node (every declared uniform as if active, three's matrices
   added: an upper bound): the far forest's vertex shader 235 of 256 vectors and 8 samplers, its
   fragment shader 97 and 7; the near trees' vertex shader 127 and 8, fragment 95 and 7, depth
-  vertex 39 and 1. Varyings unchanged (trees 14 rows, far forest 13: two vec3 widened to vec4/vec3).
+  vertex 39 and 1. Varyings unchanged in rows (trees 14: vTall widened from vec3 to vec4; far forest 13: vTone from vec2 to vec3).
 - Burnt trees do not yet shed ash or embers into the air (part F's leaves or G's particles can read
   `treesIn(...).burnt`).
 - A thrown tree's shadow updates at the wide tile's turns (every fourth frame): a fast body's
