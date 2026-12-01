@@ -395,9 +395,10 @@ export class Starfall extends GravityAbility {
     super(ctx, s, cast, def, power);
     const g = this.ground(cast.at), r = s.r;
     this.at = g.at; this.up = g.up;
-    // (it comes in steeply from behind the flier, so that it is seen falling over the land ahead)
-    const back = cast.heading || frameAt(g.up).e;
-    this.from = add(add(g.at, g.up, s.from), back, -0.45 * s.from);
+    // (it comes in steeply from beyond the aim point and a little to the side, so that whoever looks
+    // at the target sees it come down over the land, its trail slanting across the sky)
+    const ahead = cast.heading || frameAt(g.up).e, side = norm(cross(g.up, ahead));
+    this.from = add(add(add(g.at, g.up, s.from), ahead, 0.4 * s.from), side, 0.15 * s.from);
     this.rockR = s.rockK * r;
     this.meteor = ctx.fx.meteor({ from: this.from, to: this.at, radius: this.rockR, colour: FIRE, glow: 1.2 });
     this.trail = ctx.particles.emitter?.({ kind: 'smoke', at: this.from, rate: 60, radius: 0.8 * this.rockR, spread: 3, size: [0.6 * this.rockR, 2.2 * this.rockR], life: [4, 9], colour: [0.09, 0.08, 0.09], lift: 0.5, wind: 0.6 });
