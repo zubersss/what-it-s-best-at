@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { localFrame } from '../core/ephemeris.js';
 import { SPECIES } from './cover.js';
 import { VARIANTS } from './treeGeometry.js';
+import { uploadProxy, markUpload } from '../fx/particles.js';
 
 export const DEBRIS_CAP = 128;       // thrown trees of one shape and variant at once (the powers' pool holds 384 bodies)
 const REANCHOR = 3000;               // m: the place the thrown trees are measured from is taken again this far from the camera
@@ -55,16 +56,21 @@ export class TreeDebris {
       m.all = [m.iA, m.iB, m.iC, m.iD, m.iE, m.iQ, m.iK]; m.moving = [m.iA, m.iQ, m.iK];          // (what goes up when it is made, and when it moves)
       m.mesh = new THREE.Mesh(geo, this.material);
       m.mesh.frustumCulled = false; m.mesh.visible = false; m.mesh.renderOrder = -1; m.mesh.name = 'TreeDebris';
+      // (its buffers handed to the GPU between frames, with the powers' own: fx/particles.js, uploadProxy.
+      // At its first draw instead, that was inside the shadow atlas's pass or the picture's)
+      uploadProxy(geo);
       this.sets.push(m);
     }));
     this.meshes = this.sets.map((m) => m.mesh);
     // What the shadow pass is handed (app.js, nearShadow.addCaster): each mesh drawn with the depth make.
-    this.casters = this.sets.map((m) => ({ mesh: m.mesh, depthMaterial: this.depthMaterial, on: () => this.trees.shared.uPowerTrees.value.w > 0.5, fineCount: null }));
+    // (not under the governor's saving 'power-trees': Trees.setPowerSaving)
+    this.casters = this.sets.map((m) => ({ mesh: m.mesh, depthMaterial: this.depthMaterial, on: () => !this.trees.powerSaving, fineCount: null }));
     // slots: a number for each thrown tree, whichever mesh and place in it it has
     const N = this.sets.length * DEBRIS_CAP;
     this.where = new Int32Array(N).fill(-1); this.setOf = new Int32Array(N); this.free = [];
     for (let h = N - 1; h >= 0; h--) this.free.push(h);
     this.foot0 = new Float64Array(N * 3); this.at = new Float64Array(N * 3); this.q = new Float64Array(N * 4); this.qF = new Float64Array(N * 4);
+    this.burnt0 = new Float32Array(N);          // (how burnt each was when thrown: it never comes back green)
     this.anchor = new THREE.Vector3(); this.anchored = false; this.cam = new THREE.Vector3(); this.camKnown = false;
     this.Ea = [1, 0, 0]; this.Na = [0, 1, 0]; this.Ua = [0, 0, 1];
     this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion();
@@ -74,6 +80,9 @@ export class TreeDebris {
   // A tree of trees.treesIn thrown: drawn where it stood until set() moves it. o: { cut (m up the
   // tree: only what was above it, a top), below (m: only what was below it), burnt (0..1), heat
   // (0..1: its wood glowing), keep (true: the standing tree stays; a top's always does) }.
+  // What the damage map had done to it goes with it: as burnt as treesIn says it was, or more (it
+  // never comes back green: the debris' own burn is only ever added), and a tree the map had cut is
+  // its stump (only what was below its cut) unless o says which part.
   // The standing tree is taken out (Trees.remove) unless it is a top or kept. -1 when every slot of
   // its shape is taken.
   add(tree, o = {}) {
@@ -98,7 +107,9 @@ export class TreeDebris {
     D[i * 4] = trunk[0]; D[i * 4 + 1] = trunk[1]; D[i * 4 + 2] = trunk[2]; D[i * 4 + 3] = 1;
     if (tree.bloom) { E[i * 4] = tree.bloom[0]; E[i * 4 + 1] = tree.bloom[1]; E[i * 4 + 2] = tree.bloom[2]; E[i * 4 + 3] = tree.bloom[3]; }
     else { E[i * 4] = E[i * 4 + 1] = E[i * 4 + 2] = 0; E[i * 4 + 3] = -1; }
-    K[i * 4] = o.cut ?? o.below ?? 0; K[i * 4 + 1] = o.cut != null ? 1 : o.below != null ? -1 : 0; K[i * 4 + 2] = o.burnt ?? tree.burnt ?? 0; K[i * 4 + 3] = o.heat ?? 0;
+    const below = o.cut == null && o.below == null && tree.cut >= 0 ? tree.cut : o.below;
+    this.burnt0[h] = Math.max(0, tree.burnt || 0);
+    K[i * 4] = o.cut ?? below ?? 0; K[i * 4 + 1] = o.cut != null ? 1 : below != null ? -1 : 0; K[i * 4 + 2] = Math.max(o.burnt ?? 0, this.burnt0[h]); K[i * 4 + 3] = o.heat ?? 0;
     this._place(m, i, h);
     this._touch(m, true);
     if (o.cut == null && !o.keep) this.trees.remove(tree);
@@ -106,7 +117,7 @@ export class TreeDebris {
   }
 
   // Where a thrown tree is now: its foot at `at` (planet m), turned by `quat` from how it stood;
-  // burnt and heat (0..1) when they change.
+  // burnt and heat (0..1) when they change (burnt: never less than it was when thrown).
   set(h, at, quat, burnt, heat) {
     const i = this.where[h];
     if (i < 0) return;
@@ -116,10 +127,12 @@ export class TreeDebris {
       const x = quat.x ?? quat[0], y = quat.y ?? quat[1], z = quat.z ?? quat[2], w = quat.w ?? quat[3], l = Math.hypot(x, y, z, w) || 1;
       this.q[h * 4] = x / l; this.q[h * 4 + 1] = y / l; this.q[h * 4 + 2] = z / l; this.q[h * 4 + 3] = w / l;
     }
-    if (burnt !== undefined) m.iK.array[i * 4 + 2] = burnt;
+    if (burnt !== undefined) m.iK.array[i * 4 + 2] = Math.max(burnt, this.burnt0[h]);
     if (heat !== undefined) m.iK.array[i * 4 + 3] = heat;
     this._place(m, i, h);
-    this._touch(m, burnt !== undefined || heat !== undefined);
+    // (burnt and heat are in iK, which goes up with the place and the turn: the other four buffers
+    // only when a tree is added or taken away)
+    this._touch(m, false);
   }
 
   remove(h) {
@@ -158,6 +171,9 @@ export class TreeDebris {
     this.anchor.copy(p); this.anchored = true;
     localFrame([p.x, p.y, p.z], this.Ea, this.Na, this.Ua);
     this.shared.uTreeEast.value.set(...this.Ea); this.shared.uTreeNorth.value.set(...this.Na); this.shared.uTreeUp.value.set(...this.Ua);
+    // (and where it is from this frame's camera: taken again in add(), after update() has set it from
+    // the old anchor, every tree thrown in that frame was drawn as far off as the old anchor was)
+    if (this.camKnown) this.shared.uAnchorRel.value.subVectors(this.anchor, this.cam);
   }
   // The turn that takes the anchor's axes to the tree's own where it stood (both are the trees'
   // east, up, north: TREE_VERT places a tree in them), so that the shader can place every thrown
@@ -181,13 +197,14 @@ export class TreeDebris {
     Q[i * 4 + 2] = aw * bz + ax * by - ay * bx + az * bw;
     Q[i * 4 + 3] = aw * bw - ax * bx - ay * by - az * bz;
   }
-  // The used part of a mesh's buffers to the GPU at its next draw (set before the frame is drawn:
-  // the powers move the bodies after the trees' update), and its count; all: every buffer, not only
-  // the place, the turn and the cut.
+  // The used part of a mesh's buffers to the GPU, between frames (the powers' upload, fx/particles.js
+  // flushUploads, after their update: they move the bodies after the trees' update), and its count;
+  // all: every buffer, not only the place, the turn, the cut, burnt and heat.
   _touch(m, all) {
     m.geo.instanceCount = m.count;
     m.mesh.visible = m.count > 0 && this.trees.atlasReady && !this.trees.hidden;
     for (const a of all ? m.all : m.moving) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, Math.max(1, m.count) * a.itemSize); a.needsUpdate = true; }
+    markUpload();
   }
 }
 

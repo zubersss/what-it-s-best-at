@@ -21,7 +21,7 @@ import { SPECIES, bloomOf, treeLook, canopyYear, canopyFar } from './cover.js';
 import { treeSeason } from './season.js';
 import { DAMAGE_UNIFORMS, DAMAGE_GLSL } from '../powers/damageMap.js';
 import { GUST_UNIFORMS, GUST_GLSL } from '../powers/gusts.js';
-import { TREE_POWER_GLSL, EMBER_GLSL, treeReachTurned, SiteSet, shapeOf, treeCharJS, treeGoneJS, gustNear } from './treePowers.js';
+import { TREE_POWER_GLSL, EMBER_GLSL, treeReachTurned, SiteSet, shapeOf, treeCharJS, treeGoneJS, gustNear, leanTiltJS } from './treePowers.js';
 import { boxOf } from '../powers/scars.js';
 import { TreeDebris } from './treeDebris.js';
 
@@ -173,16 +173,22 @@ vec3 treeGust;                // the powers' winds: the turn of its top
 vec3 treeUp;                  // the tree's own up, laid over (how steeply it is looked down at is measured against it)
 vec3 treeTilt;                // the turn of the vertex last placed (treeNormal turns its normal by it)
 float treeCutD;               // m over the cut (more than 0: thrown away at a clean edge, in the fragment shaders)
+bool treeWhole;               // it stands whole, not cut through nor laid over (life/treePowers.js, treeStands): only then has it a crown's top and a solid
 void treePowers(vec3 foot, vec4 b, vec4 e, float h, vec3 up, float t) {
-  vec4 a = dmgA(foot);
+  // (the damage map and the winds are read only on a frame something of the powers comes within
+  // the near trees' reach, uPowerTrees.w and .x: Trees._powersRead. Read always once anything was
+  // drawn anywhere, every vertex of every near tree read the map twice for nothing.)
+  bool onMap = uPowerTrees.w > 0.5;
+  vec4 a = onMap ? dmgA(foot) : vec4(0.0, 0.0, 0.0, -1.0);
   float ch = treeChar(a.x, b.z);
   treeDmg = vec4(a.x, treeGone(a.y, b.z), a.z, a.w);
   iB = vec4(b.xyz, max(b.w, ch));
   iE = ch > 0.3 ? vec4(emberColour(emberOf(a.z, ch)), -1.0) : e;
-  treeLean = leanTilt(dmgB(foot), up, b.z);
+  treeLean = onMap ? leanTilt(dmgB(foot), up, b.z) : vec3(0.0);
   treeGust = uPowerTrees.x > 0.5 ? gustTilt(foot, up, h, b.z, t) : vec3(0.0);
   treeUp = tiltTurn(up, treeLean, up);
   treeTilt = treeLean;
+  treeWhole = treeStands(treeDmg.w, h, treeLean);
 }
 // v (a vertex's place from the foot) turned as the powers turn the tree, k of the way up it
 vec3 treeTurn(vec3 v, float k, vec3 up) {
@@ -194,7 +200,7 @@ vec3 treePosition(out vec3 foot, out float leaf) {
 #ifdef TREE_DEBRIS
   float dch = treeChar(iK.z, iB0.z);
   treeDmg = vec4(iK.z, 0.0, iK.w, -1.0); iB = vec4(iB0.xyz, max(iB0.w, dch)); iE = dch > 0.3 ? vec4(emberColour(emberOf(iK.w, dch)), -1.0) : iE0;
-  treeLean = vec3(0.0); treeGust = vec3(0.0); treeTilt = vec3(0.0); treeUp = qTurn(iQ, uTreeUp);
+  treeLean = vec3(0.0); treeGust = vec3(0.0); treeTilt = vec3(0.0); treeUp = qTurn(iQ, uTreeUp); treeWhole = true;
 #else
   treePowers(foot, iB0, iE0, iA.w, uTreeUp, uSeason.z);
 #endif
@@ -219,7 +225,10 @@ vec3 treePosition(out vec3 foot, out float leaf) {
   // not bare: its petals are its crown, here as in the far forest (bare below, the far forest's
   // thin; by its leaves alone a cherry in flower was pictures and a plate inside the 240 m
   // line and a dome beyond it). (The far forest goes on with solids of its own beyond the
-  // line, by the same angles.)
+  // line, by the same angles.) A tree cut through or laid over has no solid (treeWhole: the far
+  // forest's rule, life/treePowers.js treeStands): its pictures draw it out to EDGE1, as beyond the
+  // line. (Its solid and crown top are thrown out below: with its pictures drawn in for the solid,
+  // a stump 60 to 240 m off was nothing at all from 40 degrees down.)
 #ifdef TREE_DEPTH
   float edge = 1.0;
 #else
@@ -228,7 +237,7 @@ vec3 treePosition(out vec3 foot, out float leaf) {
   // (iF's fraction: a quarter on the shapes that are solid from lower down, farTreeForm.js SOLID_B0)
   bool solidEarly = fract(iF) > 0.1;
   float bare = smoothstep(0.35, 0.5, iB.w * (1.0 - max(iE.w, 0.0)));
-  float solidG = iF > 0.5 ? smoothstep(solidEarly ? ${SOLID_B0.toFixed(3)} : ${SOLID0.toFixed(3)}, solidEarly ? ${SOLID_B1.toFixed(3)} : ${SOLID1.toFixed(3)}, downT) * (1.0 - bare) * uSolid : 0.0;
+  float solidG = iF > 0.5 ? smoothstep(solidEarly ? ${SOLID_B0.toFixed(3)} : ${SOLID0.toFixed(3)}, solidEarly ? ${SOLID_B1.toFixed(3)} : ${SOLID1.toFixed(3)}, downT) * (1.0 - bare) * uSolid * (treeWhole ? 1.0 : 0.0) : 0.0;
   float edge = aLeaf > 3.5 ? max((1.0 - smoothstep(${EDGE0.toFixed(3)}, ${EDGE1.toFixed(3)}, downT)) * cardKeep(solidG), bare) : 1.0;
   if (solidMake && aLeaf > 0.5) p = mix(aCrown, p, solidGrow(solidG));
 #endif
@@ -277,7 +286,7 @@ vec3 treePosition(out vec3 foot, out float leaf) {
 #endif
   // (the powers: a tree taken out or gone; and the crown's top and the solid of a tree cut through
   // its crown or laid over, which only an upright crown has)
-  treeCull = treeCull || iA.w <= 0.0 || treeDmg.y > 0.5 || ((aCrown.z > 2.5 || iF > 1.5) && ((treeDmg.w >= 0.0 && treeDmg.w < 0.85 * iA.w) || dot(treeLean, treeLean) > 0.36));
+  treeCull = treeCull || iA.w <= 0.0 || treeDmg.y > 0.5 || ((aCrown.z > 2.5 || iF > 1.5) && !treeWhole);
   float fade = 1.0;
   leaf = aLeaf;
   // (single leaves flutter, each in its own time, harder the harder it blows)
@@ -648,6 +657,10 @@ ${TREE_VERT}
           fragColor = vec4(1.0);
         }`,
     });
+    // (whether the near trees read the damage map and the powers' winds this frame: worked out at the
+    // first draw of a frame that has any, after the powers' update has written the marks and the
+    // gusts, Trees._powersRead; the thrown trees' materials read neither)
+    this.material.onBeforeRender = this.depthMaterial.onBeforeRender = () => this._powersRead();
     // one mesh per shape, variant and distance: [shape][variant][0 close, 1 near, 2 far]
     this.sets = this.geos.map((variants, arch) => variants.map((pair) => pair.map((base, lod) => {
       const cap = [CLOSE_CAP, NEAR_CAP, FAR_CAP][lod], geo = new THREE.InstancedBufferGeometry();
@@ -729,6 +742,8 @@ ${TREE_VERT}
     // again from the rule does not come back; and the trees thrown (life/treeDebris.js).
     this.removedBy = new Map();               // world id -> SiteSet
     this._unstand = new SiteSet();            // taken out since the instances standing were last flagged
+    this.powersOff = false;                   // the benchmark's cost test: the near trees read nothing of the powers (_powersRead)
+    this.powerSaving = false;                 // the governor's 'power-trees': the thrown trees cast no shadow (life/treeDebris.js)
     this.damage = null;                       // the damage map (powers/damageMap.js: its JS twin, sample), when the app hands it over
     this.far = null;                          // the far forest (life/farForest.js sets it): treesIn asks its tiles too
     this.eye = new THREE.Vector3();
@@ -741,8 +756,9 @@ ${TREE_VERT}
   setWorld(world) {
     this.world = world; this.def = world.life?.trees || null;
     const id = world.id ?? world.name ?? 'world';
-    if (!this.removedBy.has(id)) this.removedBy.set(id, new SiteSet());
-    this.removed = this.removedBy.get(id); this._unstand.clear();
+    // (sites kept by their direction, at the world's radius: life/treePowers.js, SiteSet)
+    if (!this.removedBy.has(id)) this.removedBy.set(id, new SiteSet(world.radius || 0));
+    this.removed = this.removedBy.get(id); this._unstand.clear(); this._unstand.R = world.radius || 0;
     this.debris?.clear();
     this.deformSeen = undefined; this.deformDirty = false;
     this.blocks.clear(); this.asked = 0; this.gen = (this.gen || 0) + 1; this.sunStale = 0; this.sunDirty = false; this.dirty = true; this.serial = -1; this._gustSet = false;
@@ -1092,7 +1108,9 @@ ${TREE_VERT}
   // { at: [x, y, z] its foot (planet m), up, height (m), wide (its crown's width number), crown (m:
   // how far its crown reaches from its trunk), turn (rad), arch, variant, species, own, rank, leaf
   // [r, g, b] and gone (its leaves this day, and how much of them is off), trunk [r, g, b], bloom
-  // [r, g, b, open] or null, burnt (0..1, from the damage map), dist (m from the shape's middle),
+  // [r, g, b, open] or null, burnt (0..1), cut (m up the tree: only what is below it stands; -1 none)
+  // and lean ([x, y, z]: the turn that lays it over, about its foot; 0 standing), the three from the
+  // damage map as the shaders read it, dist (m from the shape's middle),
   // far (from a far tile) }. o: { max (4096), drawn (true: of the far tiles only the trees the far
   // forest draws from where the traveller is, as the near blocks are all drawn) }. A tree taken out
   // (remove) or gone by the damage map is not there. out: its entries, and their arrays, are used
@@ -1108,9 +1126,9 @@ ${TREE_VERT}
     const take = (x, y, z, T, q, d, isFar) => {
       const own = T[q + 7], sp = SPECIES[T[q + 6]], foot = this._footIn || (this._footIn = [0, 0, 0]);
       foot[0] = x; foot[1] = y; foot[2] = z;
-      let burnt = 0;
-      if (dmg) { dmg.sample(foot, ds); if (treeGoneJS(ds.gone || 0, own)) return; burnt = treeCharJS(ds.burn || 0, own); }
-      const e = out[n] || (out[n] = { at: [0, 0, 0], up: [0, 0, 0], leaf: [0, 0, 0], trunk: [0, 0, 0], petals: [0, 0, 0, 0] }); n++;
+      let burnt = 0, cut = -1;
+      if (dmg) { dmg.sample(foot, ds); if (treeGoneJS(ds.gone || 0, own)) return; burnt = treeCharJS(ds.burn || 0, own); cut = ds.cut ?? -1; }
+      const e = out[n] || (out[n] = { at: [0, 0, 0], up: [0, 0, 0], leaf: [0, 0, 0], trunk: [0, 0, 0], petals: [0, 0, 0, 0], lean: [0, 0, 0] }); n++;
       const l = Math.hypot(x, y, z), variant = Math.min(VARIANTS - 1, Math.floor(((own * 7.31) % 1) * VARIANTS));
       treeLook(sp, this.seasonDay ?? 0, x, y, z, R, own, tl);
       e.at[0] = x; e.at[1] = y; e.at[2] = z; e.up[0] = x / l; e.up[1] = y / l; e.up[2] = z / l;
@@ -1120,6 +1138,11 @@ ${TREE_VERT}
       e.leaf[0] = tl.r; e.leaf[1] = tl.g; e.leaf[2] = tl.b; e.gone = tl.gone; e.trunk[0] = sp.trunk[0]; e.trunk[1] = sp.trunk[1]; e.trunk[2] = sp.trunk[2];
       if (sp.blossom) { const b = e.petals || (e.petals = [0, 0, 0, 0]); b[0] = sp.blossom.colour[0]; b[1] = sp.blossom.colour[1]; b[2] = sp.blossom.colour[2]; b[3] = tl.open; e.bloom = b; } else e.bloom = null;
       e.burnt = burnt; e.dist = d; e.far = isFar;
+      // (what the map did to it besides: cut (m up the tree, -1 none or over its top: only what stands
+      // below it is left), and laid over (the turn about its foot, as TREE_VERT turns it: treePowers.js leanTilt))
+      e.cut = cut < 0 || cut >= e.height ? -1 : cut;
+      const lean = e.lean || (e.lean = [0, 0, 0]);
+      if (dmg && dmg.E && dmg.N && (ds.lean || 0) >= 0.003) leanTiltJS(ds, dmg.E, dmg.N, e.up, own, lean); else lean[0] = lean[1] = lean[2] = 0;
     };
     for (const b of this.blocks.values()) {
       if (b.state !== 1 || !b.count) continue;
@@ -1169,6 +1192,14 @@ ${TREE_VERT}
   // solids and shadows, which share their buffers) and the far forest's tiles.
   _flagRemoved() {
     const set = this._unstand, An = this.anchor;
+    // (and out of the list the close and near ones are made from every few metres: flagged in the
+    // buffers alone, every one stood again at the next of those, until the whole list was made again)
+    const list = this._list;
+    if (list && list.length) {
+      let w = 0;
+      for (let r = 0; r < list.length; r++) { const e = list[r]; if (!set.has(An.x + e.x, An.y + e.y, An.z + e.z)) list[w++] = e; }
+      list.length = w;
+    }
     for (const s of this.sets.flat(2)) {
       const A = s.iA.array; let hit = false;
       for (let i = 0; i < s.count; i++) if (A[4 * i + 3] > 0 && set.has(An.x + A[4 * i], An.y + A[4 * i + 1], An.z + A[4 * i + 2])) { A[4 * i + 3] = -1; hit = true; }
@@ -1202,6 +1233,35 @@ ${TREE_VERT}
     return (this._turned = on);
   }
 
+  // Whether the near trees read the damage map (uPowerTrees.w) and the powers' winds (.x) this frame:
+  // only when a mark of the record (its whole extent, scars.js boxOf, and a margin for the map's
+  // texels) comes within the reach of the eye the near trees are drawn to, or a gust within that
+  // reach and a tree's height (the wind is asked 0.6 of the way up). Without the record (not handed
+  // over yet), anything in the map. Once a frame, at the frame's first draw of a near tree (the
+  // materials' onBeforeRender: after the powers' update, which writes the marks and the gusts).
+  _powersRead() {
+    if (this._readFrame === this.frame) return;
+    this._readFrame = this.frame;
+    const u = this.shared.uPowerTrees.value, R = this.reach || 0;
+    let gust = false, map = false;
+    if (!this.powersOff && R > 0) {
+      gust = gustNear(this._zero || (this._zero = [0, 0, 0]), R + (this._tallMax || 40));
+      if (DAMAGE_UNIFORMS.uDmgO.value.w > 0.5) {
+        const sc = this.far?.scars;
+        if (!sc) map = true;
+        else {
+          if (sc.markSerial !== this._boxSerial || sc !== this._boxOf) {
+            this._boxSerial = sc.markSerial; this._boxOf = sc; const B = this._boxes || (this._boxes = []); B.length = 0;
+            for (const m of sc.marks) { const b = boxOf(m); B.push(b.at[0], b.at[1], b.at[2], b.r); }
+          }
+          const B = this._boxes, e = this.eye;
+          for (let i = 0; i < B.length && !map; i += 4) if ((B[i] - e.x) ** 2 + (B[i + 1] - e.y) ** 2 + (B[i + 2] - e.z) ** 2 < (B[i + 3] + R + 40) ** 2) map = true;
+        }
+      }
+    }
+    u.x = gust ? 1 : 0; u.w = map ? 1 : 0;
+  }
+
   // The nearest trees shedding leaves or in flower (life/leaves.js reads them): not one that has burnt or gone.
   _dropBurnt() {
     const A = this.anchor, ds = this._dsDrop || (this._dsDrop = {}), p = [0, 0, 0];
@@ -1211,7 +1271,7 @@ ${TREE_VERT}
 
   // The governor's saving 'power-trees' (perf/governor.js): the far trees no longer bend in the
   // powers' winds and the thrown trees cast no shadow. What the powers did stays as it is.
-  setPowerSaving(on) { const u = this.shared.uPowerTrees.value; u.y = on ? 0 : 1; u.w = on ? 0 : 1; }
+  setPowerSaving(on) { this.shared.uPowerTrees.value.y = on ? 0 : 1; this.powerSaving = !!on; }
 
   // Governor: the trees' full shapes to a shorter distance (1: all the way); beyond it a
   // tree is its three cards. The radius stays: shortening it only handed the same cards

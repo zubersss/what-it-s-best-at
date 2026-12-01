@@ -1,7 +1,7 @@
 // The ground's shape as the powers leave it (terrain/height/deform.js, terrain/terrain.js,
 // terrain/chunkWorker.js, terrain/chunkBuilder.js; docs/briefs/powers.md, section 6.C), without a
 // browser (about a minute):
-//   node scripts/deform-test.mjs [--break hash|widen|flood|worker|touch|set|corridor]
+//   node scripts/deform-test.mjs [--break hash|widen|flood|worker|touch|set|corridor|order]
 // Checks, on Haven:
 //  A. an empty list changes nothing (heights, water, flow, slope, the shadow rays' ceiling: bit for
 //     bit, against a height source without the op), nor does a deformation anywhere it does not reach;
@@ -20,11 +20,13 @@
 //     its jobs in order): the patches a crater changes are the ones built again, nothing else much,
 //     they land in one frame, and afterwards every patch's ground and baked shadow is what a fresh
 //     build gives (no patch missed, no shadow down-Sun left as it was); deformedSince answers;
-//  I. the rims raise the shadow rays' ceiling; the floor rule keeps inside the air's tables.
+//  I. the rims raise the shadow rays' ceiling; the floor rule keeps inside the air's tables;
+//  J. builds of one patch that land out of order leave the one asked for last; a crater faded at a
+//     far patch's detail does not have the patch's shadow baked again.
 // --break: one fault put in, to see a check fail (hash: a cell forgets a deformation; widen: cuts
 // are not widened on coarse patches; flood: nothing floods; worker: one message is not sent;
 // touch: the terrain's test of what a deformation touches is too narrow; set: patches land as they
-// come; corridor: no shadow baked again down-Sun).
+// come; corridor: no shadow baked again down-Sun; order: a build lands whenever it comes, newer or not).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -447,6 +449,75 @@ const nodeAt = (u, level) => { const ab = [0, 0]; for (let f = 0; f < 6; f++) if
   check('I1 a rim raises the shadow rays\' ceiling near it (to the world\'s top), not far away', c1 === Math.min(haven.terrain.maxAltitude, c0 + 300) && c1 > c0 && cFar === plain().ceilingAt(...dirOf(-40, 200)), `${c0} -> ${c1}`);
   const fl = (lo) => floorOf({ terrain: { minAltitude: lo } }), okF = [-100, -8300, 0, 300, -2500].every((lo) => fl(lo) <= lo - 150 && fl(lo) >= lo - 250);
   check('I2 the floor stays 150 to 250 m under a world\'s lowest ground (the air\'s tables end 300 m under it)', okF && fl(-100) === FLOOR_MIN, [-100, -8300, 0, 300].map(fl).join(', '));
+}
+
+// ===== J. builds of one patch that land out of order; shadows a far patch cannot see ============
+{
+  // J1 (the review of the powers, ground): a deformation's build of patch N waits for its set; the
+  // ring moves meanwhile and N is built again for it; both land in one frame, the ring's first.
+  // The real Terrain's update over stand-in patches; the workers answer when the test says, and a
+  // job sees the ring the workers were told of before it was sent.
+  const hs0 = plain();
+  const W = { ring: 1, jobs: [], n: 0,
+    get idle() { return 3 - this.n; }, get busy() { return this.n; },
+    run(m) {
+      if (this.n >= 3) return null;
+      this.n++; let done; const p = new Promise((r) => { done = r; }), j = { m, ring: this.ring, done: false };
+      j.finish = () => { if (j.done) return; j.done = true; this.n--; const q = both.find((b) => b.ix === m.ix); done({ center: q.center.toArray(), radius: 100, minH: 0, maxH: 0, ms: 1, ring: j.ring }); };
+      this.jobs.push(j); return p;
+    },
+    tell() {},
+  };
+  const mk = (name, k, d) => { const u = off(START, d, 0), n = new Node(0, 11, 10 + k, 10, null, hs0, 6100); n.name = name; n.slot = k; n.center.set(...pt(u, 300)); n.radius = 100; n.deformBuilt = 4; n.deformStale = 5; n.serial = 1; return n; };
+  const N = mk('N', 0, 0), P = mk('P', 1, 400), both = [N, P];
+  const pool = { free: [], slots: both.map((n) => ({ node: n, detail: [0, 0, 0], morphX: 1e15, fade: 0, ring: 1 })), instances: new Float32Array(2 * 16), setCount() {}, gpuBytes: 0,
+    upload(i, res) { this.slots[i].ring = res.ring; }, uploadShadow() {} };
+  const t = Object.create(Terrain.prototype);
+  Object.assign(t, {
+    world: haven, radius: R, maxLevel: 14, hs: hs0, relief: 6100, epoch: 1, frame: 0, now: 0,
+    drawList: [], wanted: [], ready: [], readyShadows: [], readyRefresh: [], regions: [], ringBoxes: [], ringSerial: 1, staleData: 0, lost: 0,
+    pool, workers: W, tiles: { update() {}, busy: false, busyElevation: false, catchingUp: false },
+    lodScale: 1, maxChunks: 1000, splitIn: 1, splitOut: 1, frustum: new THREE.Frustum(), wideFrustum: new THREE.Frustum(),
+    roots: [{ children: null }], _cam: new THREE.Vector3(), _camDir: [0, 0, 1], _focusDir: [0, 0, 1], _focusAlt: 0, _focus: null, dest: null,
+    idleFrames: 0, uploads: 0, buildMs: 0, built: 0, worldAt: -1e9, farDistance: 1e6,
+    deformSerial: 5, deformLog: [], deformLost: 0, deepest: haven.terrain.minAltitude, readyDeform: [], deformInFlight: 0, deformPending: 0, deformWaiting: 0, _deformWaitAt: 0,
+  });
+  const sunV = new THREE.Vector3(...SUN);
+  t._setSun(sunV, SUNHALF);
+  for (const n of both) n.shadowSun = t._bakeSun;
+  t._visit = function () { for (const n of both) { n.lastVisit = this.frame; n.dist = n.center.distanceTo(this._cam); this.drawList.push(n); } };
+  if (BREAK === 'order') t._newest = () => true;
+  const rig = { pos: new THREE.Vector3(...pt(START, hs0.height(...START, 1) + 300)), camera: { quaternion: new THREE.Quaternion() }, fov: 60, agl: 300 };
+  frameClock = true;
+  const frame = async () => { nowMs += 600; t.update(rig, 2, sunV, SUNHALF); for (let k = 0; k < 4; k++) await null; };
+  await frame();                                                  // the deformation's builds of N and P asked for (ring 1)
+  const asked = W.jobs.length;
+  W.jobs[0].finish(); await null; await null;                     // N's is built; it waits for P's
+  t.ringSerial = 2; W.ring = 2;                                    // the ring moves (over the whole world)
+  t.regions.push({ serial: 2, old: null, now: { lat0: 90, lat1: -90, lon0: -180, lon1: 180, margin: 0 }, slot: 0, waterOnly: false });
+  await frame();                                                  // N built again for the ring (ring 2)
+  const again = W.jobs.length - asked;
+  for (const j of W.jobs) j.finish();                             // P's and N's ring build land together
+  for (let f = 0; f < 30; f++) { await frame(); for (const j of W.jobs) j.finish(); }
+  frameClock = false;
+  check('J1 builds of one patch that land out of order: the one asked for last stays (the moved ring\'s ground, not the older)', asked === 2 && again >= 1 && pool.slots[0].ring === 2 && N.serial === 2 && t.ringSerial === 2, `${asked} asked, ${again} for the ring; N shows ring ${pool.slots[0].ring}, built for ${N.serial}`);
+
+  // J2: a firestorm's small crater (5 m, 2 m deep) at a 2-degree Sun has faded at the detail of a
+  // patch 3.5 km across and more, and at the rays' coarser detail beyond: no such patch down-Sun has
+  // its shadow baked again. A crater 150 m across still marks those down-Sun of it.
+  const R0 = 250000, me = { radius: R0, world: { terrain: { minAltitude: -100, shadowRange: 150000 } }, deepest: -100 };
+  const el = 2 * RAD, sun = [Math.cos(el), 0, Math.sin(el)];
+  const small = compileDeform({ kind: 'crater', at: [0, 0, R0 + 300], radius: 5, depth: 2 }, R0, -400);
+  const big = compileDeform({ kind: 'crater', at: [0, 0, R0 + 300], radius: 150, depth: 60, rim: 10 }, R0, -400);
+  let marked = 0, bigMarked = 0, tried = 0;
+  for (const edge of [3500, 7000]) for (let d = -10000; d <= 40000; d += 1000) {
+    const a = -d / R0, n = { center: new THREE.Vector3(Math.sin(a) * R0, 0, Math.cos(a) * R0), edge, radius: edge * 0.72 + 50 };
+    tried++;
+    if (Terrain.prototype._downSun.call(me, small, n, sun)) marked++;
+    if (Terrain.prototype._downSun.call(me, big, n, sun)) bigMarked++;
+  }
+  const faded = reachAt(small, 2 * 3500 / CONFIG.NORMAL_RES) === 0;
+  check('J2 a crater faded at a far patch\'s detail marks no shadow of it to be baked again; a large one still does', faded && marked === 0 && bigMarked > 10, `${marked} of ${tried} marked for the small one, ${bigMarked} for the large`);
 }
 
 console.log(failed ? `deform-test: ${failed} FAILED` : 'deform-test: all passed');

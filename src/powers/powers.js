@@ -14,6 +14,9 @@
 //   - a key taken away without a let-go (the window lost focus, the pointer lock lost, a touch
 //     cancelled), a panel opened, the character put away: the charge is dropped, nothing is cast
 //   - pressed again while its last cast lives and wants it (the uplift's throw): that, not a charge
+//     (the same ability of the same power: another power's on that button is its own)
+//   - each ability has its own cool-down (kept by power and slot, running while another power is
+//     chosen): a power chosen does not take over the cool-down of the last cast on that button
 //   - a press during a GO trip ends the trip (the stick does the same): the player aims
 import { Shaker } from './shake.js';
 import * as THREE from 'three';
@@ -28,7 +31,7 @@ import { PowerFx } from './fx.js';
 import { Debris } from './debris.js';
 import { PowerSky } from '../sky/powerSky.js';
 import { PowerWater } from '../water/powerWater.js';
-import { Placeholder } from './abilities/base.js';
+import { Ability, Placeholder } from './abilities/base.js';
 import { ABILITIES } from './abilities/index.js';
 import { PowerBar, fmtDist } from '../ui/powerBar.js';
 
@@ -67,7 +70,7 @@ export function buzzOf(powerId, charge) {
   }
 }
 
-const SLOT = () => ({ down: false, held: 0, charge: 0, cool: 0, live: null, queued: -1, at: 0, full: false, fresh: false });
+const SLOT = () => ({ down: false, held: 0, charge: 0, live: null, queued: -1, at: 0, full: false, fresh: false });
 
 export class Powers {
   constructor(app) {
@@ -76,6 +79,7 @@ export class Powers {
     this.frame = 0;
     this.power = 0;                         // index in POWERS
     this.slots = [0, 1, 2, 3].map(SLOT);
+    this.cools = new Float64Array(POWERS.length * 4);   // s left of each ability's cool-down (power * 4 + slot)
     this.live = [];                         // abilities running
     this.gustList = [];                     // this frame's gusts (abilities push, cleared each frame)
     this.aim = { at: [0, 0, 0], hit: false, water: false, dist: 0, up: [0, 0, 1] };
@@ -115,6 +119,9 @@ export class Powers {
   }
 
   get current() { return POWERS[this.power]; }
+  // The cool-down left of the ability on button k (s), of the chosen power or another.
+  coolOf(k, power = this.power) { return this.cools[power * 4 + k]; }
+  _cool(k, s) { this.cools[this.power * 4 + k] = s; }
 
   setWorld(world, hs) {
     this.world = world; this.hs = hs; this.R = world.radius;
@@ -239,11 +246,18 @@ export class Powers {
     const a = Make ? new Make(this.ctx, s, cast, def, power) : new Placeholder(this.ctx, s, cast, power);
     a.power = power.id; a.slot = slot; a.def = def;
     this.live.push(a);
-    if (!def.hold) this.slots[slot].cool = def.cooldown;
+    if (!def.hold) this._cool(slot, def.cooldown);
     this.casts++;
-    if (this.app.hero) this.app.hero.cast = { power: power.id, ability: def.id, t: 0, dir: cast.dir.slice(), weight: 1 };
+    if (this.app.hero) a.heroCast = this.app.hero.cast = { power: power.id, ability: def.id, t: 0, dir: cast.dir.slice(), weight: 1 };
     if (!this.app.shotMode) this._buzz(buzzOf(power.id, charge));
     return a;
+  }
+
+  // A held ability's aim of the moment handed to the figure as well (its cast's pose, while it is
+  // still this ability's): the arm and the chest follow the stream, not the aim it began with.
+  _aimHeld(a, c) {
+    const h = this.app.hero?.cast;
+    if (h && h === a.heroCast && h.dir) { h.dir[0] = c.dir[0]; h.dir[1] = c.dir[1]; h.dir[2] = c.dir[2]; }
   }
 
   _buzz(pattern) {
@@ -276,14 +290,16 @@ export class Powers {
     const bh = this._benchHold;
     if (bh) {
       if (!bh.a.alive) this._benchHold = null;
-      else { const c = this._cast(rig, bh.a.def, 1); bh.left -= dt; if (bh.left > 0) bh.a.hold(dt, c); else { bh.a.release(c); this._benchHold = null; } }
+      else { const c = this._cast(rig, bh.a.def, 1); bh.left -= dt; if (bh.left > 0) { bh.a.hold(dt, c); this._aimHeld(bh.a, c); } else { bh.a.release(c); this._benchHold = null; } }
     }
     // choosing the power
     if (canCast) {
       if (input.hit(NEXT_POWER_KEY) || input.hit('PowerNext')) this.setPower((this.power + (input.down('ShiftLeft') || input.down('ShiftRight') ? POWERS.length - 1 : 1)) % POWERS.length);
       for (let i = 0; i < POWERS.length; i++) if (input.hit('Power' + (i + 1))) this.setPower(i);
     }
-    // the four slots: hold to charge, let go to cast (a held ability acts while held)
+    // the four slots: hold to charge, let go to cast (a held ability acts while held); every
+    // ability's cool-down runs, the chosen power's or not
+    for (let i = 0; i < this.cools.length; i++) if (this.cools[i] > 0) this.cools[i] = Math.max(0, this.cools[i] - dt);
     let last = -1;
     for (let k = 0; k < 4; k++) {
       this._slot(k, dt, input, rig, canCast);
@@ -339,43 +355,55 @@ export class Powers {
   // One slot's frame: press, hold, let go, a cast waiting for its cool-down, a charge dropped.
   _slot(k, dt, input, rig, canCast) {
     const s = this.slots[k], def = this.current.abilities[k];
-    const key = SLOT_KEYS[k], pad = 'Ability' + (k + 1);
-    s.cool = Math.max(0, s.cool - dt);
+    const key = SLOT_KEYS[k], pad = 'Ability' + (k + 1), cool = this.coolOf(k);
     if (!canCast) { if (s.down) this._drop(k, rig); s.queued = -1; return; }
     const down = input.down(key) || input.down(pad);
     const pressed = input.hit(key) || input.hit(pad);
     if (s.down && (input.lost?.(key) || input.lost?.(pad))) { this._drop(k, rig); return; }
     if (pressed && !s.down) {
       if (this.app.transfer) this.app.stopTransfer?.('You have control');
-      const mine = this.live.find((a) => a.slot === k && a.alive && a.again);
-      if (mine && mine.again(this._cast(rig, def, 1))) { s.queued = -1; return; }
+      if (this._again(k, def, rig)) { s.queued = -1; return; }
       s.down = true; s.held = 0; s.charge = TAP; s.full = false; s.queued = -1; s.at = this.frame; s.fresh = true;
     }
     if (s.down) {
       // (the charge fills only once the ability is ready, from the frame after the press: a tap,
       // down and up within one frame, is the least charge itself)
-      if (s.cool <= 0) {
+      if (cool <= 0) {
         if (def.hold && !s.live) s.live = this._start(k, rig, chargeOf(this.current, s.held));
         if (s.fresh) s.fresh = false; else s.held += dt;
       }
       s.charge = chargeOf(this.current, s.held);
       if (!s.full && s.charge >= 1) { s.full = true; this._buzz(8); }
-      if (s.live?.alive) s.live.hold(dt, this._cast(rig, def, s.charge));
+      if (s.live?.alive) { const c = this._cast(rig, def, s.charge); s.live.hold(dt, c); this._aimHeld(s.live, c); }
       const over = def.hold && s.live && s.held > (def.maxHold || 6);
       if (!down || over) {
-        if (s.live) { s.live.release(this._cast(rig, def, s.charge)); s.live = null; s.cool = def.cooldown; }
-        else if (s.cool <= 0) this._start(k, rig, s.charge);
-        else if (s.cool <= this.buffer && !def.hold) s.queued = s.charge;          // (cast the moment it is ready)
+        if (s.live) { s.live.release(this._cast(rig, def, s.charge)); s.live = null; this._cool(k, def.cooldown); }
+        else if (cool <= 0) this._start(k, rig, s.charge);
+        else if (cool <= this.buffer && !def.hold) s.queued = s.charge;          // (cast the moment it is ready)
         s.down = false; s.held = 0; s.full = false;
       }
     }
-    if (s.queued >= 0 && s.cool <= 0) { const c = s.queued; s.queued = -1; this._start(k, rig, c); }
+    if (s.queued >= 0 && this.coolOf(k) <= 0) { const c = s.queued; s.queued = -1; this._start(k, rig, c); }
+  }
+
+  // The button of slot k pressed again: the newest live cast of this very ability (this power's,
+  // not one of another power left on that button) that wants a second press takes it (the uplift's
+  // throw). True if one did. (Only abilities that have a second press are asked: no cast is made
+  // for the rest.)
+  _again(k, def, rig) {
+    let c = null;
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const a = this.live[i];
+      if (a.def !== def || a.slot !== k || !a.alive || a.again === Ability.prototype.again) continue;
+      if (a.again(c || (c = this._cast(rig, a.def, 1)))) return true;
+    }
+    return false;
   }
 
   // A charge given up: nothing is cast (a held ability is let go where it is).
   _drop(k, rig) {
     const s = this.slots[k];
-    if (s.live) { s.live.release(rig ? this._cast(rig, this.current.abilities[k], s.charge) : null); s.live = null; s.cool = this.current.abilities[k].cooldown; }
+    if (s.live) { s.live.release(rig ? this._cast(rig, this.current.abilities[k], s.charge) : null); s.live = null; this._cool(k, this.current.abilities[k].cooldown); }
     s.down = false; s.held = 0; s.full = false; s.queued = -1;
   }
 
@@ -415,7 +443,7 @@ export class Powers {
     this.fx.drawWorld?.(c, this.scene); this.particles.drawWorld?.(c, this.scene);
     if (this.scene.children.length) c.renderer.render(this.scene, c.rig.camera);
   }
-  drawEye(c) { if (this.scene.visible) { this.fx.drawEye?.(c); this.particles.drawEye?.(c); } }
+  drawEye(c) { if (this.scene.visible) { this.debris.drawEye?.(c); this.fx.drawEye?.(c); this.particles.drawEye?.(c); } }     // (debris first: it is opaque, the effects blend over it)
 
   // After the picture: the view's shake taken out again (powers/shake.js puts it in, in update).
   endFrame(rig) { this.shaker?.restore(rig); }
@@ -439,7 +467,8 @@ export class Powers {
     return a;
   }
 
-  // a world hand-over turns the axes: what is in flight ends rather than veer
+  // a world hand-over turns the axes: what is in flight ends rather than veer (App.turnAxes; not
+  // the turn of every frame while carried along beside another body, which leaves the powers be)
   turnAxes() { this.clearEffects(); }
 
   // Every scar of this world healed (the menu): the ground's shape, the burns, the felled woods.

@@ -23,7 +23,7 @@ export const ROCK_GONE_GLSL = /* glsl */`
 ${DAMAGE_GLSL}
 #ifndef ROCK_GONE
 #define ROCK_GONE
-uniform float uPowRead;         // (0: the damage map not read: the cost test's switch)
+uniform float uPowRead;         // (0: the damage map not read: no mark that takes things away reaches these rocks, or the cost test's switch)
 bool rockGone(vec3 centre, float own) { return uPowRead > 0.5 && dmgA(centre).y > 0.02 + 0.96 * own; }
 #endif`;
 export const rockGoneAt = (gone, own) => gone > 0.02 + 0.96 * own;
@@ -31,25 +31,26 @@ export const rockGoneAt = (gone, own) => gone > 0.02 + 0.96 * own;
 // Which places the powers have taken rocks from: the marks that take things away (gone) as
 // spheres, those a power has taken up itself (taken), and the ones new since the last look.
 export class RockHurt {
-  constructor() { this.marks = new Map(); this.taken = []; this.waiting = []; this.serial = -1; this.world = null; this._p = [0, 0, 0]; this._s = {}; }
-  clear() { this.marks.clear(); this.taken.length = 0; this.waiting.length = 0; this.serial = -1; this.world = null; }
+  // (changes: counted up whenever the marks that take things away change, for whoever keeps an answer drawn from them)
+  constructor() { this.marks = new Map(); this.taken = []; this.waiting = []; this.serial = -1; this.world = null; this._p = [0, 0, 0]; this._s = {}; this.changes = 0; }
+  clear() { this.marks.clear(); this.taken.length = 0; this.waiting.length = 0; this.serial = -1; this.world = null; this.changes++; }
   get any() { return this.marks.size > 0 || this.taken.length > 0; }
   // The places that have changed since the last call, once the damage map has drawn them (a list of
   // { at, r }), or null. damage: the DamageMap (its scars and its twin).
   poll(damage) {
     const sc = damage?.scars;
     if (sc?.marks) {
-      if (sc.w !== this.world) { this.world = sc.w; this.serial = -1; for (const b of this.marks.values()) this.waiting.push(b); this.marks.clear(); }
+      if (sc.w !== this.world) { this.world = sc.w; this.serial = -1; for (const b of this.marks.values()) this.waiting.push(b); this.marks.clear(); this.changes++; }
       if (sc.markSerial !== this.serial) {
         this.serial = sc.markSerial;
         const seen = this._seen || (this._seen = new Set()); seen.clear();
         for (const m of sc.marks) {
           if (!(m.gone > 0)) continue;
           seen.add(m.id);
-          if (!this.marks.has(m.id)) { const b = boxOf(m, Infinity); this.marks.set(m.id, b); this.waiting.push(b); }
+          if (!this.marks.has(m.id)) { const b = boxOf(m, Infinity); this.marks.set(m.id, b); this.waiting.push(b); this.changes++; }
         }
         // (a mark healed or pushed out of the record: the rocks are back)
-        for (const [id, b] of this.marks) if (!seen.has(id)) { this.marks.delete(id); this.waiting.push(b); }
+        for (const [id, b] of this.marks) if (!seen.has(id)) { this.marks.delete(id); this.waiting.push(b); this.changes++; }
       }
     }
     if (!this.waiting.length || damage?.busy) return null;
@@ -63,6 +64,14 @@ export class RockHurt {
     if (list) { for (const b of list) if (near(b)) return true; return false; }
     for (const b of this.marks.values()) if (near(b)) return true;
     for (const t of this.taken) if (Math.hypot(t[0] - cx, t[1] - cy, t[2] - cz) < t[3] + r) return true;
+    return false;
+  }
+  // Whether a mark that takes things away (its whole extent) reaches a sphere (centre, radius): the
+  // shaders read the damage map for the rocks there only then (taken rocks are left out on the CPU).
+  marksNear(c, r) {
+    if (!this.marks.size) return false;
+    const cx = c.x ?? c[0], cy = c.y ?? c[1], cz = c.z ?? c[2];
+    for (const b of this.marks.values()) if (Math.hypot(b.at[0] - cx, b.at[1] - cy, b.at[2] - cz) < b.r + r) return true;
     return false;
   }
   // The rocks taken up within r of c (a short list for a tile or a scatter: asked rock by rock, the
@@ -256,11 +265,21 @@ export class Rocks {
     // terrain (where the ground's shape changed: deformedSince), the far rocks (rocksIn, take).
     this.damage = null; this.terrain = null; this.far = null;
     this.hurt = new RockHurt(); this._defSeen = null; this.scatters = 0;
+    this._powOff = false; this._readCh = -1; this._readKey = null; this._readDm = undefined;
   }
 
   // The cost test's switch: the damage map not read (docs/briefs/powers.md).
-  set powersOff(v) { this.powRead.value = v ? 0 : 1; }
-  get powersOff() { return this.powRead.value === 0; }
+  set powersOff(v) { this._powOff = !!v; this._readCh = -1; }
+  get powersOff() { return this._powOff; }
+  // The shaders read the map only while a mark that takes things away reaches the rocks scattered
+  // (within the scatter's radius of its anchor): looked at again when those marks change or the
+  // rocks are scattered again. (Without the record handed over: read, as the map may hold anything.)
+  _readFlag() {
+    const dm = this.damage?.scars?.marks ? this.damage : null;
+    if (this._readCh === this.hurt.changes && this._readKey === this.scatters && this._readDm === dm) return;
+    this._readCh = this.hurt.changes; this._readKey = this.scatters; this._readDm = dm;
+    this.powRead.value = !this._powOff && (!dm || this.hurt.marksNear(this.anchor, this.def.radius + 4)) ? 1 : 0;
+  }
 
   // The rocks standing in a shape of the powers (inShape), for the debris: near ones (and the far
   // ones too, when the app has handed them over), gone ones left out. Each { at: [x, y, z] planet m
@@ -350,6 +369,7 @@ export class Rocks {
     const key = ci + ',' + cj + ',' + band;
     // (no rocks in reach, e.g. a few hundred metres up: nothing to ask the shadow workers about)
     if (key !== this.cellKey) { this.cellKey = key; this._scatter(rig, ci, cj, dLat, dLon); this.needVis = this.count > 0; }
+    this._readFlag();
     this.mesh.position.subVectors(this.anchor, rig.pos);
     const s = this.visSun;
     if (!this.needVis && this.count && s[0] * sun[0] + s[1] * sun[1] + s[2] * sun[2] < 0.99995) this.needVis = true;   // > 0.57 degrees

@@ -39,6 +39,7 @@ import { AMOUNT, DRY, KINDS, floraAt, flowersAt, flowerTable, FLOWERS_GLSL, GRAS
 import { gladeAt } from './treeBlock.js';
 import { DAMAGE_GLSL, DAMAGE_UNIFORMS } from '../powers/damageMap.js';
 import { GUST_GLSL, GUST_UNIFORMS } from '../powers/gusts.js';
+import { boxOf } from '../powers/scars.js';
 
 const SHADE_N = 36, SHADE_CELL = 40, SHADE_MOVE = 120;   // the land's shadow for the far grass: places a side, metres between them, how far the traveller goes before it is asked again
 const SNAP = 40;                 // the anchor moves in steps of this (m)
@@ -88,6 +89,11 @@ const HANDOVER = FLOWERS[FLOWERS.length - 1].out, FLOWER_EDGE = 0.03;
 // out, blade by blade (looked along at eye height a full field is twenty deep, and all but
 // the front few are hidden), and the share of a field that is kept whatever the angle.
 const LAYERS = 5, LAYERS_FLOOR = 0.12;
+// How far from the traveller the grass draws anything (its outermost ring, and the reach a blade's
+// foot may have past it, m): its shaders read the damage map and the powers' gusts only while one
+// of theirs comes within this (Grass._powersNear). POW_SLACK: m the traveller may go before the
+// marks are looked at again.
+const POW_REACH = Math.max(...RINGS.map((r) => r.out[1] + r.reach)) + 20, POW_SLACK = 60;
 const FLOWER_REACH = 2.2;        // how far a flower's foot may be outside the picture before the plant is thrown out (m; a ring's is its `reach`)
 // The light on the ground round the traveller (GrassLight below): places a side for each ring.
 const LIGHT_N = 96;
@@ -103,7 +109,7 @@ const EMBER = 0.2;
 // shader's own text: scripts/grass-damage-test.mjs.)
 export const GRASS_POWERS_GLSL = /* glsl */`
   // -- the powers
-  uniform vec4 uGrassPow;            // x 1: the damage map is read (0: the cost test's switch), y 1: the far rings are bent by the powers too (0: the governor's step), z the embers' clock (s, wrapped at 2 pi; 0 in pictures), w 1: some mark presses grass (its B layer is read)
+  uniform vec4 uGrassPow;            // x 1: the damage map and the gusts are read (0: none of the powers' within the grass's reach, or the cost test's switch), y 1: the far rings are bent by the powers too (0: the governor's step), z the embers' clock (s, wrapped at 2 pi; 0 in pictures), w 1: a mark still pressing grass is within its reach (its B layer is read)
   // What the powers have done at a place (camera-relative, planet axes): (burn, gone, heat, cut height m or -1)
   vec4 powersAt(vec3 rel) { return uGrassPow.x > 0.5 ? dmgA(rel) : vec4(0.0, 0.0, 0.0, -1.0); }
   // Gone, for a thing whose own number is own (0..1): an edge where some are gone is ragged by them
@@ -757,6 +763,7 @@ export class Grass {
     // it over: its twin `sample` is asked by the pollen), the cost test's switch (powersOff: nothing
     // of it read) and the governor's step (powersThin: the far rings not bent by the powers).
     this.damage = null; this.powersOff = false; this.powersThin = false; this._fireClock = 0;
+    this._powBox = []; this._powSer = -1; this._powW = null; this._powAt = new THREE.Vector3(Infinity, 0, 0); this._powA = 0; this._powB = 0; this._powUntil = Infinity;
     this._defSeen = null; this._defWait = 0; this._defPending = false; this._defAt = [0, 0, 0]; this.restaled = 0;
     // The land's own shadow on the ground round the traveller (a mountain between a place
     // and the Sun), for the far grass: SHADE_N x SHADE_N places SHADE_CELL apart, asked of the
@@ -877,17 +884,48 @@ export class Grass {
     return false;
   }
 
-  // 1 while some mark of the record presses grass (powers/scars.js `press`), else 0: the blades read
-  // the damage map's B layer only then. Looked at again when the record changes. (1 without the
-  // record: read, as the map may hold it.)
-  _pressing() {
+  // What of the powers can reach what the grass draws, round the traveller's place p (agl m over the
+  // ground): _powA a mark of what the grass shows (burnt, gone, burning, cut), _powB a mark that
+  // presses it and is still pressing (powers/scars.js `press`, rising again over press.heal: the
+  // blades read the map's B layer only then). The marks' whole extents (scars.js boxOf) are taken
+  // again when the record changes; the answer when the traveller has gone POW_SLACK, or the first
+  // press near has risen again. (Without the record: both, as the map may hold anything.)
+  _powersNear(p, agl) {
     const sc = this.damage?.scars;
-    if (!sc?.marks) return 1;
-    if (sc.markSerial !== this._pressSerial || sc.w !== this._pressW) {
-      this._pressSerial = sc.markSerial; this._pressW = sc.w; this._press = 0;
-      for (const m of sc.marks) if ((m.press?.amount || 0) > 0) { this._press = 1; break; }
+    if (!sc?.marks) { this._powA = 1; this._powB = 1; return; }
+    const clock = sc.clock ?? 0, B = this._powBox;
+    let again = false;
+    if (sc.markSerial !== this._powSer || sc.w !== this._powW) {
+      this._powSer = sc.markSerial; this._powW = sc.w; B.length = 0; again = true;
+      for (const m of sc.marks) {
+        const shows = (m.burn || 0) > 0 || (m.gone || 0) > 0 || (m.heat || 0) > 0 || Number.isFinite(m.cut) || !!m.cutPlane;
+        // (a press's amount is 1 unless said: damageMap.js _prep1)
+        const until = m.press && (m.press.amount ?? 1) > 0 ? (m.press.heal > 0 ? m.t0 + m.press.heal : Infinity) : -Infinity;
+        if (!shows && !(until > clock)) continue;
+        const b = boxOf(m);
+        B.push(b.at[0], b.at[1], b.at[2], b.r, shows ? 1 : 0, until);
+      }
     }
-    return this._press;
+    if (!again && clock < this._powUntil && p.distanceToSquared(this._powAt) < POW_SLACK * POW_SLACK) return;
+    this._powAt.copy(p);
+    // (widened by the slack twice: the answer holds wherever the traveller goes within it)
+    const lim = POW_REACH + Math.max(0, agl || 0) + 2 * POW_SLACK;
+    let a = 0, b = 0, until = Infinity;
+    for (let i = 0; i < B.length; i += 6) {
+      const pressing = B[i + 5] > clock;
+      if (!B[i + 4] && !pressing) continue;
+      if (Math.hypot(B[i] - p.x, B[i + 1] - p.y, B[i + 2] - p.z) >= B[i + 3] + lim) continue;
+      if (B[i + 4]) a = 1;
+      if (pressing) { b = 1; until = Math.min(until, B[i + 5]); }
+    }
+    this._powA = a; this._powB = b; this._powUntil = until;
+  }
+  // Whether a gust of the powers blows within the grass's reach (its middle from the camera, as last
+  // written: a frame late at most, which the slack covers).
+  _gustNear(agl) {
+    const g = GUST_UNIFORMS.uGust.value, lim = POW_REACH + Math.max(0, agl || 0) + 2 * POW_SLACK;
+    for (let i = 0; i < g.length; i += 2) if (g[i + 1].w !== 0 && Math.hypot(g[i].x, g[i].y, g[i].z) < g[i].w + lim) return true;
+    return false;
   }
 
   // The ground's shape changed by a power (terrain.deformSerial, docs/briefs/powers.md part C): the
@@ -1137,7 +1175,10 @@ export class Grass {
     this.keepBlades = kb; this.keepClumps = kc; this.agl = agl;
     // (the powers: the switches and the embers' clock; and the tables told where the ground's shape
     // has changed, also while the grass is not drawn: they are kept for when it is again)
-    this.shared.uGrassPow.value.set(this.powersOff ? 0 : 1, this.powersThin ? 0 : 1, this.eager ? 0 : (this._fireClock = (this._fireClock + (dt || 0)) % (2 * Math.PI)), this._pressing());
+    // (the map and the gusts read only while one of theirs can reach what the grass draws)
+    this._powersNear(rig.pos, agl);
+    const read = !this.powersOff && (this._powA || this._powB || this._gustNear(agl));
+    this.shared.uGrassPow.value.set(read ? 1 : 0, this.powersThin ? 0 : 1, this.eager ? 0 : (this._fireClock = (this._fireClock + (dt || 0)) % (2 * Math.PI)), read && this._powB ? 1 : 0);
     this._deformWatch(dt || 0);
     if (!show) { this.mesh.visible = false; tone.w = 0; this._toneK = 0; return; }
     const p = rig.pos, w = t.shared.uWind.value;

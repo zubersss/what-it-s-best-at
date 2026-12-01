@@ -75,6 +75,20 @@ if (brk === 'reach') REACH.least = 0;
   check('a touch cancelled by the browser: lost', input.lost('Ability2') && !input.up('Ability2'));
   input.endFrame();
   check('endFrame clears every edge', !input.hit('Ability2') && !input.lost('Ability2') && !input.up('Mouse2'));
+  // left Ctrl is the game's slow key: R with it held is the next power, not the browser's reload
+  // (nor Shift+R its hard reload, nor S and D, moving slowly, its save and bookmark dialogs)
+  fire('window', 'keydown', { code: 'ControlLeft', ctrlKey: true });
+  const kr = fire('window', 'keydown', { code: 'KeyR', ctrlKey: true });
+  const ksr = fire('window', 'keydown', { code: 'KeyR', ctrlKey: true, shiftKey: true });
+  const ks = fire('window', 'keydown', { code: 'KeyS', ctrlKey: true });
+  check('left Ctrl held (slow): R is the game\'s, the page is not reloaded (nor hard-reloaded, nor the save dialog opened)', kr.defaultPrevented && ksr.defaultPrevented && ks.defaultPrevented && input.hit('KeyR'));
+  for (const c of ['KeyR', 'KeyS', 'ControlLeft']) fire('window', 'keyup', { code: c });
+  input.endFrame();
+  fire('window', 'keydown', { code: 'ControlRight', ctrlKey: true });
+  const kr2 = fire('window', 'keydown', { code: 'KeyR', ctrlKey: true }), kl = fire('window', 'keydown', { code: 'KeyL', ctrlKey: true });
+  check('... the right Ctrl is the browser\'s: Ctrl+R there still reloads, and Ctrl+L is left alone', !kr2.defaultPrevented && !kl.defaultPrevented);
+  for (const c of ['KeyR', 'KeyL', 'ControlRight']) fire('window', 'keyup', { code: c });
+  input.endFrame();
 }
 
 // ================================================================== the manager
@@ -103,7 +117,7 @@ function rigAt(lat, lon, over, heading, pitch) {
 const casts = [];
 class Recorder extends Ability {
   constructor(ctx, s, cast, def, power) { super(ctx, s, cast); this.key = `${power.id}.${def.id}`; this.held = !!def.hold; this.holds = 0; this.released = null; casts.push(this); }
-  hold() { this.holds++; }
+  hold(dt, c) { this.holds++; this.lastHold = c; }
   release(c) { this.released = c || true; }
   // (a held one lives while held; the rest half a second)
   update(dt) { this.age += dt; return this.alive && (this.held ? !this.released : this.age < 0.5); }
@@ -161,7 +175,7 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   check('held: the marker on the ground shows the area at the charge reached (a cone, from the hand along the aim)', !!m && m.kind === 'cone' && near(m.size.reach, size(POWERS[0].abilities[0], slot(0).charge).reach, 1e-6) && m.size.half > 0.2 && near(m.at[0], m.from[0], 1e-9));
   letGo('Mouse0'); frame(1);
   check('let go: one cast, at the charge reached', casts.length === 1 && casts[0].key === 'wind.gale' && near(casts[0].s.charge, want, 2 * ONE), casts[0] ? casts[0].s.charge.toFixed(3) : 'none');
-  check('let go: the cool-down begins', near(slot(0).cool, POWERS[0].abilities[0].cooldown, DT + 1e-9));
+  check('let go: the cool-down begins', near(powers.coolOf(0), POWERS[0].abilities[0].cooldown, DT + 1e-9));
   check('let go: the marker is gone', powers.markers.at(-1) === null);
   check('the character is told of the cast (power, ability, the way it goes)', app.hero.cast?.power === 'wind' && app.hero.cast?.ability === 'gale' && Math.abs(Math.hypot(...app.hero.cast.dir) - 1) < 1e-9);
   waitCool();
@@ -238,6 +252,17 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   check("the phone's wheel: a power by number", powers.power === 1 && toasts.at(-1)?.startsWith('Fire'));
   powers.setPower(0); waitCool();
 }
+// the cool-downs are the abilities': another power's ability on the same button has its own
+{
+  casts.length = 0;
+  powers.setPower(3); press('KeyV'); letGo('KeyV'); frame(1);             // the sword's domain: 3.5 s
+  powers.setPower(0); frame(Math.round(1 / DT));
+  press('KeyV'); letGo('KeyV'); frame(1);                                 // the wind's cyclone: 0.3 s
+  check("another power's ability on the same button: its own cool-down, not the last cast's", casts.length === 2 && casts[0].key === 'sword.domain' && casts[1].key === 'wind.cyclone', casts.map((c) => c.key).join(', '));
+  powers.setPower(3);
+  check("... and the sword's own still runs while another power is chosen", near(powers.coolOf(3), 3.5 - 1 - DT, 2 * DT + 1e-6), powers.coolOf(3).toFixed(3));
+  waitCool(); powers.setPower(0);
+}
 // a GO trip, the uplift's second press, a held flame, two at once
 {
   casts.length = 0;
@@ -248,17 +273,30 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   press('Mouse2'); letGo('Mouse2'); frame(1);
   const up = casts[0];
   frame(Math.ceil(3 / DT));
+  // another power's ability on the same button while the island floats: that ability, the island left as it is
+  powers.setPower(0); press('Mouse2'); letGo('Mouse2'); frame(1);
+  check("another power's ability on that button while the uplift floats: cast, the island not thrown", up?.thrown === 0 && casts.length === 2 && casts[1].key === 'wind.blade', `${up?.thrown} thrown, ${casts.map((c) => c.key).join(', ')}`);
+  powers.setPower(2); casts.length = 1; frame(1);
   press('Mouse2'); letGo('Mouse2'); frame(1);
   check('pressed again while the uplift floats: the throw, not a new charge', up?.key === 'gravity.uplift' && up.thrown === 1 && casts.length === 1 && !slot(1).down);
   powers.setPower(1); casts.length = 0; waitCool();
   press('Mouse2'); frame(1);
   const st = casts[0];
   check('the flame stream starts at the press', !!st && st.key === 'fire.stream' && slot(1).live === st);
-  check('... and its cool-down waits for the let-go', slot(1).cool === 0);
+  check('... and its cool-down waits for the let-go', powers.coolOf(1) === 0);
   frame(59);
   check('... is held each frame with the aim of the moment', !!st && st.holds >= 59 && !st.released, `${st?.holds} holds`);
+  // the view turned while it is held: the figure's aim (the cast's dir) follows the stream's
+  {
+    const d0 = app.hero.cast?.dir?.slice();
+    view(rig, s0.heading + 90, -15); frame(1);
+    const d1 = app.hero.cast?.dir, h = st?.lastHold?.dir;
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    check("... turned while held: the figure's aim turns with it", !!d0 && !!d1 && !!h && dot(d1, h) > 1 - 1e-9 && dot(d0, d1) < 0.9 && app.hero.cast.ability === 'stream', d1 && h ? `aim against the stream's ${dot(d1, h).toFixed(4)}, against the first ${dot(d0, d1).toFixed(3)}` : 'none');
+    view(rig, s0.heading, -15); rig.heroRel.copy(rig.forward).multiplyScalar(4.1).addScaledVector(rig.up, -0.9);
+  }
   letGo('Mouse2'); frame(1);
-  check('... let go: released, the cool-down begins', !!st.released && near(slot(1).cool, 0.5, DT + 1e-9));
+  check('... let go: released, the cool-down begins', !!st.released && near(powers.coolOf(1), 0.5, DT + 1e-9));
   waitCool(); casts.length = 0;
   press('Mouse2'); frame(Math.ceil(7 / DT));
   check('... held past its longest (6 s): let go by itself', !!casts[0]?.released && !slot(1).down);
@@ -400,6 +438,13 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   dom.fire(bar.powerButtons[3], 'pointerdown');
   step(1);
   check("a click on the bar's sword: the sword", p2.power === 3 && bar.cellNames[2].textContent === 'Cleave');
+  // a cool-down shown is the chosen power's: the sword's domain cast, then the wind chosen
+  dom.fire(touch.abButtons[3], 'pointerdown', { pointerId: 13, clientX: 640, clientY: 330 }); dom.fire(touch.abButtons[3], 'pointerup', { pointerId: 13, clientX: 640, clientY: 330 });
+  step(1);
+  const cooled = casts.at(-1)?.key === 'sword.domain' && /^scaleY\((1|0\.9\d*)\)$/.test(bar.shades[3].style.transform);
+  dom.fire(bar.powerButtons[0], 'pointerdown');
+  step(1);
+  check("the bar's and the buttons' cool-downs are the chosen power's: the sword's domain cools, the wind's cyclone is ready", cooled && p2.power === 0 && bar.shades[3].style.transform === 'scaleY(0)' && !touch.abButtons[3].classList.contains('cooling'), `${bar.shades[3].style.transform}`);
 }
 
 // ================================================================== the aim on Haven
