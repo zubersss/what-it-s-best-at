@@ -195,7 +195,10 @@ export class DamageMap {
     this._marked = 0; this._ordKey = -1; this._ordX = Infinity; this._ordY = Infinity; this._ordAt = 0;     // (tiles marked dirty, counted: the order nearest first is made again when it changes)
     this._gz = new Float64Array(GN * GN); this._gh = new Float64Array(GN * GN); this._gw = new Float64Array(GN * GN);
     this._defSeen = 0; this._defId = 0; this.clock = 0;
-    this.stats = { drawn: 0, ms: 0, dirty: 0, full: 0, uploads: 0 };
+    this.stats = { drawn: 0, ms: 0, dirty: 0, full: 0, uploads: 0, uniform: 0 };
+    this._one = new Uint8Array(8);
+    this.fast = true;                // (tiles deep inside uniform marks worked out once: off only to test that it changes nothing)
+    this.fastMargin = 2;             // (texels clear of a mark's ragged edge a tile must be for that; a test's knob)
   }
 
   setWorld(world, hs) {
@@ -558,7 +561,7 @@ export class DamageMap {
           // (across the wind: the up there crossed with the wind's way)
           const cx = q.uy * az - q.uz * ay, cy = q.uz * ax - q.ux * az, cz = q.ux * ay - q.uy * ax;
           const sc = Rm * (dx * cx + dy * cy + dz * cz);
-          const qq = Math.sqrt((sa / q.fa) * (sa / q.fa) + (sc / q.fb) * (sc / q.fb)), dist = Math.hypot(sa, sc);
+          const qq = Math.sqrt((sa / q.fa) * (sa / q.fa) + (sc / q.fb) * (sc / q.fb)), dist = Math.sqrt(sa * sa + sc * sc);
           s = qq > 1e-9 ? dist * (1 - qq) / qq : q.fb;
           // (the edge reached this place when the fire was qq of its size now)
           tr = Math.max(0, qq * q.fr - q.fr0) / q.fspeed;
@@ -612,12 +615,12 @@ export class DamageMap {
     let e, n;
     if (mode === L_ALONG) { e = aE; n = aN; }
     else {
-      const l = Math.hypot(oE, oN);
+      const l = Math.sqrt(oE * oE + oN * oN);         // (sqrt, not Math.hypot: three times as fast, and this runs a million times a map)
       if (l < 1e-12) return;
       e = oE / l; n = oN / l;
       if (mode === L_IN) { e = -e; n = -n; }
       // (round the middle, counter-clockwise seen from above, a little inward: as the gusts' swirl)
-      else if (mode === L_SWIRL) { const t = e; e = -n - 0.2 * e; n = t - 0.2 * n; const k = Math.hypot(e, n); e /= k; n /= k; }
+      else if (mode === L_SWIRL) { const t = e; e = -n - 0.2 * e; n = t - 0.2 * n; const k = Math.sqrt(e * e + n * n); e /= k; n /= k; }
     }
     acc[A_DE] += e * wgt; acc[A_DN] += n * wgt;
   }
@@ -698,12 +701,89 @@ export class DamageMap {
       if (Math.hypot(mx - q.ux, my - q.uy, mz - q.uz) * q.Rm > q.boxR + rho + step) continue;
       this.cand[nc++] = q;
     }
+    // (a disc or a ring that misses the whole tile is left out; a tile deep inside marks that are
+    // the same all over it, and clear of the rest, is worked out once: most of a great blast's
+    // tiles. Byte for byte what the texels would each have given.)
+    // (and one whose only change over the tile is which way things lie, 'out', 'in' or 'swirl',
+    // gets the rest once and the way texel by texel: a great blast laying a forest flat)
+    let nk = 0, uniform = true, dirOnly = true;
+    for (let k = 0; k < nc; k++) {
+      const q = this.cand[k];
+      if (q.kind === CAPSULE && q.lenFull > 0) {
+        // (a strip: its distance from the tile's middle across its great circle, or to its ends)
+        const pn = mx * q.nx + my * q.ny + mz * q.nz, along = Math.atan2(mx * q.tx + my * q.ty + mz * q.tz, mx * q.ux + my * q.uy + mz * q.uz);
+        const across = q.Rm * Math.abs(Math.asin(pn < -1 ? -1 : pn > 1 ? 1 : pn)), past = along < 0 ? -along : along > q.len ? along - q.len : 0;
+        const dist = Math.max(across, past * q.Rm * 0.99);
+        if (dist - rho * 1.02 - step > q.r + q.edge * 1.6 + 2 * step) continue;
+        uniform = false; dirOnly = false;
+      } else if (q.kind === DISC || q.kind === RING) {
+        const dc = Math.hypot(mx - q.ux, my - q.uy, mz - q.uz) * q.Rm, rr = rho * 1.02 + step, band = q.edge * 1.6 + this.fastMargin * step;
+        const dMin = Math.max(0, dc - rr), dMax = dc + rr;
+        const sMin = q.kind === DISC ? q.r - dMax : Math.min(dMin - q.r0, q.r1 - dMax);
+        const sMax = q.kind === DISC ? q.r - dMin : Math.min(dMax - q.r0, q.r1 - dMin);
+        if (sMax < -band) continue;
+        if (!(sMin > band && !q.cp && !(q.heat > 0 && q.grow > 0))) { uniform = false; dirOnly = false; }
+        else if (!((q.lean === L_NONE || q.lean === L_ALONG) && (q.press === L_NONE || q.press === L_ALONG))) uniform = false;
+      } else { uniform = false; dirOnly = false; }
+      this.cand[nk++] = q;
+    }
+    nc = nk;
+    if (!this.fast) { uniform = false; dirOnly = false; }
     if (!nc) {
       if (w.full[t]) { blankTile(w, t); w.full[t] = 0; w.nFull--; w.up[t] = 1; }
       return;
     }
     const A = w.A, B = w.B, acc = this.acc, inv = 1 / GRIDC;
     let any = false, changed = false;
+    if (uniform) {
+      this._place(mx, my, mz, R + gh[c * GN + c], 0, 0, step, nc, acc);
+      const one = texelBytes(acc, this._one), a0 = one[0], a1 = one[1], a2 = one[2], a3 = one[3], b0 = one[4], b1 = one[5], b2 = one[6], b3 = one[7];
+      for (let j = 0; j < TILE; j++) {
+        let o = ((ty * TILE + j) * WIN + tx * TILE) * 4;
+        for (let i = 0; i < TILE; i++, o += 4) {
+          if (A[o] !== a0 || A[o + 1] !== a1 || A[o + 2] !== a2 || A[o + 3] !== a3 || B[o] !== b0 || B[o + 1] !== b1 || B[o + 2] !== b2 || B[o + 3] !== b3) {
+            A[o] = a0; A[o + 1] = a1; A[o + 2] = a2; A[o + 3] = a3; B[o] = b0; B[o + 1] = b1; B[o + 2] = b2; B[o + 3] = b3; changed = true;
+          }
+        }
+      }
+      any = !!(a0 | a1 | a2 | b2 | b3) || a3 !== 255;
+      if (any !== (w.full[t] === 1)) { w.nFull += any ? 1 : -1; w.full[t] = any ? 1 : 0; }
+      if (changed) w.up[t] = 1;
+      this.stats.uniform++;
+      return;
+    }
+    if (dirOnly) {
+      this._place(mx, my, mz, R + gh[c * GN + c], 0, 0, step, nc, acc);
+      const one = texelBytes(acc, this._one), a0 = one[0], a1 = one[1], a2 = one[2], a3 = one[3], b2 = one[6], b3 = one[7];
+      // (the way, worked out as _place works it out: the same places, the same sums in the same order)
+      for (let j = 0; j < TILE; j++) {
+        const fyc = (j + 0.5) * inv, gj = Math.min(GN - 2, Math.floor(fyc)), fy = fyc - gj, y = y0 + (j + 0.5) * step;
+        let o = ((ty * TILE + j) * WIN + tx * TILE) * 4;
+        for (let i = 0; i < TILE; i++, o += 4) {
+          const fxc = (i + 0.5) * inv, gi = Math.min(GN - 2, Math.floor(fxc)), fx = fxc - gi, x = x0 + (i + 0.5) * step;
+          const k00 = gj * GN + gi, k10 = k00 + 1, k01 = k00 + GN, k11 = k01 + 1;
+          const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+          const z = gz[k00] * w00 + gz[k10] * w10 + gz[k01] * w01 + gz[k11] * w11;
+          const pz = R + z, pl = Math.sqrt(x * x + y * y + pz * pz), ux = x / pl, uy = y / pl;
+          acc[A_DE] = 0; acc[A_DN] = 0;
+          for (let k = 0; k < nc; k++) {
+            const q = this.cand[k], oE = ux - q.ux, oN = uy - q.uy, wk = 1 * q.kHeal, la = q.leanAmt * wk, pa = q.pressAmt * wk;
+            if (q.lean !== L_NONE && la > 0) this._dir(q.lean, q.leanE, q.leanN, oE, oN, la, acc);
+            if (q.press !== L_NONE && pa > 0) this._dir(q.press, q.pressE, q.pressN, oE, oN, pa * 0.5, acc);
+          }
+          const dl = Math.sqrt(acc[A_DE] * acc[A_DE] + acc[A_DN] * acc[A_DN]);
+          const b0 = dl > 1e-9 ? Math.round(127.5 + 127.5 * acc[A_DE] / dl) : 128, b1 = dl > 1e-9 ? Math.round(127.5 + 127.5 * acc[A_DN] / dl) : 128;
+          if (A[o] !== a0 || A[o + 1] !== a1 || A[o + 2] !== a2 || A[o + 3] !== a3 || B[o] !== b0 || B[o + 1] !== b1 || B[o + 2] !== b2 || B[o + 3] !== b3) {
+            A[o] = a0; A[o + 1] = a1; A[o + 2] = a2; A[o + 3] = a3; B[o] = b0; B[o + 1] = b1; B[o + 2] = b2; B[o + 3] = b3; changed = true;
+          }
+        }
+      }
+      any = !!(a0 | a1 | a2 | b2 | b3) || a3 !== 255;
+      if (any !== (w.full[t] === 1)) { w.nFull += any ? 1 : -1; w.full[t] = any ? 1 : 0; }
+      if (changed) w.up[t] = 1;
+      this.stats.uniform++;
+      return;
+    }
     for (let j = 0; j < TILE; j++) {
       const fyc = (j + 0.5) * inv, gj = Math.min(GN - 2, Math.floor(fyc)), fy = fyc - gj, y = y0 + (j + 0.5) * step;
       let o = ((ty * TILE + j) * WIN + tx * TILE) * 4;
@@ -716,7 +796,7 @@ export class DamageMap {
         const wet = gw[k00] * w00 + gw[k10] * w10 + gw[k01] * w01 + gw[k11] * w11;
         // (too steep to burn: the cell's slope)
         const sx = ((gh[k10] - gh[k00]) * (1 - fy) + (gh[k11] - gh[k01]) * fy) / w.cell, sy = ((gh[k01] - gh[k00]) * (1 - fx) + (gh[k11] - gh[k10]) * fx) / w.cell;
-        const sl = Math.hypot(sx, sy), rock = sl <= 0.85 ? 0 : sl >= 1.25 ? 1 : (sl - 0.85) / 0.4;
+        const sl = Math.sqrt(sx * sx + sy * sy), rock = sl <= 0.85 ? 0 : sl >= 1.25 ? 1 : (sl - 0.85) / 0.4;
         const pz = R + z, pl = Math.sqrt(x * x + y * y + pz * pz);
         this._place(x / pl, y / pl, pz / pl, R + h, wet, rock, step, nc, acc);
         if (writeTexel(A, B, o, acc)) changed = true;
@@ -841,14 +921,21 @@ function blankTile(w, t) {
   const tx = t % TW, ty = Math.floor(t / TW);
   for (let j = 0; j < TILE; j++) blankLayers(w.A, w.B, (ty * TILE + j) * WIN + tx * TILE, TILE);
 }
+// a place's values as one texel's eight bytes (A's four, B's four)
+function texelBytes(acc, out) {
+  out[0] = Math.round(clamp01(acc[A_BURN]) * 255); out[1] = Math.round(clamp01(acc[A_GONE]) * 255); out[2] = Math.round(clamp01(acc[A_HEAT]) * 255);
+  const cut = acc[A_CUT];
+  out[3] = cut === Infinity ? 255 : Math.min(253, Math.round(Math.max(0, cut) / DAMAGE.CUT_MAX * 255));
+  const dl = Math.sqrt(acc[A_DE] * acc[A_DE] + acc[A_DN] * acc[A_DN]);
+  out[4] = dl > 1e-9 ? Math.round(127.5 + 127.5 * acc[A_DE] / dl) : 128; out[5] = dl > 1e-9 ? Math.round(127.5 + 127.5 * acc[A_DN] / dl) : 128;
+  out[6] = Math.round(clamp01(acc[A_LEAN]) * 255); out[7] = Math.round(clamp01(acc[A_PRESS]) * 255);
+  return out;
+}
+const _tb = new Uint8Array(8);
 // one texel's bytes from a place's values; true when they changed
 function writeTexel(A, B, o, acc) {
-  const r = Math.round(clamp01(acc[A_BURN]) * 255), g = Math.round(clamp01(acc[A_GONE]) * 255), b = Math.round(clamp01(acc[A_HEAT]) * 255);
-  const cut = acc[A_CUT], a = cut === Infinity ? 255 : Math.min(253, Math.round(Math.max(0, cut) / DAMAGE.CUT_MAX * 255));
-  const dl = Math.hypot(acc[A_DE], acc[A_DN]);
-  const br = dl > 1e-9 ? Math.round(127.5 + 127.5 * acc[A_DE] / dl) : 128, bg = dl > 1e-9 ? Math.round(127.5 + 127.5 * acc[A_DN] / dl) : 128;
-  const bb = Math.round(clamp01(acc[A_LEAN]) * 255), ba = Math.round(clamp01(acc[A_PRESS]) * 255);
-  const ch = A[o] !== r || A[o + 1] !== g || A[o + 2] !== b || A[o + 3] !== a || B[o] !== br || B[o + 1] !== bg || B[o + 2] !== bb || B[o + 3] !== ba;
-  if (ch) { A[o] = r; A[o + 1] = g; A[o + 2] = b; A[o + 3] = a; B[o] = br; B[o + 1] = bg; B[o + 2] = bb; B[o + 3] = ba; }
+  const v = texelBytes(acc, _tb);
+  const ch = A[o] !== v[0] || A[o + 1] !== v[1] || A[o + 2] !== v[2] || A[o + 3] !== v[3] || B[o] !== v[4] || B[o + 1] !== v[5] || B[o + 2] !== v[6] || B[o + 3] !== v[7];
+  if (ch) { A[o] = v[0]; A[o + 1] = v[1]; A[o + 2] = v[2]; A[o + 3] = v[3]; B[o] = v[4]; B[o + 1] = v[5]; B[o + 2] = v[6]; B[o + 3] = v[7]; }
   return ch;
 }

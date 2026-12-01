@@ -6,7 +6,9 @@
 // 2. A fire grows downwind, burns at its front and is char behind it, and does not burn on water.
 // 3. A healing mark fades and is gone, its texels blank.
 // 4. Windows moving (the fine one, the wide one) and the plane chosen again keep what is drawn:
-//    the map after any travel is byte for byte the map drawn afresh at the end.
+//    the map after any travel is byte for byte the map drawn afresh at the end. And a tile worked
+//    out once (deep inside marks the same all over it, or the same but for the way things lie)
+//    is byte for byte what its texels would each have given.
 // 5. The GLSL reader (DAMAGE_GLSL, dmgA and dmgB, the very text the shaders compile, run in Node
 //    on the map's bytes) answers what the JS twin `sample` answers, everywhere in both windows.
 // 6. On Haven's hills, far from the plane's point: the drawn map agrees with the marks' own
@@ -49,6 +51,7 @@ if (brk === 'heal') { const f = P._prep1; P._prep1 = function (q, m, c) { const 
 if (brk === 'ground') { const f = P._node; P._node = function (w, gx, gy) { const hs = this.hs; this.hs = null; const i = f.call(this, w, gx, gy); this.hs = hs; return i; }; }
 if (brk === 'shift') { const f = P._shift; P._shift = function (w, dx, dy) { return f.call(this, w, dx, -dy); }; }
 if (brk === 'budget') { const f = P.update; P.update = function (r, c, s) { this.budget = 50; return f.call(this, r, c, s); }; }
+if (brk === 'fast') { const f = P._drawTile; P._drawTile = function (w, t) { this.fastMargin = -40; return f.call(this, w, t); }; }
 if (brk === 'upload') { const f = P._makeTexture; P._makeTexture = function () { f.call(this); for (const w of this.wins) w.up.fill(0); }; }
 
 // ---- a world of our own: level ground at 200 m, a lake east of x = 3 km ---------------------------
@@ -210,6 +213,25 @@ function fakeRenderer() {
   check(blankFirst && fr.log.outside === 0 && fr.log.bad === 0 && fr.rowLength() === 0 && gpuSame && before === 0 && told === 1 && idle === 0,
     '8. uploads only between frames, the windows blank first, the GPU\'s copy the CPU\'s after any travel, nothing when nothing changed, the readers told once it is up',
     `blank first ${blankFirst}, outside update ${fr.log.outside}, out of the texture ${fr.log.bad}, row length left ${fr.rowLength()}, GPU = CPU ${gpuSame}, uDmgO.w before ${before} after ${told}, an idle frame's uploads ${idle}`);
+}
+
+// ---- 4b. a tile worked out once is what its texels would each have given ---------------------------------
+{
+  const draw = (fast) => {
+    const sc = new Scars(); sc.setWorld('test');
+    const dm = new DamageMap(null, sc, flatHs); dm.setWorld(world, flatHs); dm.fast = fast;
+    sc.clock = 0;
+    sc.mark({ shape: 'disc', at: G(300, 200), r: 2500, burn: 0.7, heat: 0.8, cool: 40, cut: 9, edge: 25 });
+    sc.mark({ shape: 'disc', at: G(-1500, 900), r: 3000, lean: { mode: 'out', amount: 1 }, press: { mode: 'swirl', amount: 0.6 }, edge: 30 });
+    sc.mark({ shape: 'ring', at: G(2000, -2500), r0: 400, r1: 1800, gone: 1, lean: { mode: 'in', amount: 0.7 }, edge: 15 });
+    sc.mark({ shape: 'disc', at: G(-500, -500), r: 900, press: { mode: 'along', dir: frame0.n, amount: 1 }, gone: 0.3, edge: 10 });
+    sc.mark({ shape: 'capsule', a: G(-3000, 0), b: G(3000, 400), r: 30, cut: 2, edge: 4 });
+    dm.update(rigAt(0, 0), 3, true);
+    return { px: dm.pixels(), uni: dm.stats.uniform };
+  };
+  const a = draw(true), b = draw(false);
+  let diff = 0; for (let i = 0; i < a.px.length; i++) if (a.px[i] !== b.px[i]) diff++;
+  check(diff === 0 && a.uni > 100, '4b. a tile worked out once is byte for byte what its texels would each have given', `${a.uni} tiles worked out once, ${diff} bytes apart`);
 }
 
 // ---- 5. the GLSL reader against the JS twin --------------------------------------------------------
