@@ -466,7 +466,7 @@ export class Starfall extends GravityAbility {
     // the sky: a hole in the clouds 6 R wide, spreading
     ctx.sky?.hole?.({ at, radius: 0.5 * s.cloudHoleK * r, life: 180, grow: 8 });
     const gh = this.ground(at).h;
-    ctx.sky?.cell?.({ at, radius: 1.2 * r, base: gh, top: gh + 1.5 * r + 600, tint: [0.42, 0.36, 0.3], life: 60, grow: 10, drift: true });
+    ctx.sky?.cell?.({ at, radius: 0.55 * r, base: gh, top: gh + 0.6 * r + 500, tint: [0.5, 0.44, 0.38], life: 25, grow: 6, drift: true });
     ctx.sky?.glow?.({ at: add(at, up, 1500), radius: 3 * r, strength: 2, colour: FIRE });
     // light, flash, sound, shake, water
     ctx.lights.flash({ colour: [1, 0.92, 0.8], power: 10 * (0.4 + 0.6 * s.charge), life: 1.2, at, reach: 10 * r });
