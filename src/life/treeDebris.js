@@ -52,6 +52,7 @@ export class TreeDebris {
       geo.setAttribute('iQ', m.iQ); geo.setAttribute('iK', m.iK);
       geo.setAttribute('iF', new THREE.InstancedBufferAttribute(new Float32Array(DEBRIS_CAP), 1));          // (0: a near make)
       geo.instanceCount = 0;
+      m.all = [m.iA, m.iB, m.iC, m.iD, m.iE, m.iQ, m.iK]; m.moving = [m.iA, m.iQ, m.iK];          // (what goes up when it is made, and when it moves)
       m.mesh = new THREE.Mesh(geo, this.material);
       m.mesh.frustumCulled = false; m.mesh.visible = false; m.mesh.renderOrder = -1; m.mesh.name = 'TreeDebris';
       this.sets.push(m);
@@ -85,6 +86,7 @@ export class TreeDebris {
     // (the place they are measured from: the camera's, taken again when nothing is thrown: the
     // camera may be far from where the last was)
     if (!this.anchored || (this.count === 0 && this.camKnown)) this._anchor(this.camKnown ? this.cam : new THREE.Vector3(tree.at[0], tree.at[1], tree.at[2]));
+    this.count++; this.triangles += m.tris;
     for (let k = 0; k < 3; k++) { this.foot0[h * 3 + k] = tree.at[k]; this.at[h * 3 + k] = tree.at[k]; }
     this.q[h * 4] = this.q[h * 4 + 1] = this.q[h * 4 + 2] = 0; this.q[h * 4 + 3] = 1;
     this._frameOf(h);
@@ -125,18 +127,17 @@ export class TreeDebris {
     if (i < 0) return;
     const m = this.sets[this.setOf[h]], last = m.count - 1;
     if (i !== last) {
-      for (const a of [m.iA, m.iB, m.iD, m.iE, m.iQ, m.iK]) a.array.copyWithin(i * 4, last * 4, last * 4 + 4);
-      m.iC.array.copyWithin(i * 3, last * 3, last * 3 + 3);
+      for (const a of m.all) a.array.copyWithin(i * a.itemSize, last * a.itemSize, last * a.itemSize + a.itemSize);
       const moved = m.slots[last]; m.slots[i] = moved; this.where[moved] = i;
     }
-    m.count--; this.where[h] = -1; this.free.push(h);
+    m.count--; this.where[h] = -1; this.free.push(h); this.count--; this.triangles -= m.tris;
     this._touch(m, true);
   }
 
   // Every thrown tree gone at once (a world switch, a bookmark).
   clear() {
     for (const m of this.sets) { for (let i = 0; i < m.count; i++) { this.where[m.slots[i]] = -1; this.free.push(m.slots[i]); } m.count = 0; this._touch(m, true); }
-    this.anchored = false;
+    this.anchored = false; this.count = 0; this.triangles = 0;
   }
 
   // Each frame (Trees.update), with the camera's place: the place they are measured from, taken
@@ -186,10 +187,7 @@ export class TreeDebris {
   _touch(m, all) {
     m.geo.instanceCount = m.count;
     m.mesh.visible = m.count > 0 && this.trees.atlasReady && !this.trees.hidden;
-    const list = all ? [m.iA, m.iB, m.iC, m.iD, m.iE, m.iQ, m.iK] : [m.iA, m.iQ, m.iK];
-    for (const a of list) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, Math.max(1, m.count) * a.itemSize); a.needsUpdate = true; }
-    let n = 0, tris = 0; for (const s of this.sets) { n += s.count; tris += s.count * s.tris; }
-    this.count = n; this.triangles = tris;
+    for (const a of all ? m.all : m.moving) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, Math.max(1, m.count) * a.itemSize); a.needsUpdate = true; }
   }
 }
 

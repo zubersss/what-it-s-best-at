@@ -24,7 +24,6 @@
 //  11. the ground reshaped: only the blocks it touched are worked out again, and the lists made
 //      again once, when all of them are in
 //  12. the far forest reads the map only in the tiles the powers reach
-//
 //  13. the fine tile counts by the turned reach only while the powers can turn trees near the
 //      traveller (a gust near, a mark that lays trees over near), not for the rest of the game
 //
@@ -33,7 +32,7 @@
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { runGlsl } from './lib/glslRun.mjs';
-import { makeTrees, shaderLines, culled, TREE_VERT, BLOCK, RAD } from './lib/treesInNode.mjs';
+import { makeTrees, shaderLines, culled, TREE_VERT, RAD } from './lib/treesInNode.mjs';
 import { DAMAGE, DAMAGE_UNIFORMS, DAMAGE_GLSL } from '../src/powers/damageMap.js';
 import { GUST_UNIFORMS, GUST_GLSL, setGusts } from '../src/powers/gusts.js';
 import { Scars } from '../src/powers/scars.js';
@@ -301,7 +300,7 @@ const gcd = (a, b) => R * Math.acos(Math.min(1, dot(a, b) / (len(a) * len(b))));
   const D = trees.debris, list = trees.treesIn({ at: add(W.up.toArray().map((v) => v * R), N, -20), r: 15 });
   const t0 = list[0], t1 = list[1], t2 = list[2];
   if (BREAK === 'debris') D._frameOf = function (h) { this.qF[h * 4] = this.qF[h * 4 + 1] = this.qF[h * 4 + 2] = 0; this.qF[h * 4 + 3] = 1; };
-  const h0 = D.add(t0), h1 = D.add(t1, { cut: 4 }), h2 = D.add(t2, { below: 2 });
+  const tris0 = D.triangles, h0 = D.add(t0), h1 = D.add(t1, { cut: 4 }), h2 = D.add(t2, { below: 2 }), counted = D.count === 3 && D.triangles > tris0;
   // where a point l (the tree's own coordinates, metres: x east-ish, y up, z north-ish of its frame) of a thrown tree is drawn, planet m
   const drawnAt = (h, l) => {
     const m = D.sets[D.setOf[h]], i = D.where[h], A = m.iA.array, Q = m.iQ.array, q = [Q[4 * i], Q[4 * i + 1], Q[4 * i + 2], Q[4 * i + 3]];
@@ -326,7 +325,7 @@ const gcd = (a, b) => R * Math.acos(Math.min(1, dot(a, b) / (len(a) * len(b))));
   const m1 = D.sets[D.setOf[h1]], K = m1.iK.array, i1 = D.where[h1];
   const removedStanding = trees.removed.has(...t0.at), cutStays = !trees.removed.has(...t1.at);
   const m2 = D.sets[D.setOf[h2]], i2 = D.where[h2];
-  check(errStand < 3e-4 && errTurn < 3e-4 && errAnchor < 1e-3 && len(sub(keep1, still1)) < 1e-9 && D.where[h0] === -1 && K[4 * i1] === 4 && K[4 * i1 + 1] === 1 && m2.iK.array[4 * i2 + 1] === -1 && removedStanding && cutStays
+  check(counted && D.count === 2 && errStand < 3e-4 && errTurn < 3e-4 && errAnchor < 1e-3 && len(sub(keep1, still1)) < 1e-9 && D.where[h0] === -1 && K[4 * i1] === 4 && K[4 * i1 + 1] === 1 && m2.iK.array[4 * i2 + 1] === -1 && removedStanding && cutStays
     && TREE_VERT.includes('return foot + qTurn(iQ, uTreeEast * l.x + uTreeUp * l.y + uTreeNorth * l.z);') && TREE_VERT.includes("treeCutD = iK.y > 0.5 ? iK.x - l.y : (iK.y < -0.5 ? l.y - iK.x : -1e4);") && D.material.defines.TREE_DEBRIS === 1 && D.depthMaterial.defines.TREE_DEBRIS === 1,
     `10. a thrown tree is drawn where it stood, as it stood (${(errStand * 1000).toFixed(2)} mm), then as the debris turns it (${(errTurn * 1000).toFixed(2)} mm); the same after the place it is measured from moves 5 km (${(errAnchor * 1000).toFixed(2)} mm); slots stay apart; a thrown tree is taken from where it stood, a cut top leaves its stump`);
   // the shader's turn by a quaternion against its twin
