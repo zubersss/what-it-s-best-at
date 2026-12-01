@@ -156,7 +156,14 @@ into the singularity), `ctx.trees.debris` through part G. Area effects go throug
   twin) and checks every vertex of every casting mesh turned by the powers against
   `treeReachTurned`.
 - `scripts/lib/treesInNode.mjs`: the angle against `treeUp`; `culled()` knows a tree taken out.
-- `./scripts/all-node-checks.sh`: see the result in the hand-back.
+- `./scripts/all-node-checks.sh`: every check passes (run twice: after the main commit and on the
+  last one).
+- `node scripts/tree-build-cost.mjs` (the near lists' making, Node): the whole list 14.0 ms here
+  against 17.0 ms for the skeleton's trees.js in the same minutes (the machine busy with the checks:
+  only the comparison counts): the record of trees taken out costs nothing while it is empty.
+- A rough lint of the assembled shaders in Node (every function the new code calls is defined
+  after the #ifdef blocks of each material, varyings match between stages, braces balance, no
+  reserved word as a name): nothing found. Not a compiler.
 
 ## 8. Not done
 
