@@ -677,8 +677,9 @@ export class CloudShade {
     // (the powers' marks changed enough to move a shadow, sky/powerSky.js: both windows drawn again
     // now, or every shadow under a hole opening would follow it 8 and 24 frames late; the world
     // window takes it in its strips)
-    const marks = SKY_DIST_STATE.version !== this._marks;
-    if (marks) this._marks = SKY_DIST_STATE.version;
+    // (at most every other frame: a mark that grows moves its shadows every frame)
+    const marks = SKY_DIST_STATE.version !== this._marks && this.frames - (this._fMarks ?? -9) >= 2;
+    if (marks) { this._marks = SKY_DIST_STATE.version; this._fMarks = this.frames; }
     const all = whole || sunMoved || this._all || marks;
     const kN = `${st.nx},${st.ny},${lat}`, kM = `${st.mx},${st.my},${lat}`;
     const needN = this.near && (all || kN !== this._kN || this.frames - (this._fN || 0) >= every(S.NEAR_EVERY));

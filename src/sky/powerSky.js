@@ -108,6 +108,7 @@ export class PowerSky {
     this.cellRecords = [];          // the made clouds as the sky system packs them (storm cells' state)
     this.eyeKeep = 1;               // how much of the cloud the marks leave at the traveller's own place (the fog's veil)
     this._sig = []; this._sigNow = []; this._u = SKY_UNIFORMS;
+    this._z = { r: 0, r0: 0, edge: 0, L: 0, hw: 0, th: 0 };
     this.out = false;               // the benchmark's 'powers' part left out (partOut): nothing reaches the shaders, nothing is forgotten
     this.packedCount = 0;
   }
@@ -257,22 +258,23 @@ export class PowerSky {
   }
 
   // what a mark is now: its numbers as the GPU takes them
+  // (one object, written in place: read it before the next mark's)
   _shape(m) {
-    const open = m.grow > 0 ? easeOut(m.age / m.grow) : 1, k = m.k, shut = Math.pow(k, 0.7);
+    const z = this._z, open = m.grow > 0 ? easeOut(m.age / m.grow) : 1, k = m.k, shut = Math.pow(k, 0.7);
     switch (m.kind) {
-      case 'hole': return { r: m.radius * open * shut, r0: m.inner * open * shut, edge: m.edge + 0.5 * m.radius * (1 - k) };
-      case 'cut': {
-        const L = m.speed > 0 ? Math.min(m.length, m.speed * m.age) : m.length;
-        const hw = m.halfWidth * open * (1 + P.CUT_SPREAD * sstep(0, 0.5 * m.life, m.age)) * shut;
-        return { L, hw };
-      }
-      case 'lattice': return { hw: m.halfWidth * open * shut, edge: m.edge * (1 + (1 - k)) };
+      case 'hole': z.r = m.radius * open * shut; z.r0 = m.inner * open * shut; z.edge = m.edge + 0.5 * m.radius * (1 - k); break;
+      case 'cut':
+        z.L = m.speed > 0 ? Math.min(m.length, m.speed * m.age) : m.length;
+        z.hw = m.halfWidth * open * (1 + P.CUT_SPREAD * sstep(0, 0.5 * m.life, m.age)) * shut;
+        break;
+      case 'lattice': z.hw = m.halfWidth * open * shut; z.edge = m.edge * (1 + (1 - k)); break;
       case 'swirl': {
         const th = Math.sign(m.spin) * Math.min(Math.abs(m.spin) * Math.min(m.age, m.life), P.SWIRL_MAX);
-        return { th: th * (1 - sstep(m.life, m.life + P.SWIRL_UNWIND, m.age)), r: m.radius * (m.grow > 0 ? easeOut(m.age / m.grow) : 1) };
+        z.th = th * (1 - sstep(m.life, m.life + P.SWIRL_UNWIND, m.age)); z.r = m.radius * open;
+        break;
       }
     }
-    return {};
+    return z;
   }
 
   // The list into SKY_UNIFORMS (holes, cuts, lattices, swirls), and the shade atlas told when it moved a shadow.
@@ -372,18 +374,22 @@ export class PowerSky {
     const G = this._u.uSkyGlow.value, cam = rig?.pos;
     G.fill(0);
     if (this.out || !cam || !this.glows.length) return;
-    const n = this.thin ? 1 : P.GLOWS, best = [];
+    // (each glow's light now, and its rank: how bright it is where the eye is; the GLOWS brightest drawn)
+    const n = this.thin ? 1 : P.GLOWS;
     for (const g of this.glows) {
       if (g.follow) { const p = xyz(g.follow()); if (p) g.at = p; }
       const k = Math.min(1, g.age / Math.max(1e-3, g.rise)) * Math.min(1, (g.life - g.age) / Math.max(0.05, Math.min(0.5 * g.life, 1.5)));
-      const p = g.strength * Math.max(0, k), d = Math.hypot(g.at[0] - cam.x, g.at[1] - cam.y, g.at[2] - cam.z);
-      best.push({ g, p, rank: p / (1 + (d / g.radius) ** 2) });
+      const d = Math.hypot(g.at[0] - cam.x, g.at[1] - cam.y, g.at[2] - cam.z);
+      g._p = g.strength * Math.max(0, k); g._rank = g._p / (1 + (d / g.radius) ** 2); g._drawn = false;
     }
-    best.sort((a, b) => b.rank - a.rank);
-    for (let i = 0; i < Math.min(n, best.length); i++) {
-      const { g, p } = best[i];
-      if (!(p > 0)) continue;
-      G.set([g.at[0] - cam.x, g.at[1] - cam.y, g.at[2] - cam.z, g.radius, g.colour[0] * p, g.colour[1] * p, g.colour[2] * p, 0], 8 * i);
+    for (let i = 0; i < n; i++) {
+      let best = null;
+      for (const g of this.glows) if (!g._drawn && g._p > 0 && (!best || g._rank > best._rank)) best = g;
+      if (!best) break;
+      best._drawn = true;
+      const o = 8 * i, p = best._p;
+      G[o] = best.at[0] - cam.x; G[o + 1] = best.at[1] - cam.y; G[o + 2] = best.at[2] - cam.z; G[o + 3] = best.radius;
+      G[o + 4] = best.colour[0] * p; G[o + 5] = best.colour[1] * p; G[o + 6] = best.colour[2] * p; G[o + 7] = 0;
     }
   }
 

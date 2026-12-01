@@ -18,7 +18,7 @@
 // of the distance: many short steps where a line of sight grazes a heap (its outline is found to
 // the pixel, with no grain to hide the steps), few long ones through clear air.
 import { ENC } from '../weather/sky/format.js';
-import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyFormQJS, skyMassLowJS, skyMassOfJS, skyLowNoise2JS, skyCarveJS, skyHeapTopKJS, skyHeapYKJS, skyDistOf, skyDistOnJS, skyGapSDJS, skySwirlJS } from './skyGlsl.js';
+import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyFormQJS, skyMassLowJS, skyMassOfJS, skyLowNoise2JS, skyCarveJS, skyHeapTopKJS, skyHeapYKJS, skyDistOf, skyDistOnJS, skyGapSDJS, skySwirlJS, skyKeepJS } from './skyGlsl.js';
 
 
 export const HULL = Object.freeze({
@@ -119,7 +119,7 @@ export function hullLowJS(maps, noise, u, p, fine = true, reach = 0, t = 0, held
   let qs = [pl[0] * k[0], pl[1] * k[0], pl[2] * k[0]];
   // (the powers' marks: hullMarkJS below; a swirl turns the pattern first)
   const dist = skyDistOf(u), marks = skyDistOnJS(dist), sw = {};
-  if (marks) qs = skySwirlJS(dist, qs, k[0], undefined, sw);
+  if (marks) { qs = skySwirlJS(dist, qs, k[0], undefined, sw); o.sheet *= skyKeepJS(dist, pl); }      // (and a deck's veil in front of a heap is not there in a gap)
   const ql = Math.hypot(qs[0], qs[1], qs[2]) || 1;
   const q = skyFormQJS(qs, [qs[0] / ql, qs[1] / ql, qs[2] / ql], share, k[1] * k[0]);
   const lowN = skyMassLowJS(noise, q), n = skyMassOfJS(skyLowNoise2JS(noise, q, r, u.uCloudRise?.[0] ?? 0), lowN);
@@ -134,7 +134,7 @@ export function hullLowJS(maps, noise, u, p, fine = true, reach = 0, t = 0, held
   if (marks) { const m = hullMarkJS(o.g, o.far, skyGapSDJS(dist, pl), sw.stretch, sw.near, sw.cap); o.g = m[0]; o.far = m[1]; o.heapG = o.g; }
   // (how far inside its heap's outline the place's column stands: the body's own measure, whatever the height; a deck has no outline of its own)
   const kc = skyCarveJS(L[0]);
-  o.inn = Math.max((n[0] - (1 - kc) * C.CUT) / Math.max(kc * C.CUT + C.FLOOR, C.FLOOR_MIN) * C.GAIN, 3 * sstep(C.SHEET_BODY0, C.SHEET_BODY1, L[1]));
+  o.inn = Math.max((n[0] - (1 - kc) * C.CUT) / Math.max(kc * C.CUT + C.FLOOR, C.FLOOR_MIN) * C.GAIN, 3 * sstep(C.SHEET_BODY0, C.SHEET_BODY1, o.sheet));
   o.d = Math.max(o.g, 0) > 0 ? clamp(o.g * HULL_SOLID, 0, 1) : 0;
   return o;
 }
@@ -445,6 +445,8 @@ float hullAt(vec3 p, vec3 q, float t, bool fine) {
   gHullNone = gHullCover < 0.01; gHullGap = 0.0;
   if (gHullNone) return -4.0;
   if (gHullY <= 0.0 || gHullY >= 1.0) { gHullGap = (gHullY <= 0.0 ? -gHullY : gHullY - 1.0) * gHullDepth; return -4.0; }
+  // (a deck's veil in front of a heap is not there in one of the powers' gaps: hullSheetD)
+  if (gSkyMask > 0.0 && skyKeepN() > 0) gHullSheet *= skyKeepL(q / uCloud.z);
   return hullG(q, r, gHullY, fine);
 }
 // how long the next step may be from a place that is not cloud

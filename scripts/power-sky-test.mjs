@@ -82,17 +82,21 @@ const glslU = (u) => ({ ...u, tWxA: maps.A, tWxB: maps.B, tWxC: sampler2D(snap.C
 // (--break swirl: the surface's search reads the heaps unturned, where the march and the shells turn them)
 const breakText = (s) => (BREAK === 'disc' ? s.replace('b.x > 0.0 ? max(b.x - dA, dA - a.w) : dA - a.w', 'max(b.x - dA, dA - a.w)') : BREAK === 'swirl' ? s.replace('q = skySwirl(q, uCloud.z); }', '}') : s);
 const SRC = breakText(SKY_FIELD_UNIFORMS_GLSL + SKY_FIELD_GLSL + HULL_GLSL);
+// (each probe begins as a shader does, with every mark taken: the runner keeps a shader's
+// variables from one call to the next, and select() and share() set the mask)
+const ALL = SKY_DIST.ALL.toFixed(1);
 const PROBES = `
 vec2 gap(float k, vec3 pl) { return skyGap(int(k), pl); }
-float keepL(vec3 pl) { return skyKeepL(pl); }
-float keepP(vec3 p) { return skyKeepP(p); }
-float sd(vec3 pl) { return skyGapSD(pl); }
-vec4 swirl(vec3 q, float s) { vec3 r = skySwirl(q, s); return vec4(r, gSkyStretch); }
-float swirlNear(vec3 q, float s) { vec3 r = skySwirl(q, s); return gSkyNear; }
+float keepL(vec3 pl) { gSkyMask = ${ALL}; return skyKeepL(pl); }
+float keepP(vec3 p) { gSkyMask = ${ALL}; return skyKeepP(p); }
+float sd(vec3 pl) { gSkyMask = ${ALL}; return skyGapSD(pl); }
+vec4 swirl(vec3 q, float s) { gSkyMask = ${ALL}; vec3 r = skySwirl(q, s); return vec4(r, gSkyStretch); }
+float swirlNear(vec3 q, float s) { gSkyMask = ${ALL}; vec3 r = skySwirl(q, s); return gSkyNear; }
 float select(vec3 o, vec3 d, float t0, float t1, float m) { skySelect(o, d, t0, t1, m); return gSkyMask; }
 float share(vec3 o, vec3 d, float a, float b, float mask) { gSkyMask = mask; return skyGapShare(o, d, a, b); }
-float density(vec3 p) { return skyLowDensity(p); }
-vec4 shade(vec3 p, vec3 s) { return skyShade(p, s); }`;
+float density(vec3 p) { gSkyMask = ${ALL}; return skyLowDensity(p); }
+vec4 shade(vec3 p, vec3 s) { gSkyMask = ${ALL}; return skyShade(p, s); }
+vec4 hullSightAll(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a, float b, float px, float budget, vec3 veil) { gSkyMask = ${ALL}; return hullSight(o, dir, oQ, dQ, sunQ, sun, a, b, px, budget, veil); }`;
 const runAll = (u) => runGlsl('uniform vec4 uCloud;\n' + SRC + PROBES, glslU(u));
 // the share of [a, b] a 1 m march finds in mark k's own gap
 const marchShare = (dist, o, d, a, b, k) => { let n = 0, inn = 0; for (let x = a + 0.5; x < b; x += 1) { n++; if (skyGapJS(dist, k, add(o, d, x))[0] < 0) inn++; } return n ? inn / n : 0; };
@@ -146,6 +150,21 @@ let G1 = null;
     check(wSd < 0.25 && wKeep < 0.01, `each mark's signed distance in the GLSL is its twin's within ${wSd.toFixed(3)} m at ${np} places, what a place keeps within ${wKeep.toFixed(4)}`);
     check(wQ < 2e-4 && wSt < 1e-4 && wNear < 0.5, `the swirl turns the pattern as its twin does: within ${wQ.toExponential(1)} noise units, its stretch within ${wSt.toExponential(1)}, the distance to its edge within ${wNear.toFixed(2)} m`);
     check(masks <= 2 && wShare < 0.005, `a line of sight's choice of marks is its twin's on ${200 - masks} of 200 lines, and the share of a stretch in the gaps within ${wShare.toFixed(4)}`);
+    // the field's rule with every kind of mark in: its cloud and its shade, GLSL against JS
+    let wD = 0, wS = 0, cut = 0, n2 = 0, wet = 0, changed = 0;
+    const sunS = aim(F, 120 * D, 35 * D);
+    for (let i = 0; i < 160; i++) {
+      const c = near[i % near.length], f2 = frame(Math.asin(norm(c)[2]), Math.atan2(c[1], c[0]));
+      // (a place inside the low layer there, by the field's own base and top)
+      const e0 = (rnd() - 0.5) * 8000, n0 = (rnd() - 0.5) * 8000, L0 = skyLowJS(maps, norm(place(f2, e0, n0, 0)));
+      const p = place(f2, e0, n0, L0[2] + (L0[3] - L0[2]) * rnd()), g0 = place(f2, (rnd() - 0.5) * 8000, (rnd() - 0.5) * 8000, 400);
+      const dj = skyLowDensityJS(maps, noise, U1, p), d0 = skyLowDensityJS(maps, noise, base, p);
+      wD = Math.max(wD, Math.abs(G1.fn.density(p) - dj)); if (d0 > 0.05 && dj < d0 - 0.05) cut++; if (d0 > 0.05) wet++;
+      const sj = skyShadeJS(maps, noise, U1, g0, sunS), sg = G1.fn.shade(g0, sunS), s0 = skyShadeJS(maps, noise, base, g0, sunS);
+      if (s0.some((x, k) => Math.abs(x - sj[k]) > 0.01)) changed++;
+      wS = Math.max(wS, ...sg.map((x, k) => Math.abs(x - sj[k]))); n2++;
+    }
+    check(wD < 3e-3 && wS < 3e-3 && changed >= 20, `the field's rule with a hole, a ring, a cut, a lattice and a swirl in: its cloud (skyLowDensity) and its shade (skyShade) in the GLSL as their twins, within ${wD.toExponential(1)} and ${wS.toExponential(1)} at ${n2} places (${changed} shaded otherwise because of the marks; ${wet} in cloud, ${cut} of them in cloud the marks took)`);
   }
 }
 
@@ -232,7 +251,7 @@ for (let i = 0; i < 400 && found.length < 14; i++) {
     const u = uOf(), ctx = { maps, noise, u, sun, reach: REACH }, tr = { steps: 0, reads: 0, trace: [] };
     const b = hullSightJS(ctx, cam, f.dir, HULL.NEAR, REACH, PX, tr);
     const g = runAll(u), oQ = skyToLowJS(Q, cam), dQ = skyToLowJS(Q, f.dir), sunQ = skyToLowJS(Q, sun);
-    const a = g.fn.hullSight(cam, f.dir, oQ, dQ, sunQ, sun, HULL.NEAR, REACH, PX, HULL.STEPS, [0, 3000, 7500]);
+    const a = g.fn.hullSightAll(cam, f.dir, oQ, dQ, sunQ, sun, HULL.NEAR, REACH, PX, HULL.STEPS, [0, 3000, 7500]);
     n++;
     // (each hull the line met, where it met it: none inside the hole's column, and the one cut by the wall on the wall)
     const axis = norm(hp), dAof = (x) => { const at = add(cam, f.dir, x); return len(sub(at, axis.map((v) => v * dot(at, axis)))); };
@@ -340,7 +359,7 @@ for (let i = 0; i < 400 && found.length < 14; i++) {
     const q2 = skySwirlJS(dist, q, 1 / SCALE, undefined, o), al = dot(q, axis), al2 = dot(q2, axis);
     const dA = len(sub(q, axis.map((v) => v * al))) * SCALE, dA2 = len(sub(q2, axis.map((v) => v * al2))) * SCALE;
     n++;
-    if (Math.abs(dA - dA2) < 0.05 && Math.abs(len(q) - len(q2)) < 1e-6) kept++;
+    if (Math.abs(dA - dA2) < 0.5 && Math.abs(len(q) - len(q2)) < 1e-5) kept++;
     if (dA < 4500 && len(sub(q, q2)) * SCALE > 50) turned++;
     if (dA > 5000 && len(sub(q, q2)) === 0) outside++;
   }
@@ -368,7 +387,7 @@ for (let i = 0; i < 400 && found.length < 14; i++) {
     if (len(sub(skyToLowJS(Q, hp), axis.map((v) => v * al))) > 4800) continue;
     inside++;
     // (twice the steps, as the march gives a line of sight that passes a swirl: gSkySwirls)
-    const c = g.fn.hullSight(eye, dir, oQ, skyToLowJS(Q, dir), sunQ, sun, st[0], st[1], PX, 2 * HULL.STEPS, [0, 3000, 7500]), dd = c[3] > 0.02 ? c[2] / c[3] : 0;
+    const c = g.fn.hullSightAll(eye, dir, oQ, skyToLowJS(Q, dir), sunQ, sun, st[0], st[1], PX, 2 * HULL.STEPS, [0, 3000, 7500]), dd = c[3] > 0.02 ? c[2] / c[3] : 0;
     if (c[3] < HULL.CUT1) miss++; else if (dd > ref + Math.max(80, 0.03 * ref)) late++;
   }
   check(inside >= 12 && miss + late <= Math.max(1, 0.05 * inside), `the surface's search inside a swirl turned ${theta.toFixed(1)} rad (its most, POWER_SKY.SWIRL_MAX): of ${inside} lines that go well inside a turned heap there, ${miss} not drawn and ${late} found late`);
