@@ -111,6 +111,7 @@ class Fireball extends Ability {
 // ---- F2 Flame Stream: held, a stream of fire from the hand along the aim, setting alight what it touches
 const STREAM_SAMPLES = 10;
 const FLAME_DRAWN = 0.45;        // the drawn flame's half angle, of the cone it burns
+const FLAME_GLOW = 0.22;         // and its glow: the flame particles carry the fire; the shape is its heat haze (at 0.6 a white balloon)
 class Stream extends Ability {
   constructor(ctx, s, cast, def) {
     super(ctx, s, cast);
@@ -118,7 +119,7 @@ class Stream extends Ability {
     this.reach = s.reach; this.from = cast.from.slice(); this.dir = cast.dir.slice(); this.end_ = along(this.from, this.dir, this.reach);
     // (the flame drawn narrower than the cone it burns: drawn whole, 12 degrees was a glowing tube 40 m
     // across that filled the view from behind the flier and took the picture's exposure down)
-    this.shape = ctx.fx.flame({ from: this.from, dir: this.dir, reach: this.reach, half: FLAME_DRAWN * s.halfAngle * Math.PI / 180, glow: 0.6 });
+    this.shape = ctx.fx.flame({ from: this.from, dir: this.dir, reach: this.reach, half: FLAME_DRAWN * s.halfAngle * Math.PI / 180, glow: FLAME_GLOW });
     this.flames = ctx.particles.emitter({ kind: 'flame', at: this.from, radius: 0.3, cone: { dir: this.dir, half: 0.7 * s.halfAngle * Math.PI / 180 }, vel: scale(this.dir, 1.4 * this.reach), spread: 2, rate: 160, size: [0.5, 2.5], life: [0.4, 0.75], wind: 0.2 });
     this.smoke = ctx.particles.emitter({ kind: 'smoke', at: this.end_, radius: 2, spread: 1.5, rate: 14, size: [2, 8], life: [3, 6] });
     const self = this;
