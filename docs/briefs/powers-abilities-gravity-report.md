@@ -100,8 +100,11 @@ trees: the trees' threshold runs 0.3 to 0.7; now 0.55), no dust hanging after Cr
 
 - No picture at the full reference size (880 x 412 at 1.25) and no `npm run smoke` on the final build
   yet at the time of writing (see the hand-back for whether they ran).
-- The singularity's disc is the effects part's shader (`HOLE_DISC`): its hot ramp is near white, and
-  the gravity code can only lower its glow (0.15 now).
+- The singularity is seen from 2.7 km as a pale pink ball round a black dot. Not its disc (glow 1.3,
+  0.45 and 0.15 made no difference) nor its infalling streaks (made deep violet: no difference): most
+  likely the lens of the last pass bending the pink far hills round the core into a disc, which is
+  the effect working (the effects part's `post.lens`). Owner of fx/post to judge whether the bend
+  should be smaller at a distance.
 - The ring of trees laid flat round Crush and outward round Starfall shows mostly as the share of the
   wood broken (gone); from the air a lying tree is a few pixels.
 - The wide damage window fades at 6.5 to 7.5 km from the traveller: Starfall's lean ring (out to 6 km
