@@ -208,7 +208,12 @@ heavy one: the dome, swords, rings and particles at once).
   pull swallows all 8; the island rides 60 m up with its trees, is thrown, breaks once on the ground
   (onHit at 0.0 m), flings its trees; burning bodies make at most 27 bursts a frame for 40. Breaks:
   `ground`, `rest`, `sink`, `budget`.
-- `./scripts/build-check.sh`: builds. `./scripts/all-node-checks.sh`: see the result in the hand-back.
+- The skeleton's manager as it is (`new Particles()`, `new PowerFx()`, `new Debris()` with no
+  arguments), in Node with a stand-in app: a placeholder cast held and let go draws its marker while
+  charging and none after, writes its 40 dust particles, and the powers' scene gets the part's meshes
+  (a throwaway script, not kept).
+- `./scripts/build-check.sh`: builds. `./scripts/all-node-checks.sh`: every check passes (the three
+  new tests are not in its list yet: see "Changes wanted outside the part").
 
 ## Not done, and what to look at first
 
