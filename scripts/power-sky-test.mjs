@@ -461,6 +461,19 @@ for (let i = 0; i < 400 && found.length < 14; i++) {
   check(sorted && merged.length === 10 && SKY_UNIFORMS.uCellCount.value === CELL_MAX && slots.join(',') === '0,1' && tinted && tint[11] === 0,
     `the clouds a power makes go among the cells in reach nearest first (${merged.length}), and are packed before the storms whatever their distance (slots ${slots.join(', ')}; ${SKY_UNIFORMS.uCellCount.value} of CELL_MAX ${CELL_MAX}) with their tints in their slots (${Array.from(tint.slice(0, 12)).map((x) => x.toFixed(2)).join(' ')})`);
   check(c1.strength > 0.9 && p.cellRecords[0].top > 2000 && p.cellRecords.every((c) => c.rain === 0 && c.power), `a made cloud rises and thickens as it grows (its top ${p.cellRecords[0].top.toFixed(0)} m, strength ${c1.strength.toFixed(2)}) and rains nothing`);
+  // a made cloud ended early fades from where it is, and a full pool drops the one nearest its end
+  {
+    const q = new PowerSky(null); q.setWorld(haven);
+    const old = q.cell({ at: place(F, 0, 0, 0), radius: 500, base: 500, top: 2000, grow: 1, life: 100 });
+    for (let i = 0; i < 40; i++) q.update(0.5, 0, { R });
+    const before = old.strength; old.end(6); q.update(0.05, 0, { R }); const after = old.strength;
+    for (let i = 0; i < 61; i++) q.update(0.1, 0, { R });
+    const young = [1, 2, 3, 4].map((i) => q.cell({ at: place(F, 1000 * i, 0, 0), radius: 500, base: 500, top: 2000, life: 100 - i }));
+    q.update(0.05, 0, { R });
+    const stem = q.cell({ at: place(F, 9000, 0, 0), radius: 300, base: 0, top: 2000 }), cap = q.cell({ at: place(F, 9000, 0, 0), radius: 900, base: 1800, top: 2800 });
+    check(before > 0.99 && after > 0.95 && !old.alive && stem.alive && cap.alive && !young[3].alive && !young[2].alive && young[0].alive && young[1].alive && q.cells.length === POWER_SKY.CELLS,
+      `a made cloud ended early fades from its strength (${before.toFixed(2)} -> ${after.toFixed(2)} the next frame, gone in 6 s); a full pool drops the cloud nearest its end, never the halves of a mushroom just made`);
+  }
   // the benchmark's part left out: nothing of it reaches the shaders or the weather, and nothing is forgotten
   p.hole({ at: place(F, 0, 0, 0), radius: 800, grow: 0.1 }); p.update(0.5, 0, { R });
   p.partOut(true);

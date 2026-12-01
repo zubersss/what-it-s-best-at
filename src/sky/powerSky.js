@@ -90,7 +90,10 @@ class Handle {
     s = Math.max(0.05, s);
     if (this.closeFrom == null || this.age < this.closeFrom) { this.closeFrom = this.age; this.closeLen = s * this.k; }
     else this.closeLen = Math.min(this.closeLen, s * this.k);
+    // (a made cloud fades from where it is: its fade's length set so that it goes on from its present strength)
+    const f = this.fadeLen != null ? Math.min(1, (this.life - this.age) / this.fadeLen) : 1;
     this.life = Math.min(this.life, this.age + s);
+    if (this.fadeLen != null) this.fadeLen = (this.life - this.age) / Math.max(f, 1e-3);
     return this;
   }
 }
@@ -173,12 +176,13 @@ export class PowerSky {
     h.spin = o.spin || 0; h.tint = o.tint ? [o.tint[0], o.tint[1], o.tint[2]] : [1, 1, 1];
     h.drift = o.drift !== false && !o.follow; h.follow = o.follow || null;
     h.seed = (o.seed ?? Math.floor((h.base * 7919 + h.radius * 104729) % 4294967296)) >>> 0;
-    h.at = at; h.lowAt = this._low(at);
+    h.at = at; h.lowAt = this._low(at); h.strength = 0; h.fadeLen = Math.max(0.5, P.CELL_FADE * h.life);
     const u = unit(at); h.frame0 = this._lowDir(levelAt(u, null));
     h.moveTo = (p) => { h.at = xyz(p); h.lowAt = this._low(h.at); };
+    // (full: the cloud nearest its end goes - never one just made, as the second half of a mushroom)
     if (this.cells.length >= P.CELLS) {
       let w = 0;
-      for (let i = 1; i < this.cells.length; i++) if (this.cells[i].strength < this.cells[w].strength) w = i;
+      for (let i = 1; i < this.cells.length; i++) if (this.cells[i].life - this.cells[i].age < this.cells[w].life - this.cells[w].age) w = i;
       this.cells[w].alive = false; this.cells.splice(w, 1);
     }
     this.cells.push(h);
@@ -233,13 +237,10 @@ export class PowerSky {
     this.clock = clock;
     if (frame?.R) this.R = frame.R;
     dt = Math.max(0, dt || 0);
-    const age = (h) => {
-      h.age += dt;
-      if (h.closeFrom != null && h.age > h.closeFrom) h.k = Math.max(0, h.k - dt / Math.max(0.05, h.closeLen));
-    };
     for (let i = this.marks.length - 1; i >= 0; i--) {
       const m = this.marks[i];
-      age(m);
+      m.age += dt;
+      if (m.closeFrom != null && m.age > m.closeFrom) m.k = Math.max(0, m.k - dt / Math.max(0.05, m.closeLen));
       const gone = m.kind === 'swirl' ? m.age > m.life + P.SWIRL_UNWIND : m.k <= 0 || m.age > m.life;
       if (gone) { m.alive = false; this.marks.splice(i, 1); }
     }
@@ -335,7 +336,7 @@ export class PowerSky {
       if (c.follow) { const p = xyz(c.follow()); if (p) { c.at = p; c.lowAt = this._low(p); } }
       else if (c.drift) c.at = skyFromLowJS(q, c.lowAt, c.at);
       const u = unit(c.at), g = c.grow > 0 ? easeOut(c.age / c.grow) : 1;
-      const fade = Math.min(1, (c.life - c.age) / Math.max(0.5, P.CELL_FADE * c.life));
+      const fade = Math.min(1, (c.life - c.age) / c.fadeLen);
       const strength = Math.max(0, Math.min(1, g * 1.5, fade));
       // (it rises and widens as it grows: a mushroom's cap climbs on its stem)
       const r = c.radius * (P.CELL_WIDTH0 + (1 - P.CELL_WIDTH0) * g), top = c.base + Math.max(200, (c.top - c.base) * (0.25 + 0.75 * g));

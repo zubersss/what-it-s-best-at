@@ -92,8 +92,10 @@ sky.update(dt, clock, frame)   sky.clear()   sky.setWorld(world)   sky.partOut(o
   the 8 slots are the storms'). The march draws them near and far (it is turned on by them even
   under a clear sky), the atlas casts their exact shadows, the shells are cut round them. A cloud
   rises and widens over `grow` (a mushroom's cap climbs on its stem), turns its noise by `spin` (the
-  singularity's disc), drifts with the low wind or stands over what `follow` returns, and fades in
-  the last quarter of its life. No gap of the powers cuts a cloud a power made.
+  singularity's disc), drifts with the low wind or stands over what `follow` returns (or `moveTo`),
+  and fades in the last quarter of its life (ended early with `end(s)`, it fades from its present
+  strength over s). Four at most: a fifth takes the place of the one nearest its end, never one just
+  made (a mushroom's two halves are made together). No gap of the powers cuts a cloud a power made.
 - **Glows**: the two brightest at the eye go to the shaders each frame, from the camera.
 - **The governor's step 'power-sky'** (`SKY_SAVINGS` in `skySystem.js`): the three nearest holes and
   cuts alone, no lattice, no swirl, one glow. `live` while a mark or a second glow is alive;
