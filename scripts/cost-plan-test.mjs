@@ -90,7 +90,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} 
     trees: { def: null, shared: { uTreeOld: { value: 0 } } }, farForest: { def: null, shared: { uShadow: { value: { z: 0 } } }, setFraction() {} },
     sky: { hasPart: () => app.world.id === 'haven', partOut() {}, hasSaving: () => app.world.id === 'haven', live: () => false, setSaving() {} },
     // (the powers' row: only where they have done something; on the stand-in Haven they have)
-    powers: { get active() { return app.world.id === 'haven'; }, damage: { drawnAny: false }, partOut() {} },
+    powers: { get active() { return app.world.id === 'haven'; }, damage: { get drawnAny() { return app.world.id === 'haven'; } }, partOut() {} },
     rig: { setLatLon() {}, pos: { setLength() {} }, velocity: { set() {} }, mode: 'walk', standUp() {} } };
   const bench = { app, first: 'haven', names: { haven: ['ledge'] }, busy: false, goto() { app.world = { id: 'haven', radius: 250000 }; app.trees.def = {}; app.farForest.def = {}; } };
   const ct = new CostTest(bench);                     // (made on the Moon; its first act is to go to Haven's first view)

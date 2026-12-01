@@ -18,8 +18,8 @@ const THROWN = 40;                // trees in the air at once (the brief: 40 for
 // How much a tree's leaves fly off in a gust: a burst from its crown (life/leaves.js Kicked.burst).
 function leavesOff(ctx, t, vel, strength) {
   if (!ctx.leaves?.burst || !t) return;
-  const up = t.up || upOf(t.at), h = t.height || 10;
-  ctx.leaves.burst({ at: along(t.at, up, 0.7 * h), vel, strength, colour: t.leaf, crownH: h, outward: 0.3 * len(vel), count: Math.round(30 + 60 * strength) });
+  const h = t.height || 10;
+  ctx.leaves.burst({ at: t.at, vel, strength, crownH: 0.65 * h, crownR: t.crown, outward: 0.3 * len(vel) });
 }
 
 // ---- W1 Gale: a cone of wind from the hand along the aim
