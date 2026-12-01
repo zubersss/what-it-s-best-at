@@ -362,14 +362,15 @@ export class Singularity extends GravityAbility {
     if (this.field) this.field.alive = false;
     ctx.deform({ kind: 'crater', at: g, radius: rc, depth: s.craterDepthK * r, rim: 0.05 * rc });
     ctx.mark({ shape: 'disc', at: g, r: rc * 1.1, gone: 1, edge: Math.max(4, 0.05 * rc) });
-    ctx.mark({ shape: 'ring', at: g, r0: rc, r1: outer, lean: { mode: 'out', amount: 1 }, press: { mode: 'out', amount: 1, heal: 0 }, grow: outer / 900, edge: 8 });
+    ctx.mark({ shape: 'ring', at: g, r0: 0.5 * rc, r1: 1.1 * rc, burn: 0.35, edge: Math.max(6, 0.05 * rc) });
+    ctx.mark({ shape: 'ring', at: g, r0: rc, r1: outer, lean: { mode: 'out', amount: 1 }, press: { mode: 'out', amount: 1, heal: 0 }, gone: 0.3, grow: outer / 900, edge: 8 });
     this.push(this.at, outer, 60, 1);
     // what it still held flung out
     const trees = this.treesIn({ at: g, r: 1.15 * rc }, 60);
     this.enqueue(trees, (t) => { const o = norm(sub(t.at, g)), sp = 20 + 30 * rnd(); return { vel: add(o.map((x) => x * sp), up, 10 + 15 * rnd()), spin: [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5].map((x) => x * 4) }; });
     ctx.fx.ring({ at: g, up, radius: rc, width: Math.max(10, 0.03 * r), colour: WHITE_V, glow: 5, speed: 900, maxRadius: outer, life: 2.2 });
     ctx.fx.ring({ at: g, up, radius: rc * 0.8, width: Math.max(20, 0.08 * r), dust: true, speed: 450, maxRadius: outer * 1.1, life: 5 });
-    ctx.particles.burst({ kind: 'dust', at: g, shape: 'ring', radius: rc, count: 400, outward: 40 + 0.05 * r, upward: 12, size: [0.04 * rc, 0.15 * rc], life: [4, 8] });
+    ctx.particles.burst({ kind: 'dust', at: g, shape: 'ring', radius: rc, count: 700, outward: 40 + 0.05 * r, upward: 15, size: [0.1 * rc, 0.35 * rc], life: [6, 12], opacity: 0.85 });
     ctx.particles.burst({ kind: 'glint', at: this.at, count: 160, spread: 120, size: [1.2, 0.3], life: [0.4, 1.0], colour: [3, 2, 6] });
     this.throwRocks(g, up, rc, ROCKS_CAST, 25 + 0.03 * r);
     ctx.sky?.hole?.({ at: g, radius: 1.5 * r, life: 400, grow: 6 });
