@@ -12,6 +12,8 @@ import {
 
 const JADE = [0.62, 0.95, 0.82];
 const DUST = [0.3, 0.27, 0.21];
+// a place `h` m up from `p`
+const upAt = (p, h) => along(p, upOf(p), h);
 const GRASS = [0.2, 0.32, 0.1];
 const THROWN = 40;                // trees in the air at once (the brief: 40 for wind)
 // the low clouds' base over the sea at the traveller (m), or a fair guess without a sky
@@ -294,15 +296,18 @@ class Cyclone extends Ability {
   update(dt) {
     this.age += dt;
     const ctx = this.ctx, s = this.s, c = this.cast.charge, rNow = Math.min(s.r, this.speed * this.age), at = this.at;
+    // dust thrown up along the front ten times a second, as many as its length takes (a wall seen
+    // from 900 m up, not specks), and a second more where the front stops, rolling on
+    this.dustT += dt;
+    if (this.age < s.grow + 1 && this.dustT >= 0.1) {
+      this.dustT -= 0.1;
+      const after = this.age >= s.grow, n = Math.min(600, Math.round((0.25 + 0.35 * c) * rNow * (after ? 0.5 : 1)) + 12);
+      ctx.particles.burst({ kind: this.water ? 'spray' : 'dust', at, shape: 'ring', radius: rNow, outward: after ? 5 : 12 + 10 * c, upward: 4 + 5 * c, spread: 4, count: n, size: [3, 8 + 22 * c], life: [2.5, 5.5] });
+      if (!after && !this.water) ctx.particles.burst({ kind: 'leaf', at: upAt(at, 8), shape: 'ring', radius: rNow, outward: 15 + 10 * c, upward: 6, spread: 6, count: Math.round(0.4 * n), life: [3, 6] });
+    }
     if (this.age < s.grow) {
       // the wind races out with the ring
       ctx.gust({ at, radius: rNow + 0.15 * s.r, mode: 'out', speed: 30 + 30 * c });
-      // dust thrown up along the front, a few bursts a second
-      this.dustT += dt;
-      if (this.dustT >= 0.1) {
-        this.dustT -= 0.1;
-        ctx.particles.burst({ kind: this.water ? 'spray' : 'dust', at, shape: 'ring', radius: rNow, outward: 12 + 10 * c, upward: 4 + 4 * c, spread: 4, count: Math.round(24 + 50 * c), size: [2, 6 + 10 * c], life: [2, 4.5] });
-      }
       // trees thrown when the ring reaches them
       while (this.thrownN < this.toThrow.length && dist(this.toThrow[this.thrownN].at, at) <= rNow) {
         const t = this.toThrow[this.thrownN++], out = flat(sub(t.at, at), t.up) || anyFlat(t.up);
