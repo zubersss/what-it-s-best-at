@@ -33,8 +33,8 @@ ground asked within a budget, trees asked for once a stretch and thrown from a t
   the 80 nearest), a ring of light at the edge, a ring of dust racing out to 1.3 r, a flash; dust and
   sparks where swords strike (four bursts a frame at most), a shake each frame swords land.
 - **Heaven-Splitting Cleave** (`cleave`): a colossal sword (`fx.giantSword`, `swordHeight` long, 0.6
-  of the width wide) grows out of the light over the flier's shoulder over 1 s, tilted back, then
-  falls forward along the view's heading in 0.45 s. Where it lands: one `deform` cut from the aim
+  of the width wide, at least 12 m) rises out of the light at the start of the line, a little ahead
+  of the flier, over 1 s, tilted back, then falls forward along the view's heading in 0.45 s. Where it lands: one `deform` cut from the aim
   point along the great circle of the heading for `length` (width, depth), `mark` capsule r = width
   gone, `ctx.sky.cut` along the whole line through every layer (a vertical plane, life 600 s), a line
   of light across the sky over the line (`fx.skyLine`, `skyLine` wide, 2.5 km up, 90 s, fading over
@@ -47,8 +47,8 @@ ground asked within a budget, trees asked for once a stretch and thrown from a t
 - **Sword Domain** (`domain`): a dome of sword light (`fx.dome`) opens round the ground under the
   flier in 0.5 s, glints flicker over it, it fades over its last second (`life`). When open: one
   `deform` lattice (r, spacing, gash, gashDepth), `mark` lattice (gone 1) and disc (cut 0.2 m: trees
-  and grass cut to the root), the clouds above cut in a lattice (three `ctx.sky.cut` each way, 0.5 r
-  apart, life 300 s), the trees inside diced over the dome's life (up to 120, nearest first), a ring
+  and grass cut to the root), the clouds above cut in a lattice (`ctx.sky.lattice`, period r/4, bars r/40
+  wide, turned to the ground's lattice, life 300 s; six `ctx.sky.cut` where the sky has no lattice), the trees inside diced over the dome's life (up to 120, nearest first), a ring
   of light at its edge, a ring of dust racing out, dust over the disc, a flash, a ring on water. The
   pose is held while it lives.
 
@@ -88,9 +88,18 @@ away from the sea to the west), pitch -35. Small first (440 x 206), the full siz
   colossal sword rising out of the light at the start of the line), `cleave_2_strike` (1.9 s: fallen
   along the line, the light running on, the strip cleared), `cleave_3_after` (6 s: the canyon).
 - Sword Domain, charge 0.35 (r 820 m, gashes 5 m wide and 19 m deep every 22 m), 210 m over the
-  wood (700 m over the sea), pitch -30, the eye inside the dome: (to come at full size; the small
-  check showed the ground inside diced into blocks, the dome's lattice overhead, a lake inside cut too).
-- From the air, 2.6 km over the sea, pitch -30, full charge: (to come).
+  wood (700 m over the sea), pitch -30, the eye inside the dome: `domain_1_open` (0.4 s: the dome's
+  lattice overhead, the wood still standing), `domain_2_strike` (1.6 s: the wood gone, the ground
+  diced into blocks as far as the dome reaches, a lake inside cut too), `domain_3_after` (4.5 s: the
+  dome gone, the diced ground and the wood beyond its edge).
+- From the air, 2.6 km over the sea, heading 100, pitch -30: `cleave_air_charge015` and
+  `cleave_air_charge1` (4 s after, a tap against full charge: a thin line against a canyon cut into
+  the ridge ahead, the far part under the clouds), `myriad_air` (full charge, 7 s: the swords' dome of
+  light standing over the land), `qi_air` (full charge, 6 s).
+
+The full-size set was taken from a frozen build (b4) made before the review fixes of 98fce17
+(cool-downs a slot, debris in the eye's slice, the damage map's wide window fading at 6.5-7.5 km);
+nothing in sword.js depends on them, and the merged branch builds and passes with them.
 
 What the pictures changed:
 - The cleave's colossal sword first rose over the flier's own shoulder: the eye was inside its glow
