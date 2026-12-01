@@ -10,6 +10,12 @@
 //   up(code)    it was let go (the powers cast on this)
 //   lost(code)  it was taken away without being let go (the window lost focus, the pointer lock
 //               was lost, a touch was cancelled by the browser): nothing is to be done for it
+
+// The keys pressed with the slow key (left Ctrl) held that would otherwise run a shortcut of the
+// browser: R (the next power; Shift+R the one before) and the moves (A, S, D, Q, E) and the slots
+// (C, V). (W is among the moves, but Ctrl+W is one the browser keeps.)
+const SLOW_GUARD = new Set(['KeyR', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'KeyV']);
+
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
@@ -27,6 +33,11 @@ export class Input {
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Slash'].includes(e.code)) e.preventDefault();
+      // (left Ctrl is the game's slow key: a key of the game pressed with it held is the game's, not
+      // the browser's shortcut. R is the next power, and Ctrl+R reloaded the page: the session gone;
+      // moving slowly, S and D opened the save and bookmark dialogs. The right Ctrl stays the
+      // browser's. Ctrl+W, T and N the browser keeps for itself: nothing on a page can stop them.)
+      if (e.ctrlKey && this.keys.has('ControlLeft') && SLOW_GUARD.has(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.virtualUp(e.code));
     // (alt-tab with a key held: no let-go will ever come, and none is made up)

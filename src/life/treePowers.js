@@ -20,6 +20,12 @@ import { GUST_UNIFORMS, GUSTS } from '../powers/gusts.js';
 
 // The most a tree is turned (rad): laid over by the map (its crown resting on the ground), and in all.
 export const LEAN_MAX = 1.42, TILT_MAX = 1.45;
+// A tree stands whole while it is cut no lower than this share of its height (0.9 of its pictures'
+// top, which stand 1.1 of its height: the far forest's rule) and laid over by less than 0.6 rad:
+// only such a tree has a crown's top and a solid make, near and far (treeStands below). Two rules
+// once (0.85 of its height near, 0.99 far): a tree cut in between was a solid inside the 240 m line
+// and its pictures beyond it.
+export const STAND_CUT = 0.99, STAND_LEAN = 0.6;
 // A burnt tree's bark and twigs, and leaves scorched at a fire's edge (colours as the species' are given).
 export const CHAR = [0.03, 0.026, 0.024], SCORCH = [0.13, 0.06, 0.018];
 
@@ -29,8 +35,11 @@ export const EMBER_GLSL = /* glsl */`
 vec3 emberColour(float e) { return vec3(1.0, 0.32, 0.07) * (0.09 * e); }`;
 
 export const TREE_POWER_GLSL = /* glsl */`
-uniform vec4 uPowerTrees;      // x: 1 the near trees bend in the powers' winds, y: 1 the far trees do (the governor's power-trees), z: 1 burnt wood glows while hot, w: unused
+uniform vec4 uPowerTrees;      // x: 1 the near trees read the powers' winds, w: 1 they read the damage map (each only on a frame something of the powers comes within their reach: Trees._powersRead); y: 1 the far trees bend in the winds (the governor's power-trees), z: 1 burnt wood glows while hot
 ${EMBER_GLSL}
+// whether a tree stands whole (cut: m up the tree, -1 none; h: its height; lean: its turn laid over):
+// only such a tree has a crown's top and a solid make (near and far: the one rule, STAND_CUT)
+bool treeStands(float cut, float h, vec3 lean) { return (cut < 0.0 || cut > ${STAND_CUT.toFixed(3)} * h) && dot(lean, lean) < ${(STAND_LEAN * STAND_LEAN).toFixed(3)}; }
 // v turned about the axis up x t by |t| radians: t lies along the ground, toward where the top goes
 vec3 tiltTurn(vec3 v, vec3 t, vec3 up) {
   float a = length(t);
@@ -84,6 +93,27 @@ const fract = (x) => x - Math.floor(x);
 export const treeCharJS = (b, own) => { const t = 0.2 + 0.35 * fract(own * 7.31); return smooth(t, t + 0.15, b); };
 export const treeGoneJS = (g, own) => (g >= 0.3 + 0.4 * fract(own * 13.13) ? 1 : 0);
 export const gustBendJS = (v) => 1.3 * (1 - Math.exp(-v * v / 1225));
+export const treeStandsJS = (cut, h, lean) => (cut < 0 || cut > STAND_CUT * h) && (lean ? lean[0] * lean[0] + lean[1] * lean[1] + lean[2] * lean[2] : 0) < STAND_LEAN * STAND_LEAN;
+// leanTilt's twin: b the damage map's sample at the foot ({ leanE, leanN, lean }: powers/damageMap.js,
+// sample), E and N the map's plane axes (its E, N), up the place's up, own the tree's own number ->
+// out [x, y, z], the turn that lays the tree over (as tiltTurn takes it; 0 when it stands)
+export function leanTiltJS(b, E, N, up, own, out = [0, 0, 0]) {
+  out[0] = out[1] = out[2] = 0;
+  if (!(b.lean >= 0.003)) return out;
+  let dx = b.leanE * E[0] + b.leanN * N[0], dy = b.leanE * E[1] + b.leanN * N[1], dz = b.leanE * E[2] + b.leanN * N[2];
+  const l0 = Math.hypot(dx, dy, dz);
+  if (!(l0 > 1e-3)) return out;
+  dx /= l0; dy /= l0; dz /= l0;
+  const du = dx * up[0] + dy * up[1] + dz * up[2]; dx -= up[0] * du; dy -= up[1] * du; dz -= up[2] * du;
+  const l = Math.hypot(dx, dy, dz);
+  if (l < 0.1) return out;
+  dx /= l; dy /= l; dz /= l;
+  const tw = (fract(own * 5.17) - 0.5) * 0.35, c = Math.cos(tw), s = Math.sin(tw);
+  const cx = up[1] * dz - up[2] * dy, cy = up[2] * dx - up[0] * dz, cz = up[0] * dy - up[1] * dx;
+  const k = Math.min(1, b.lean * (0.9 + 0.2 * fract(own * 3.71))) * Number(LEAN_MAX.toFixed(2));
+  out[0] = (dx * c + cx * s) * k; out[1] = (dy * c + cy * s) * k; out[2] = (dz * c + cz * s) * k;
+  return out;
+}
 // lean, gust: [x, y, z] (turns, life/treePowers.js tiltAt); k: how far up the tree
 export function tiltAtJS(lean, gust, k, out = [0, 0, 0]) {
   const kk = Math.min(1, Math.max(0, k));
@@ -131,40 +161,52 @@ export const treeReachTurned = (b, h, crown, W, upright) => Math.max(upright, Ma
 // ---- the trees taken out one by one (uprooted, thrown) -----------------------------------------
 // A world's record of the sites whose tree is gone, by its foot (planet m): the lists and the far
 // tiles leave them out whenever they are made again (a tree is worked out again from the rule each
-// time it is asked for, and would come back standing). A spatial hash: cells of 16 m, a foot found
-// within half a metre (sites are at least 2.1 m apart).
+// time it is asked for, and would come back standing). A site is kept by its DIRECTION from the
+// world's middle (its foot carried to the radius R along it): a power that reshapes the ground there
+// puts the same site back on the new ground, metres higher or lower, and by its foot in space the
+// record lost it (a fireball's thrown trees stood again, charred, in its crater). A spatial hash:
+// cells of 16 m, a site found within half a metre along the ground (sites are at least 2.1 m apart).
 const CELL = 16;
 const cellOf = (i, j, k) => (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
-const cellKey = (x, y, z) => cellOf(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL));
 // (and cells of 512 m, for "is anything near here at all": a block or a tile asks before its trees do)
 const COARSE = 512;
 export class SiteSet {
-  constructor() { this.cells = new Map(); this.coarse = new Set(); this.size = 0; this.serial = 0; this.lo = [Infinity, Infinity, Infinity]; this.hi = [-Infinity, -Infinity, -Infinity]; }
+  // R: the radius the sites are measured at (m; the world's: 0 takes the first site's)
+  constructor(R = 0) { this.R = R; this.cells = new Map(); this.coarse = new Set(); this.size = 0; this.serial = 0; this.lo = [Infinity, Infinity, Infinity]; this.hi = [-Infinity, -Infinity, -Infinity]; }
+  // (how far along its direction a place is carried to lie at R)
+  _k(x, y, z) { return this.R / (Math.sqrt(x * x + y * y + z * z) || 1); }
   add(p) {
+    if (!this.R) this.R = Math.hypot(p[0], p[1], p[2]) || 1;
     if (this.has(p[0], p[1], p[2])) return false;
-    const k = cellKey(p[0], p[1], p[2]);
-    let c = this.cells.get(k); if (!c) this.cells.set(k, c = []);
-    c.push(p[0], p[1], p[2]); this.size++; this.serial++;
-    this.coarse.add(cellOf(Math.floor(p[0] / COARSE), Math.floor(p[1] / COARSE), Math.floor(p[2] / COARSE)));
-    for (let i = 0; i < 3; i++) { this.lo[i] = Math.min(this.lo[i], p[i]); this.hi[i] = Math.max(this.hi[i], p[i]); }
+    const k = this._k(p[0], p[1], p[2]), x = p[0] * k, y = p[1] * k, z = p[2] * k;
+    const key = cellOf(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL));
+    let c = this.cells.get(key); if (!c) this.cells.set(key, c = []);
+    c.push(x, y, z); this.size++; this.serial++;
+    this.coarse.add(cellOf(Math.floor(x / COARSE), Math.floor(y / COARSE), Math.floor(z / COARSE)));
+    this.lo[0] = Math.min(this.lo[0], x); this.lo[1] = Math.min(this.lo[1], y); this.lo[2] = Math.min(this.lo[2], z);
+    this.hi[0] = Math.max(this.hi[0], x); this.hi[1] = Math.max(this.hi[1], y); this.hi[2] = Math.max(this.hi[2], z);
     return true;
   }
-  has(x, y, z) {
+  has(x0, y0, z0) {
     if (!this.size) return false;
+    const k = this._k(x0, y0, z0), x = x0 * k, y = y0 * k, z = z0 * k;
     // (every cell within the half metre: a foot just over a cell's edge is found from either side)
-    const x0 = Math.floor((x - 0.5) / CELL), x1 = Math.floor((x + 0.5) / CELL), y0 = Math.floor((y - 0.5) / CELL), y1 = Math.floor((y + 0.5) / CELL), z0 = Math.floor((z - 0.5) / CELL), z1 = Math.floor((z + 0.5) / CELL);
-    for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (let k = z0; k <= z1; k++) {
-      const c = this.cells.get(cellOf(i, j, k));
+    const x1 = Math.floor((x - 0.5) / CELL), x2 = Math.floor((x + 0.5) / CELL), y1 = Math.floor((y - 0.5) / CELL), y2 = Math.floor((y + 0.5) / CELL), z1 = Math.floor((z - 0.5) / CELL), z2 = Math.floor((z + 0.5) / CELL);
+    for (let i = x1; i <= x2; i++) for (let j = y1; j <= y2; j++) for (let q = z1; q <= z2; q++) {
+      const c = this.cells.get(cellOf(i, j, q));
       if (!c) continue;
-      for (let q = 0; q < c.length; q += 3) if ((c[q] - x) ** 2 + (c[q + 1] - y) ** 2 + (c[q + 2] - z) ** 2 < 0.25) return true;
+      for (let n = 0; n < c.length; n += 3) if ((c[n] - x) ** 2 + (c[n + 1] - y) ** 2 + (c[n + 2] - z) ** 2 < 0.25) return true;
     }
     return false;
   }
-  // whether anything in it can lie within r of a point (box tests, for skipping a block or a tile whole)
-  near(x, y, z, r) {
-    if (!(this.size > 0 && x > this.lo[0] - r && x < this.hi[0] + r && y > this.lo[1] - r && y < this.hi[1] + r && z > this.lo[2] - r && z < this.hi[2] + r)) return false;
-    const x0 = Math.floor((x - r) / COARSE), x1 = Math.floor((x + r) / COARSE), y0 = Math.floor((y - r) / COARSE), y1 = Math.floor((y + r) / COARSE), z0 = Math.floor((z - r) / COARSE), z1 = Math.floor((z + r) / COARSE);
-    for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (let k = z0; k <= z1; k++) if (this.coarse.has(cellOf(i, j, k))) return true;
+  // whether anything in it can lie within r (m along the ground) of a place (box tests, for skipping a
+  // block or a tile whole; the place carried to R as the sites are, r with a margin for the carry)
+  near(x0, y0, z0, r0) {
+    if (!(this.size > 0)) return false;
+    const k = this._k(x0, y0, z0), x = x0 * k, y = y0 * k, z = z0 * k, r = r0 * Math.max(1, k) * 1.02 + 1;
+    if (!(x > this.lo[0] - r && x < this.hi[0] + r && y > this.lo[1] - r && y < this.hi[1] + r && z > this.lo[2] - r && z < this.hi[2] + r)) return false;
+    const x1 = Math.floor((x - r) / COARSE), x2 = Math.floor((x + r) / COARSE), y1 = Math.floor((y - r) / COARSE), y2 = Math.floor((y + r) / COARSE), z1 = Math.floor((z - r) / COARSE), z2 = Math.floor((z + r) / COARSE);
+    for (let i = x1; i <= x2; i++) for (let j = y1; j <= y2; j++) for (let q = z1; q <= z2; q++) if (this.coarse.has(cellOf(i, j, q))) return true;
     return false;
   }
   clear() { this.cells.clear(); this.coarse.clear(); this.size = 0; this.serial++; this.lo = [Infinity, Infinity, Infinity]; this.hi = [-Infinity, -Infinity, -Infinity]; }

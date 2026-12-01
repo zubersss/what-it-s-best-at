@@ -265,13 +265,13 @@ ${TREE_POWER_GLSL}
         // (bare, charred, out of flower, its embers glowing while hot), laid over (turned about its
         // foot, to lying on the ground: then a low shape, its crown's top and solid not drawn), cut
         // (its pictures end at the cut, their picture cut with them), bent. Only in a tile they reach.
-        vec3 tLean = vec3(0.0), tGust = vec3(0.0); float tBurn = 0.0, tChar = 0.0, tGlow = 0.0, tCut = 1.0;
+        vec3 tLean = vec3(0.0), tGust = vec3(0.0); float tBurn = 0.0, tChar = 0.0, tGlow = 0.0, tCut = 1.0, tCutM = -1.0;
         if (uTileDmg > 0.5) {
           float own0 = fract(iB0.w);
           vec4 da = dmgA(foot);
           if (treeGone(da.y, own0) > 0.5) NONE
           tBurn = da.x; tChar = treeChar(da.x, own0); tGlow = emberOf(da.z, tChar);
-          if (da.w >= 0.0) tCut = clamp(da.w / max(iA.w * uRoseGeo[int(iB0.z + 0.5)].w, 0.1), 0.0, 1.0);
+          if (da.w >= 0.0) { tCut = clamp(da.w / max(iA.w * uRoseGeo[int(iB0.z + 0.5)].w, 0.1), 0.0, 1.0); tCutM = da.w; }
           if (tChar > 0.0) iB.w = max(floor(iB0.w), floor(tChar * 255.0)) + own0;
           if (tChar > 0.3 && iC0.w >= 256.0) iC.w = iC0.w - 256.0;
           tLean = leanTilt(dmgB(foot), uTileUp, own0);
@@ -279,7 +279,9 @@ ${TREE_POWER_GLSL}
           // (how steeply it is looked down at: against its own up, laid over)
           if (dot(tLean, tLean) > 1e-6) { vec3 tUp = tiltTurn(uTileUp, tLean, uTileUp); down = dot(-normalize(foot + tUp * (iA.w * 0.7)), tUp); }
         }
-        bool upright = tCut > 0.9 && dot(tLean, tLean) < 0.36;
+        // (standing whole: the near trees' rule, life/treePowers.js treeStands, so that a tree is the
+        // same make on both sides of the 240 m line)
+        bool upright = treeStands(tCutM, iA.w, tLean);
         float pz = 1.0 - tCut * (1.0 - position.z);          // (the pictures' height, and their picture, end at the cut)
         // Looked down on, a far tree is a solid crown (farTreeForm.js, SOLID0 to SOLID1 of the
         // angle from the eye's place; not a bare tree, whose pictures are its boughs; out to

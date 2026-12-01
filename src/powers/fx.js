@@ -951,8 +951,13 @@ export class PowerFx {
       this.markPos = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
       this.markAttr = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('position', this.markPos); geo.setAttribute('aMk', this.markAttr);
-      const idx = new Uint16Array(MARK_POINTS * 6);
-      geo.setIndex(new THREE.BufferAttribute(idx, 1).setUsage(THREE.DynamicDrawUsage));
+      // (the strips between the outline's points: the same for every outline, filled once. The upload
+      // stand-in hands over a geometry's attributes and not its index, which three sends at the draw
+      // itself, inside the picture: flagged at each new outline, it went up almost every frame of a
+      // charge. A shorter outline draws fewer of them, by the draw range.)
+      const idx = new Uint16Array((MARK_POINTS - 1) * 6);
+      for (let k = 0; k < MARK_POINTS - 1; k++) { const a = 2 * k, o = k * 6; idx[o] = a; idx[o + 1] = a + 2; idx[o + 2] = a + 3; idx[o + 3] = a; idx[o + 4] = a + 3; idx[o + 5] = a + 1; }
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
       geo.setDrawRange(0, 0);
       this.markGeo = geo;
       const mu = { uMkRel: { value: new THREE.Vector3() }, uMkCol: { value: new THREE.Vector4() } };
@@ -1371,7 +1376,7 @@ export class PowerFx {
   }
   // the outline draped on the ground, as a band in the ground's plane a few pixels wide
   _markBuild(pts, anchor, wl) {
-    const n = pts.length, P = this.markPos.array, M = this.markAttr.array, I = this.markGeo.index.array;
+    const n = pts.length, P = this.markPos.array, M = this.markAttr.array;
     this.markAnchor = v3(anchor);
     const g = [], cam = this.cam;
     for (let k = 0; k < n; k++) {
@@ -1392,9 +1397,9 @@ export class PowerFx {
         M[o] = sd; M[o + 1] = k / Math.max(1, n - 1); M[o + 2] = 0;
       }
     }
-    for (let k = 0; k < n - 1; k++) { const a = 2 * k, o = k * 6; I[o] = a; I[o + 1] = a + 2; I[o + 2] = a + 3; I[o + 3] = a; I[o + 4] = a + 3; I[o + 5] = a + 1; }
+    // (the strips between the points are the index filled once: only the draw range changes)
     this.markGeo.setDrawRange(0, Math.max(0, n - 1) * 6);
-    for (const a of [this.markPos, this.markAttr, this.markGeo.index]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * 6); a.needsUpdate = true; }
+    for (const a of [this.markPos, this.markAttr]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * 6); a.needsUpdate = true; }
     markUpload();
   }
 

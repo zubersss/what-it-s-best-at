@@ -8,8 +8,12 @@
 //  3. clearing and the clock starting again leave no particle alive (no ghost flares up);
 //  4. the anchor moving 100 km keeps every particle in flight where it was;
 //  5. emitters keep their rate; the governor's share thins;
-//  6. the look: every kind covers something at its middle and nothing outside its quad.
-//   node scripts/particles-test.mjs [--break decay|ring|ghost|anchor|streak]
+//  6. the look: every kind covers something at its middle and nothing outside its quad;
+//  7. what goes to the GPU: the anchor's move hands over every particle it moved, whatever burst
+//     follows in the same frame; clear() hands the lives over whole, and nothing when nothing lives;
+//  8. the height over the ground under a burst, in 32 bits (the shader's own text) on Earth, Mars and
+//     Haven: no two numbers of a planet's size taken from each other (a fade a quarter of a metre wide).
+//   node scripts/particles-test.mjs [--break decay|ring|ghost|anchor|streak|height]
 import * as THREE from 'three';
 import { runGlsl } from './lib/glslRun.mjs';
 import {
@@ -127,6 +131,8 @@ check(ghost === 0, `no particle of before comes back to life as the new clock pa
 // ---- 4. the anchor moves with the bursts, what flies stays where it is
 parts.clear(); parts.update(0, rig, 0);
 parts.burst({ kind: 'smoke', at, count: 10, seed: 3, life: [9, 9] });
+handed(lit); handed(glow);                       // (handed over, as the frame's upload does)
+const ver0 = [lit.attrs.iA.version, lit.attrs.iE.version];
 const s0 = 0, worldOf = (i) => [parts.anchor[0] + lit.attrs.iA.array[i * 4], parts.anchor[1] + lit.attrs.iA.array[i * 4 + 1], parts.anchor[2] + lit.attrs.iA.array[i * 4 + 2]];
 const w0 = worldOf(s0);
 if (brk === 'anchor') parts._setAnchor = function (a) { this.anchor[0] = a[0]; this.anchor[1] = a[1]; this.anchor[2] = a[2]; this.anchorR = Math.hypot(...a); this.anchored = true; };
@@ -134,6 +140,27 @@ parts.burst({ kind: 'smoke', at: [R * Math.cos(0.5), R * Math.sin(0.5), 0], coun
 const w1 = worldOf(s0);
 check(Math.hypot(parts.anchor[0] - at[0], parts.anchor[1] - at[1]) > 1e5 && Math.hypot(w1[0] - w0[0], w1[1] - w0[1], w1[2] - w0[2]) < 0.05,
   `a burst 120 km away moves the anchor there; a particle in flight stays where it was (moved ${Math.hypot(w1[0] - w0[0], w1[1] - w0[1], w1[2] - w0[2]).toFixed(3)} m)`);
+// ---- 7. ... and what it moved goes to the GPU: the burst that moved the anchor adds its own stretch
+// after the move (three uploads only the listed stretches when any are listed: with the move's list
+// cleared and the burst's stretch alone in it, every older particle stayed 100 km off on the GPU)
+const span = (a) => { const r = a.updateRanges.map((x) => [x.start, x.start + x.count]).sort((p, q) => p[0] - q[0]); let end = 0; for (const [s, e] of r) { if (s > end) return end; end = Math.max(end, e); } return end; };
+const whole = (a, v, n) => a.version > v && (a.updateRanges.length === 0 || span(a) >= n);
+check(whole(lit.attrs.iA, ver0[0], lit.used * 4) && whole(lit.attrs.iE, ver0[1], lit.used * 4),
+  `the anchor's move hands over every particle it moved, the burst after it merged in (iA up to ${span(lit.attrs.iA)} of ${lit.used * 4} floats: ${JSON.stringify(lit.attrs.iA.updateRanges.slice(0, 3))})`);
+// (an emitter left behind at the old place: the anchor goes back the same frame, and both bursts are handed over)
+parts.burst({ kind: 'smoke', at, count: 10 });
+check(whole(lit.attrs.iA, ver0[0], lit.used * 4) && whole(lit.attrs.iE, ver0[1], lit.used * 4), `... and when it moves back in the same frame (iA up to ${span(lit.attrs.iA)} of ${lit.used * 4})`);
+// clear() while things live: every life handed over, a burst before the flush merged in
+handed(lit); handed(glow);
+const verB = lit.attrs.iB.version;
+parts.clear();
+parts.burst({ kind: 'smoke', at, count: 5 });
+check(whole(lit.attrs.iB, verB, lit.used * 4), `clear() hands every life over, a burst after it in the same frame merged in (iB up to ${span(lit.attrs.iB)} of ${lit.used * 4})`);
+// clear() with nothing alive hands nothing over again (a clear asked every frame costs nothing)
+parts.clear(); parts.update(0, rig, 0); handed(lit); handed(glow);
+const verC = [lit.attrs.iB.version, glow.attrs.iB.version];
+parts.clear(); parts.clear(); parts.update(1 / 30, rig, 0);
+check(lit.attrs.iB.version === verC[0] && glow.attrs.iB.version === verC[1], `clear() with nothing alive hands nothing over (iB versions ${verC} -> ${lit.attrs.iB.version},${glow.attrs.iB.version})`);
 
 // ---- 5. emitters and the governor's share
 parts.clear(); parts.update(0, rig, 0);
@@ -161,6 +188,33 @@ for (const kind of KINDS) {
   if (!(mid > 0.01) || out !== 0) bad.push(`${kind} (${mid.toFixed(3)} in the middle, ${out} outside)`);
 }
 check(bad.length === 0, `every kind shows at its middle and nothing outside its quad${bad.length ? ': ' + bad.join('; ') : ''}`);
+
+// ---- 8. the height over the ground under a burst, in 32 bits (the vertex shader's own text)
+{
+  let text = PARTICLE_MOTION_GLSL;
+  if (brk === 'height') text = text.replace(/float pHeight\(vec4 a, vec3 p, float g\) \{[^}]*\}/, 'float pHeight(vec4 a, vec3 p, float g) { return length(a.xyz + p) - (a.w + g); }');
+  const Hf = runGlsl(text).fn, f = Math.fround;
+  if (!Hf.pHeight) check(false, 'the motion text has no pHeight (the height over the ground under a burst)');
+  const rows = [];
+  let bad = 0;
+  for (const [world, Rw] of (Hf.pHeight ? [['Earth', 6371000], ['Mars', 3389500], ['Haven', 250000]] : [])) {
+    const l = Math.hypot(0.31, -0.52, 0.795), up = [0.31 / l, -0.52 / l, 0.795 / l];
+    const el = Math.hypot(up[0], up[1]), east = [-up[1] / el, up[0] / el, 0], north = [up[1] * east[2] - up[2] * east[1], up[2] * east[0] - up[0] * east[2], up[0] * east[1] - up[1] * east[0]];
+    const A = up.map((x) => x * (Rw + 812.37)), AR = Math.hypot(...A), gh = 805.21, g = Rw + gh - AR;
+    let worst = 0;
+    // (a puff drifting through the lowest metre and a half: by the burst, and 3 km off)
+    for (const off of [0, 3000]) for (let k = 0; k <= 600; k++) {
+      const x = off + 0.037 * k, y = 0.011 * k, z = -0.5 + 1.5 * k / 600;
+      const p = [0, 1, 2].map((j) => east[j] * x + north[j] * y + up[j] * (z + gh - 812.37));
+      const truth = Math.hypot(A[0] + p[0], A[1] + p[1], A[2] + p[2]) - (Rw + gh);
+      const got = Hf.pHeight([f(A[0]), f(A[1]), f(A[2]), f(AR)], p.map(f), f(g));
+      worst = Math.max(worst, Math.abs(got - truth));
+    }
+    rows.push(`${world} ${(worst * 100).toFixed(2)} cm`);
+    if (!(worst < 0.02)) bad++;
+  }
+  check(bad === 0, `the height over the ground under a burst, in 32 bits, within 2 cm on every world (${rows.join(', ')})`);
+}
 
 console.log(failed ? `\n${failed} FAILED` : '\nparticles: the closed form, the ring and the look hold');
 process.exit(failed ? 1 : 0);

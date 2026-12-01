@@ -71,6 +71,16 @@ float pDecay(float k, float t) {
 // where a particle is t s after its birth: thrown at v0 from x0, relaxing at k toward u
 vec3 pMotion(vec3 x0, vec3 v0, vec3 u, float k, float t) { return x0 + u * t + (v0 - u) * pDecay(k, t); }
 vec3 pVelocity(vec3 v0, vec3 u, float k, float t) { return u + (v0 - u) * exp(-k * t); }
+// How high a place p (m from the anchor) stands over the ground under its burst. a: the anchor from the
+// world's middle (xyz) and its distance from it (w); g: the ground's distance from the middle less the
+// anchor's (m, small: worked out in doubles on the CPU). The radius changes from the anchor's to the
+// place's by (|a + p|^2 - |a|^2) / (|a + p| + |a|), worked out as (2 a.p + p.p) / (|a + p| + |a|): no two
+// numbers of a planet's size are taken from each other. (In 32 bits a radius of 6 371 km is a multiple
+// of half a metre, and the ground's fade under a puff is a quarter of a metre to half a metre wide: on
+// Earth and Mars every spark and chip near the ground blinked as it moved.)
+float pHeight(vec4 a, vec3 p, float g) {
+  return (2.0 * dot(a.xyz, p) + dot(p, p)) / max(length(a.xyz + p) + a.w, 1.0) - g;
+}
 // How a particle's radius goes from its birth size to its death size (puffs swell fast, then slowly).
 float pSizeCurve(float kind, float age) {
   if (kind > 0.5 && kind < 1.5 || kind > 3.5 && kind < 5.5) return 1.0 - (1.0 - age) * (1.0 - age);
@@ -250,9 +260,8 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   vA = vec4(position.xy, cover * iD.w, seed);
   // the ground under its burst: how high its middle is over it, and how that goes across the quad
-  vec3 pp = uAnchorPos.xyz + p;
-  vec3 upP = normalize(pp);
-  vH = vec3(length(pp) - (uAnchorPos.w + iE.w), dot(ax, upP) * lenX, dot(ay, upP) * lenY);
+  vec3 upP = normalize(uAnchorPos.xyz + p);
+  vH = vec3(pHeight(uAnchorPos, p, iE.w), dot(ax, upP) * lenX, dot(ay, upP) * lenY);
   vec3 T = vec3(1.0), L0 = vec3(0.0), Lg = vec3(0.0);
   vec2 suv = gl_Position.xy / max(abs(gl_Position.w), 1e-6) * 0.5 + 0.5;
   bool inAir = length(uCamPlanetPos) * 0.001 <= uRTop;
@@ -365,11 +374,13 @@ class Pool {
     }
     this.geo.instanceCount = this.used;
   }
-  // every slot dead (one whole upload of the lives)
+  // every slot dead (one upload of the lives: the slots ever written, [0, used), as one stretch, so that
+  // a burst before the next upload adds its own to it; with the list left empty for "the whole
+  // buffer", that burst's stretch alone went up and the old lives stayed on the GPU)
   kill() {
     const B = this.attrs.iB;
-    for (let i = 0; i < this.n; i++) B.array[i * FLOATS + 3] = 0;
-    B.clearUpdateRanges(); B.needsUpdate = true;
+    for (let i = 0; i < this.used; i++) B.array[i * FLOATS + 3] = 0;
+    if (this.used > 0) { B.clearUpdateRanges(); B.addUpdateRange(0, this.used * FLOATS); B.needsUpdate = true; }
     this.lastDeath = -Infinity;
   }
 }
@@ -490,9 +501,16 @@ export class Particles {
     if (!shift) return;
     const sx = at[0] - ox, sy = at[1] - oy, sz = at[2] - oz, sR = this.anchorR - oR;
     for (const p of this.pools) {
+      // (a pool with nothing alive keeps its dead as they are: they are never drawn again, and the
+      // clock's new start kills them)
+      if (!(this.clock < p.lastDeath) || p.used <= 0) continue;
       const A = p.attrs.iA.array, E = p.attrs.iE.array;
       for (let i = 0; i < p.used; i++) { const o = i * FLOATS; A[o] -= sx; A[o + 1] -= sy; A[o + 2] -= sz; if (E[o + 3] > NO_GROUND / 2) E[o + 3] -= sR; }
-      for (const name of ['iA', 'iE']) { p.attrs[name].clearUpdateRanges(); p.attrs[name].needsUpdate = true; }
+      // (what was written, as one stretch: the burst that moved the anchor adds its own stretch after
+      // this, and three merges it in. With the list cleared for "the whole buffer", three took the
+      // burst's stretch for the whole of it, and every older particle of the pool was drawn where the
+      // old anchor would put it, 100 km off.)
+      for (const name of ['iA', 'iE']) { const a = p.attrs[name]; a.clearUpdateRanges(); a.addUpdateRange(0, p.used * FLOATS); a.needsUpdate = true; }
     }
     markUpload();
   }
@@ -685,11 +703,15 @@ export class Particles {
   // The governor: new bursts throw this share of their particles (the lit ones a little more opaque).
   setShare(f) { this.share = Math.max(0.1, Math.min(1, f)); }
   clear() {
-    for (const p of this.pools) { p.kill(); p.next = 0; p.mesh.visible = false; }
+    const live = this.clock < Math.max(this.lit.lastDeath, this.glow.lastDeath);
+    for (const p of this.pools) p.mesh.visible = false;
     for (const h of this.emitters) h.alive = false;
     this.emitters.length = 0;
     this.groundCache.clear();
     this.anchored = false;
+    // (nothing alive: nothing to kill and nothing to hand over again; a clear asked every frame costs nothing)
+    if (!live) return;
+    for (const p of this.pools) { p.kill(); p.next = 0; }
     markUpload();
   }
   stats() { return { alive: this.alive, emitters: this.emitters.length, written: this.written, share: this.share }; }

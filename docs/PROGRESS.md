@@ -61,6 +61,30 @@ foliage) stay where they stopped; none of them was restarted.
   Crush pictured (`docs/shots/powers/gravity/` on its branch: the wood gone in a disc, bare earth;
   notes sent: the bowl's depth, the ring of fallen timber, dust); the sword has its four, Myriad
   Swords pictured; wind and fire built, tests passing, first casts being aimed.
+- **Wind and fire merged** (c5010f6, its eight abilities and the screenshot cast's wait for the
+  scene: at frame 2 a cast struck a lake's bed under water not yet streamed and found no trees).
+- **The cold review of phase A** (six reviewers, a sceptic a finding; 45 findings, 30 confirmed,
+  about 26 once twice-found ones are counted once) and **its fixes** (four fixers on separate
+  files, then here): Ctrl with R, A, S, D, Q, E, C or V no longer runs the browser's shortcut
+  (Ctrl+R reloaded the page); a second press goes only to a live cast of the same ability (the
+  uplift's island was thrown by another power's button); cool-downs belong to each ability, not
+  the button; a held ability's pose follows the aim; builds of one patch can no longer land out of
+  order; far shadows are no longer re-baked for a change that cannot reach them; the damage map:
+  made at start-up and blanked on the GPU (no 16 MB upload at the first mark), windows that wrap
+  round and move by whole tiles (only the incoming strip goes up), tiles coming into the fine
+  window filled from the wide one, the plane chosen again over several frames, the wide window
+  fading out in a circle at 6.5 to 7.5 km instead of a ruler line; a gale's pressed grass rises
+  again as it should; removed trees no longer come back after 2 m of travel; a removed tree is
+  remembered by its place on the ground, not its height; a tree cut or laid over beyond 60 m is
+  still drawn; thrown trees uploaded between frames, keep their burn; trees, grass and rocks read
+  the damage map only when a mark or gust is within their reach; particles no longer drawn 100 km
+  off the frame their anchor moves, their height over the ground without float32 cancellation;
+  debris drawn in the eye's slice, resting on its true shape, woken only by a change near it; the
+  eye's slice reaches the terrain's near plane; being carried beside a body no longer clears the
+  powers each frame. All 60+ Node checks pass, the build passes.
+- **Known from the fixers, not done**: Ctrl+W (left Ctrl held while pressing W to move slowly)
+  closes the tab and no page can stop it (only `navigator.keyboard.lock()` in full screen); thrown
+  trees have no eye-slice draw yet; a thrown tree cut at a height moves as a full-height body.
 
 ### Sent 2026-11-30: "a link to everything done so far merged at top quality" (read this first)
 
