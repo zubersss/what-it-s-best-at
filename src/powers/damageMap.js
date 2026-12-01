@@ -160,7 +160,7 @@ class Window {
     this.dirty = new Uint8Array(NT); this.full = new Uint8Array(NT); this.up = new Uint8Array(NT);
     this.nDirty = 0; this.nFull = 0;
     this.cell = step * GRIDC;                           // the ground's height grid
-    this.gmap = new Map(); this.gz = new Float64Array(GRID_CAP); this.gh = new Float32Array(GRID_CAP); this.gw = new Uint8Array(GRID_CAP); this.gn = 0;
+    this.gmap = new Map(); this.gz = null; this.gh = null; this.gw = null; this.gn = 0;      // (made with the layers, at the first mark)
     this._full = new Uint8Array(NT); this._dirty = new Uint8Array(NT);
   }
   get span() { return WIN * this.step; }
@@ -217,6 +217,9 @@ export class DamageMap {
   // budget, all at once in screenshot mode), upload the tiles changed; set the uniforms.
   update(rig, clock, shotMode) {
     const cam = rig.pos;
+    // (in screenshot mode a cast is run to its age in fixed steps inside one frame, Powers._shotRun:
+    // only the moment it is held at is drawn, once the clock stands still)
+    const running = shotMode && clock !== this.clock;
     this.clock = clock;
     DAMAGE_GROUND.uDmgGround.value.y = clock % 3600;
     if (this.scars.deformSerial !== this._defSeen) this._deformed();
@@ -228,12 +231,12 @@ export class DamageMap {
     for (const d of dirt) { if (d.all) this._allDirty(); else this._dirtyBox(d.at, d.r); }
     const t0 = performance.now();
     let drawn = 0;
-    if (this.wins[0].nDirty + this.wins[1].nDirty > 0) { this._prepare(clock); drawn = this._draw(cam, shotMode ? Infinity : this.budget, t0); }
+    if (this.wins[0].nDirty + this.wins[1].nDirty > 0 && !running) { this._prepare(clock); drawn = this._draw(cam, shotMode ? Infinity : this.budget, t0); }
     this.stats.uploads = this._upload();
     this.stats.drawn = drawn; this.stats.ms = performance.now() - t0;
     this.stats.dirty = this.wins[0].nDirty + this.wins[1].nDirty; this.stats.full = this.wins[0].nFull + this.wins[1].nFull;
     this._uniforms(cam);
-    this.busy = this.stats.dirty > 0;
+    this.busy = this.stats.dirty > 0 || running;
   }
 
   // ---- the plane and the windows ----------------------------------------------------------
@@ -243,6 +246,7 @@ export class DamageMap {
       if (w.A) continue;
       w.A = new Uint8Array(WIN * WIN * 4); w.B = new Uint8Array(WIN * WIN * 4);
       blankLayers(w.A, w.B, 0, WIN * WIN);
+      w.gz = new Float64Array(GRID_CAP); w.gh = new Float32Array(GRID_CAP); w.gw = new Uint8Array(GRID_CAP);
     }
     if (this.renderer && !this.glTex) this._makeTexture();
   }

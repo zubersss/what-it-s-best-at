@@ -13,7 +13,8 @@
 //    on the map's bytes) answers what the JS twin `sample` answers, everywhere in both windows.
 // 6. On Haven's hills, far from the plane's point: the drawn map agrees with the marks' own
 //    answer (`truth`) at the ground, where a texel put on the datum would be tens of metres off.
-// 7. A frame's drawing stays within its budget; screenshot mode draws all at once.
+// 7. A frame's drawing stays within its budget; screenshot mode draws all at once, and only the
+//    moment a cast is held at (not each of the steps it is run to its age in).
 // 8. Uploads: only in update (between frames), the four windows written blank first, every
 //    changed tile and nothing else; the GPU's copy equals the CPU's after any travel; the readers
 //    are told of the map (uDmgO.w) only once it is up.
@@ -78,6 +79,8 @@ function ground(hs, f, e, n) {
 }
 const G = (e, n) => ground(flatHs, frame0, e, n);
 const rigAt = (e, n, up = 100, f = frame0, hs = flatHs) => { const p = ground(hs, f, e, n), l = Math.hypot(...p); return { pos: { x: p[0] / l * (l + up), y: p[1] / l * (l + up), z: p[2] / l * (l + up) } }; };
+// (screenshot mode draws a moment once the clock stands still: the first call at a new moment only notes it)
+const shotAt = (dm, rig, clock) => { dm.update(rig, clock, true); dm.update(rig, clock, true); };
 const settle = (dm, rig, clock) => { for (let i = 0; i < 20000; i++) { dm.update(rig, clock, false); if (!dm.busy) return i + 1; } return -1; };
 const near = (a, b, e) => Math.abs(a - b) <= e;
 
@@ -99,7 +102,7 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   // (a cut plane 6 m over this level ground: everything above it off)
   const pc = G(600, 300), lc = Math.hypot(...pc), nrm = pc.map((x) => x / lc);
   sc.mark({ shape: 'disc', at: pc, r: 50, cutPlane: { n: nrm, d: lc + 6 }, edge: 0 });
-  sc.clock = 10; dm.update(rig, 10, true);
+  sc.clock = 10; shotAt(dm, rig, 10);
   const s = (e, n) => dm.sample(G(e, n), {});
   const bad = [];
   const want = (what, ok) => { if (!ok) bad.push(what); };
@@ -133,7 +136,7 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   const X0 = 2600, rig = rigAt(X0, 0);
   sc.clock = 0;
   sc.ignite({ at: G(X0, 0), r0: 3, speed: 2, max: 300, wind: frame0.e, burnFor: 20 });     // wind to the east: toward the lake from 3 km
-  const run = (t) => { sc.update(t); dm.update(rig, t, true); };
+  const run = (t) => { sc.update(t); shotAt(dm, rig, t); };
   run(30);
   const reach = (dir) => { let r = 0; for (let x = 0; x < 600; x += 2) { const o = dm.sample(G(X0 + dir[0] * x, dir[1] * x), {}); if (o.burn > 0.5) r = x; } return r; };
   const down = reach([1, 0]), upw = reach([-1, 0]), side = reach([0, 1]);
@@ -200,7 +203,7 @@ function fakeRenderer() {
     const dm2 = new DamageMap(null, sc2, flatHs); dm2.setWorld(world, flatHs);
     dm2.planeSet = true; dm2.U = dm.U.slice(); dm2.E = dm.E.slice(); dm2.N = dm.N.slice();
     for (let k = 0; k < 2; k++) { dm2.wins[k].cx = dm.wins[k].cx; dm2.wins[k].cy = dm.wins[k].cy; }
-    dm2._alloc(); dm2._allDirty(); sc2.takeDirty(); dm2.update(rig, 1, true);
+    dm2._alloc(); dm2._allDirty(); sc2.takeDirty(); shotAt(dm2, rig, 1);
     const a = dm.pixels(), b = dm2.pixels();
     let diff = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
     if (diff) { sameAll = false; where += ` ${e},${n}: ${diff} bytes`; }
@@ -226,7 +229,7 @@ function fakeRenderer() {
     sc.mark({ shape: 'ring', at: G(2000, -2500), r0: 400, r1: 1800, gone: 1, lean: { mode: 'in', amount: 0.7 }, edge: 15 });
     sc.mark({ shape: 'disc', at: G(-500, -500), r: 900, press: { mode: 'along', dir: frame0.n, amount: 1 }, gone: 0.3, edge: 10 });
     sc.mark({ shape: 'capsule', a: G(-3000, 0), b: G(3000, 400), r: 30, cut: 2, edge: 4 });
-    dm.update(rigAt(0, 0), 3, true);
+    shotAt(dm, rigAt(0, 0), 3);
     return { px: dm.pixels(), uni: dm.stats.uniform };
   };
   const a = draw(true), b = draw(false);
@@ -243,7 +246,7 @@ function fakeRenderer() {
   sc.mark({ shape: 'disc', at: G(100, 0), r: 300, burn: 0.7, heat: 0.5, cool: 50, lean: { mode: 'out', amount: 0.9 }, edge: 20 });
   sc.mark({ shape: 'disc', at: G(-2500, 3000), r: 2500, gone: 0.6, press: { mode: 'swirl', amount: 1 }, cut: 12, edge: 60 });
   sc.mark({ shape: 'capsule', a: G(-200, -500), b: G(800, 400), r: 15, cut: 2, edge: 3 });
-  dm.update(rig, 2, true);
+  shotAt(dm, rig, 2);
   let text = DAMAGE_GLSL;
   if (brk === 'reader') text = text.replace('return vec3((f + 0.5) * 0.5, 1.0);', 'return vec3((f + 0.5) * 0.5 + 0.0008, 1.0);');
   const u = DAMAGE_UNIFORMS, v4 = (v) => [v.x, v.y, v.z, v.w];
@@ -275,10 +278,10 @@ if (haven) {
   sc.mark({ shape: 'disc', at: Gh(0, 0), r: 150, burn: 1, edge: 0 });
   sc.mark({ shape: 'disc', at: Gh(-2500, 1500), r: 1200, gone: 1, edge: 0 });
   // (the plane chosen 30 km away, then the traveller comes to the marks: 7 degrees between the plane's vertical and the place's)
-  dm.update(rigAt(-30000, 0, 200, f, hs), 1, true);
+  shotAt(dm, rigAt(-30000, 0, 200, f, hs), 1);
   const P0 = dm.plane.U;
   const rig = rigAt(0, 0, 200, f, hs);
-  dm.update(rig, 1, true);
+  shotAt(dm, rig, 1);
   const away = Math.hypot(P0[0] - f.u[0], P0[1] - f.u[1], P0[2] - f.u[2]) * hw.radius;
   let wrong = 0, n = 0, h0 = hs.height(f.u[0], f.u[1], f.u[2], 1);
   for (let i = 0; i < 300; i++) {
@@ -311,8 +314,16 @@ if (haven) {
   const sc2 = new Scars(); sc2.setWorld('test');
   const dm2 = new DamageMap(null, sc2, flatHs); dm2.setWorld(world, flatHs);
   sc2.mark({ shape: 'disc', at: G(500, 500), r: 6000, burn: 0.6, lean: { mode: 'out', amount: 1 }, edge: 40 });
-  dm2.update(rig, 0.1, true);
-  check(worst < DAMAGE_DRAW.BUDGET_MS + 1 && frames > 20 && !dm2.busy, '7. a frame\'s drawing stays within its budget; screenshot mode draws all at once', `${frames} frames to draw a mark 12 km wide, the middle one ${worst.toFixed(2)} ms (budget ${DAMAGE_DRAW.BUDGET_MS} ms); at once: busy after ${dm2.busy}`);
+  shotAt(dm2, rig, 0.1);
+  // (a screenshot cast run to its age in steps: nothing drawn until the clock stands, then all of it)
+  const sc3 = new Scars(); sc3.setWorld('test');
+  const dm3 = new DamageMap(null, sc3, flatHs); dm3.setWorld(world, flatHs);
+  sc3.mark({ shape: 'disc', at: G(0, 0), r: 300, burn: 1, heat: 1, cool: 5, edge: 10 });
+  let stepsDrawn = 0, busySteps = true;
+  for (let t = 0.05; t < 3; t += 0.05) { sc3.update(t); dm3.update(rig, t, true); stepsDrawn += dm3.stats.drawn; busySteps = busySteps && dm3.busy; }
+  dm3.update(rig, sc3.clock, true);
+  const heldOk = stepsDrawn === 0 && busySteps && !dm3.busy && dm3.drawnAny;
+  check(worst < DAMAGE_DRAW.BUDGET_MS + 1 && frames > 20 && !dm2.busy && heldOk, '7. a frame\'s drawing stays within its budget; screenshot mode draws all at once', `${frames} frames to draw a mark 12 km wide, the middle one ${worst.toFixed(2)} ms (budget ${DAMAGE_DRAW.BUDGET_MS} ms); at once: busy after ${dm2.busy}; a cast's steps drew ${stepsDrawn} tiles, busy through them ${busySteps}, drawn once held ${!dm3.busy && dm3.drawnAny}`);
 }
 
 // ---- 9. the ground's shader on a phone ----------------------------------------------------------------
