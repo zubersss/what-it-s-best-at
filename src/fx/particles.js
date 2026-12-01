@@ -39,6 +39,10 @@ const FLOATS = 4;                 // each of the five attributes is a vec4
 const NO_GROUND = -1e6;           // (no ground under a burst: nothing fades)
 const MIN_DRAG = 0.05;            // 1/s: the closed form needs a drag (the terminal velocity is finite)
 export const MAX_EMITTERS = 64;
+// The largest a particle may look, its radius as an angle (rad): past it it fades, at 1.6 times it is
+// not drawn. 0.32: a puff up to some 60 % of the picture's height across is drawn whole (a 60-degree
+// lens), none wider than the picture's height. Under the governor's step 0.2.
+export const LARGEST = 0.32, LARGEST_SAVING = 0.2;
 
 // What each kind is, by default (a burst names only what differs). size: [at birth, at death] radius
 // in metres; life: [min, max] s; colour: albedo for lit kinds, radiance for glowing ones (1 is about a
@@ -208,7 +212,8 @@ in vec4 iE;      // x its radius at birth, y at death (m), z kind + seed (whole 
 uniform vec3 uAnchorRel;        // the pool's anchor from the camera (planet axes, m)
 uniform vec4 uAnchorPos;        // xyz the anchor from the world's middle (m, float32: for heights only), w its distance from the middle
 uniform float uClock;           // the pool's clock (s)
-uniform vec4 uPartView;         // x one pixel as an angle (rad), y how far things are drawn (beyond: pulled in), z unused, w time (s, for flicker)
+uniform vec4 uPartView;         // x one pixel as an angle (rad), y how far things are drawn (beyond: pulled in), z the largest a particle may look (its radius as an angle, rad: past it it fades, and at 1.6 times it is not drawn), w time (s, for flicker)
+uniform vec4 uEyeCut;           // x 1: drawing the eye's slice (only what is nearer than y m is drawn)
 uniform vec4 uKindSpin[3];      // each kind's spin (rad/s), four a vector
 uniform vec4 uKindStretch[3];   // each kind's streak (s of motion shown), four a vector
 out vec4 vA;     // xy the quad's corner (-1..1), z how much it covers (thin ones fade), w its seed
@@ -250,6 +255,15 @@ void main() {
     float ca = cos(a), sa = sin(a);
     ax = cx * ca + cy * sa; ay = cy * ca - cx * sa;
   }
+  // (in the eye's slice only what reaches nearer than its far end is drawn: the rest was drawn with
+  // the terrain's depth, and drawn again here every pixel of it was shaded to be thrown away)
+  if (uEyeCut.x > 0.5 && d - max(lenX, lenY) > uEyeCut.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  // (a puff, a flame or a cloud of dust right before the eye would cover the picture, and a column of
+  // them seen from close by covered it ten times over, every layer a pixel shaded and blended: the
+  // phone's frame rate went with them. Past uPartView.z as an angle a particle fades, and at 1.6 times
+  // that it is not drawn.)
+  float big = 1.0 - smoothstep(uPartView.z, 1.6 * uPartView.z, max(lenX, lenY) / d);
+  if (big <= 0.003) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // never under a pixel and a half across: a thinner one is drawn that wide and fainter
   float minR = 0.75 * uPartView.x * d;
   float cover = min(1.0, lenX / max(lenX, minR)) * min(1.0, lenY / max(lenY, minR));
@@ -258,7 +272,7 @@ void main() {
   // (beyond the picture's far limit: pulled in along its line of sight, as big as it looks)
   if (d > uPartView.y) at *= uPartView.y / d;
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
-  vA = vec4(position.xy, cover * iD.w, seed);
+  vA = vec4(position.xy, cover * big * iD.w, seed);
   // the ground under its burst: how high its middle is over it, and how that goes across the quad
   vec3 upP = normalize(uAnchorPos.xyz + p);
   vH = vec3(pHeight(uAnchorPos, p, iE.w), dot(ax, upP) * lenX, dot(ay, upP) * lenY);
@@ -425,6 +439,7 @@ export class Particles {
   constructor(app = null) {
     this.app = app;
     this.share = 1; this.alive = 0;
+    this.largest = LARGEST;   // the largest a particle may look (rad, its radius): the governor's step lowers it
     this.clock = 0;
     this.anchor = [0, 0, 0]; this.anchorR = 0; this.anchored = false;
     this.cam = new THREE.Vector3();
@@ -677,7 +692,7 @@ export class Particles {
     u.uAnchorPos.value.set(this.anchor[0], this.anchor[1], this.anchor[2], this.anchorR);
     u.uClock.value = this.clock;
     const viewH = G.uViewport.value.y || 1000, fov = (c.rig.fov ?? 60) * Math.PI / 180;
-    u.uPartView.value.set(2 * Math.tan(fov / 2) / viewH, 0.97 * (c.far || 1e7), this.share, this.clock % 1000);
+    u.uPartView.value.set(2 * Math.tan(fov / 2) / viewH, 0.97 * (c.far || 1e7), this.largest, this.clock % 1000);
   }
 
   // Drawn by Powers in its scene, with the terrain's depth: c = { renderer, rig, aspect, near, far }.
@@ -700,8 +715,9 @@ export class Particles {
   get scene() { return null; }
   // The benchmark's cost test: everything of the powers out.
   partOut(out) { this.hidden = !!out; if (out) for (const m of this.meshes) m.visible = false; }
-  // The governor: new bursts throw this share of their particles (the lit ones a little more opaque).
-  setShare(f) { this.share = Math.max(0.1, Math.min(1, f)); }
+  // The governor: new bursts throw this share of their particles (the lit ones a little more opaque),
+  // and what is drawn may look only so large (under 1: the largest a particle may look is lowered too).
+  setShare(f) { this.share = Math.max(0.1, Math.min(1, f)); this.largest = f < 1 ? LARGEST_SAVING : LARGEST; }
   clear() {
     const live = this.clock < Math.max(this.lit.lastDeath, this.glow.lastDeath);
     for (const p of this.pools) p.mesh.visible = false;

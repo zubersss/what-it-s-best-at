@@ -6,10 +6,47 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Powers sent 2026-12-01 (milestone 13 at checkpoint; read this first)
+### Speed after the powers (2026-12-01 afternoon; read this first)
+
+**The owner, on the powers' link: "Optimize it alot the fps is waybelow 30 when im using the
+powers and when im not its around 8fps".** What was measured (nothing of it on the phone):
+- *At rest the game is a little heavier, not three times*: seconds a frame on software WebGL at the
+  opening view, one machine, one hour: 27 November (daa009f, the last phone run near 30) 6.24, before
+  the powers (91ffab7) 6.56, with them 7.18. The GL counts at rest: no pass and no draw call added
+  by the powers (their pools are hidden). The likeliest cause of "around 8 fps" is the **top-quality
+  address** of 2026-11-30 (`?scale=1`): it held the phone at 4.45 MP with every feature on whatever
+  the frame rate (the thirteenth results' 8 to 10 ms a megapixel from 1.88 MP at 26 fps gives some
+  13 fps there, and a phone grows hot). **Changed: `?scale=` holds the size only for pictures and
+  benchmarks; in play the governor works** (a behaviour change of that address).
+- *While casting, the page's own work* (`scripts/cast-cpu.mjs`, the real game in play mode, the
+  sampling profiler): 14 to 20 ms a frame before a cast, 30 to 45 after the big ones (spikes to 77),
+  19.7 at rest after four. The powers' own share (`Powers.ms`, now in the read-out's stats): the
+  damage map 2.7 to 3.1 ms, the live abilities 2 to 3.3, the particles 1 to 2.1; the ground built
+  again 3.8 to 4.4. **Changed**: the damage map draws within 1.0 ms a frame (1.5; the governor's
+  step 0.4, was 0.6), and a mark that only cools, fades or rises again is drawn again once a second
+  (twice: still twice for a growing fire or ring).
+- *What looked like freezes was not*: frames of 2 to 4.6 s of own work right after a cast, in the
+  profiler `getProgramInfoLog` at a program's first use and `getBufferSubData` of the async read-backs.
+  No shader is made at a cast (the programs listed before and after: 101 made while loading, none
+  after four casts; three r187's `compile` takes the hidden as well): software WebGL makes every
+  synchronous GL call wait for the whole frame's rasterising. Not a phone cost; written into
+  CLAUDE.md's lessons.
+- *What the casts cover* (`scripts/cast-cost.mjs`, layers of each part over every pixel, at 535 m):
+  the cyclone's dust half the picture eleven layers deep (six over the whole picture); the firestorm
+  and the inferno 12 000 particles, 22 to 27 layers where they are; a starfall's shape one layer over
+  the whole picture. **Changed**: a particle that would look larger than 0.32 rad (its radius; some
+  60 % of the picture's height across) fades, and at 1.6 times that it is not drawn (0.2 under the
+  governor's step power-particles, which also halves the count as before): no puff fills the picture;
+  in the eye's slice (in flight) a particle or a shape that cannot reach nearer than the terrain's
+  near plane is not drawn again (each was shaded a second time and thrown away pixel by pixel).
+- **Next**: the owner on the plain link; the big benchmark (its run G casts all sixteen) gives the
+  phone's numbers; then the abilities' own 2 to 3 ms and the ground's rebuilds by what it says.
+
+### Powers sent 2026-12-01 (milestone 13 at checkpoint)
 
 - **The link is at main b2a4e1f** (pull request 50, merged 2026-12-01; the deploy succeeded at 07:13 UTC). The owner was asked for the big benchmark (its run G casts all sixteen).
 - **The owner, on that link: "Where are all the powers its just 4"**: on a phone only the chosen power's four abilities showed; the others hid behind the round button's tap and hold. Now a row of four labelled power buttons over the arc (one tap to choose) and a hint once a visit (pull request 51, main db2d660, deployed 08:07 UTC; `docs/shots/powers/ui/phone_power_row.png`).
+- **The sessions' last work** (the sword's POWERS-DONE, fire's inferno at a tap, their last pictures from the air) on the link: pull request 52, main 69685d2, deployed 08:43 UTC. The three power sessions are idle with their reports; they stay open for the owner's word on how the powers feel.
 - **All sixteen abilities** built by three sessions on machines of their own (wind and fire
   `session_01XG1DZ6HcgucvhEQpwoVy5m`, gravity `session_01XG1DZ5bSDaT7CbrgMDTZ34`, the sword
   `session_01XG1DZ7MwBSsB8A66aNdhNo`), each with its Node test and pictures
