@@ -276,10 +276,10 @@ class Cyclone extends Ability {
     ctx.mark({ shape: 'disc', at, r: s.r, lean: { mode: 'out', amount: 1 }, grow: s.grow, edge: 0.08 * s.r });
     ctx.mark({ shape: 'disc', at, r: s.r, press: { mode: 'out', amount: 1, heal: 40 }, heal: 40, grow: s.grow, edge: 0.08 * s.r });
     ctx.mark({ shape: 'disc', at, r: 0.5 * s.uprootK * s.r, gone: 1, edge: 0.06 * s.r, grow: 0.5 * s.uprootK * s.grow });   // (torn bare as the front passes)
-    // the ring: a lit wall of dust, and a thin pale jade line of wind ahead of it
+    // the ring: a lit wall of dust
     const speed = s.r / s.grow;
     this.wall = ctx.fx.ring({ at, up, radius: 2, width: 0.06 * s.r + 4, speed, maxRadius: s.r, life: s.grow + 1.5, dust: true, colour: DUST });
-    this.line = ctx.fx.ring({ at, up, radius: 3, width: 0.015 * s.r + 1, speed, maxRadius: s.r * 1.05, life: s.grow + 0.6, glow: 0.35 + 0.25 * c, colour: JADE });
+    this.line = null;          // (a line of light for the front glared white over water and hid under the canopy on land: the dust carries it)
     this.speed = speed; this.dustT = 0;
     // the trees of the inner third, thrown outward as the ring reaches them (nearest first)
     this.toThrow = ctx.trees?.treesIn ? ctx.trees.treesIn({ at, r: s.uprootK * s.r }, [], { max: THROWN }) : [];
