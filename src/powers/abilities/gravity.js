@@ -305,7 +305,7 @@ export class Singularity extends GravityAbility {
     this.ground0 = g.at; this.up = g.up;
     // (over the ground where the reticle met it; in the air at reach otherwise)
     this.at = cast.hit ? add(g.at, g.up, s.lift + s.core) : cast.at.slice();
-    this.hole = ctx.fx.blackHole({ at: this.at, radius: s.core, disc: s.core * 11, colour: [0.5, 0.26, 1.0], glow: 1.3, rise: 1.2 });
+    this.hole = ctx.fx.blackHole({ at: this.at, radius: s.core, disc: s.core * 11, colour: [0.5, 0.26, 1.0], glow: 0.45, rise: 1.2 });
     this.field = ctx.debris?.field?.({ kind: 'pull', at: this.at, radius: r, strength: 35 + 45 * s.charge, axis: this.up, core: Math.max(4, 1.2 * s.core) });
     // the clouds over it swirled into a dark disc, drawn down; a hole opening in its middle
     // (the sky part's recipe: a swirl over 4 R and a dark disc of cloud 3 R round at the cloud base)
