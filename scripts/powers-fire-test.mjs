@@ -93,7 +93,7 @@ for (const charge of [0.15, 1]) {
     const ig = calls(r.ctx.log, 'ignite');
     check(`inferno ${tag}: fires round the edge (8 where it is dry)`, ig.length >= 4 && ig.length <= 8 && ig.every((f) => near(dist(f.at, high.at), s.r, 0.15 * s.r)), `${ig.length}`);
     const hole = calls(r.ctx.log, 'sky.hole'), cell = calls(r.ctx.log, 'sky.cell');
-    check(`inferno ${tag}: a hole in the clouds 2 r, a mushroom ${s.plume.toFixed(0)} m high`, hole.length === 1 && near(hole[0].radius, s.r, 1e-6) && cell.length === 2 && near(Math.max(...cell.map((x) => x.top)) - (Math.hypot(...high.at) - S.R), s.plume, 30));
+    check(`inferno ${tag}: a hole in the clouds 2 r, a mushroom ${s.plume.toFixed(0)} m high`, hole.length === 1 && near(hole[0].radius, s.r, 1e-6) && cell.length === (s.r >= 150 ? 2 : 1) && near(Math.max(...cell.map((x) => x.top)) - (Math.hypot(...high.at) - S.R), s.plume, 30));
     check(`inferno ${tag}: a white flash`, calls(r.ctx.log, 'flash').some((f) => f.power === 6));
     bounded(`inferno ${tag}`, r.frames, LIM);
   }

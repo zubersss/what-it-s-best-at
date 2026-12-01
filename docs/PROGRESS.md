@@ -9,6 +9,7 @@ changes behaviour.
 ### Powers sent 2026-12-01 (milestone 13 at checkpoint; read this first)
 
 - **The link is at main b2a4e1f** (pull request 50, merged 2026-12-01; the deploy succeeded at 07:13 UTC). The owner was asked for the big benchmark (its run G casts all sixteen).
+- **The owner, on that link: "Where are all the powers its just 4"**: on a phone only the chosen power's four abilities showed; the others hid behind the round button's tap and hold. Now a row of four labelled power buttons over the arc (one tap to choose) and a hint once a visit (pull request 51, main db2d660, deployed 08:07 UTC; `docs/shots/powers/ui/phone_power_row.png`).
 - **All sixteen abilities** built by three sessions on machines of their own (wind and fire
   `session_01XG1DZ6HcgucvhEQpwoVy5m`, gravity `session_01XG1DZ5bSDaT7CbrgMDTZ34`, the sword
   `session_01XG1DZ7MwBSsB8A66aNdhNo`), each with its Node test and pictures
