@@ -938,6 +938,10 @@ export class PowerFx {
     this.meteorMesh = mesh(meteorRockGeo(), material(METEOR, { uMtA: U('uMtA', FX_MAX.meteor), uMtB: U('uMtB', FX_MAX.meteor), uMtC: U('uMtC', FX_MAX.meteor) }, { opaque: true }), 3, 'meteors');
     // lines of light across the sky (the sky's slot for strokes)
     this.skyLineMesh = mesh(ribbonGeo(49), material(SKYLINE, { uSlA: U('uSlA', FX_MAX.skyLine), uSlB: U('uSlB', FX_MAX.skyLine), uSlC: U('uSlC', FX_MAX.skyLine) }, { side: THREE.DoubleSide }), 0, 'sky-lines');
+    // (a twin never drawn, in the powers' scene: App.precompile makes the scene's shaders at frame 3,
+    // and the sky's slot may not be made then; the twin has the same material, so the same program)
+    this.skyLineTwin = new THREE.Mesh(this.skyLineMesh.geometry, this.skyLineMesh.material);
+    this.skyLineTwin.visible = false; this.skyLineTwin.frustumCulled = false;
     // the marker on the ground: its outline drawn over the ground, and faintly through what hides it
     {
       const geo = new THREE.BufferGeometry(), n = MARK_POINTS * 2;
@@ -1278,16 +1282,16 @@ export class PowerFx {
     // the sword pool's anchor
     const an = this.swordAnchor;
     this.swordMesh.material.uniforms.uSwAnchor.value.set(an[0] - c[0], an[1] - c[1], an[2] - c[2]);
-    this.swordMesh.visible = this.lists.swords.length + this.lists.giant.length > 0 && this.swordGeo.instanceCount > 0;
+    this.swordMesh.visible = this.lists.swords.length + this.lists.giant.length > 0 && this.swordGeo.instanceCount > 0 && !this.hidden;
     SHARED.uFxClock.value = this.clock % 3600;
   }
-  _count(m, n) { m.geometry.instanceCount = n; m.visible = n > 0; }
+  _count(m, n) { m.geometry.instanceCount = n; m.visible = n > 0 && !this.hidden; }
 
-  // A ring's ground, asked of the height function at RING_SAMPLES places round it (again when it has
-  // grown by a twentieth, or every half second: a ring racing out at 300 m/s asks some 50 a frame).
+  // A ring's ground, asked of the height function at RING_SAMPLES places round it: again when it has
+  // grown by a twelfth (at most ten times a second), and every half second (at most some 16 a frame a ring).
   _drape(h, slot) {
-    const H = this.U.uRgH.value, base = slot * RING_SAMPLES / 4;
-    const stale = h.drapeR < 0 || Math.abs(h.radius - h.drapeR) > 0.05 * Math.max(5, h.drapeR) || this.clock - h.drapeT > 0.5;
+    const H = this.U.uRgH.value, base = slot * RING_SAMPLES / 4, since = this.clock - h.drapeT;
+    const stale = h.drapeR < 0 || Math.abs(h.radius - h.drapeR) > 0.08 * Math.max(5, h.drapeR) && since >= 0.1 || since > 0.5;
     if (h.drape !== false && this.hs && stale) {
       const up = h.up, e = h.east, n = cross(up, e), R = this.R, at = h.at;
       const wl = Math.max(1, h.radius / 40);
@@ -1351,7 +1355,7 @@ export class PowerFx {
       this._markBuild(pts.slice(0, MARK_POINTS), at, Math.max(1, big / 60));
     }
     this.markU.uMkRel.value.set(this.markAnchor[0] - this.cam[0], this.markAnchor[1] - this.cam[1], this.markAnchor[2] - this.cam[2]);
-    this.markMesh.visible = this.markFaint.visible = this.markGeo.drawRange.count > 0;
+    this.markMesh.visible = this.markFaint.visible = this.markGeo.drawRange.count > 0 && !this.hidden;
   }
   _groundPoint(p) {
     if (!this.hs) return v3(p);
@@ -1415,7 +1419,7 @@ export class PowerFx {
   // Drawn by Powers in its scene, with the terrain's depth: c = { renderer, rig, aspect, near, far }.
   drawWorld(c, scene) {
     setUploadRenderer(c.renderer);
-    if (scene && scene !== this.scene) { for (const m of this.meshes) scene.add(m); this.scene = scene; }
+    if (scene && scene !== this.scene) { for (const m of this.meshes) scene.add(m); scene.add(this.skyLineTwin); this.scene = scene; }
     if (!this.skySlot && scene && this.skyLineMesh.parent !== scene) scene.add(this.skyLineMesh);
     SHARED.uFxFar.value = 0.97 * (c.far || 1e7);
     const viewH = G.uViewport.value.y || 1000, fov = (c.rig.fov ?? 60) * Math.PI / 180;
@@ -1467,6 +1471,9 @@ export class PowerFx {
     for (const s of this.shimmers) if (s.age < s.life) consider(s.at, s.radius, s.strength * (1 - s.age / s.life));
     if (heat) { const S = POST_FX.shimmer; S.u = heat.u; S.v = heat.v; S.radius = heat.r; S.strength = heat.s; }
   }
+
+  // The benchmark's cost test: everything of the powers out (the line in the sky's slot too).
+  partOut(out) { this.hidden = !!out; if (out) for (const m of [...this.meshes, this.skyLineMesh]) m.visible = false; }
 
   // The governor: under 1, one layer of noise in the shapes and no heat shimmer (the singularity's bend stays).
   setDetail(f) { this.detail = f; SHARED.uFxDetail.value = f >= 1 ? 1 : 0; }

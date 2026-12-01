@@ -640,7 +640,7 @@ export class Particles {
     let alive = 0;
     for (const p of this.pools) {
       const on = this.clock < p.lastDeath;
-      p.mesh.visible = on && p.geo.instanceCount > 0;
+      p.mesh.visible = on && p.geo.instanceCount > 0 && !this.hidden;
       if (on) alive += p.used;
     }
     this.alive = alive;
@@ -674,6 +674,8 @@ export class Particles {
   }
 
   get scene() { return null; }
+  // The benchmark's cost test: everything of the powers out.
+  partOut(out) { this.hidden = !!out; if (out) for (const m of this.meshes) m.visible = false; }
   // The governor: new bursts throw this share of their particles (the lit ones a little more opaque).
   setShare(f) { this.share = Math.max(0.1, Math.min(1, f)); }
   clear() {
