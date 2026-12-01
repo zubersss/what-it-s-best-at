@@ -100,7 +100,7 @@ class Fireball extends Ability {
       ctx.particles.burst({ kind: 'smoke', at, radius: s.size, outward: 3, spread: 2, count: Math.round(12 + 30 * k), size: [2, 10 + 10 * k], life: [4, 8], birth: 1 });
     }
     ctx.fx.ring?.({ at, up, radius: 1, width: 0.12 * s.burn + 1, speed: 2.5 * s.burn, maxRadius: 1.2 * s.burn, life: 1.2, dust: true, drape: !g.water, colour: [0.25, 0.22, 0.2] });
-    ctx.fx.shimmer?.({ at, radius: s.burn, strength: 0.003, life: 6 });
+    ctx.fx.shimmer?.({ at: along(at, up, 0.3 * s.burn), radius: 0.5 * s.burn, strength: 0.001, life: 5 });
     ctx.sky?.glow?.({ at: along(at, up, 50), radius: 1500, strength: 0.4, colour: [1, 0.45, 0.15], life: 3 });
     sound(ctx, 'explosion', 0.3 + 0.5 * c, at);
     ctx.shake((0.15 + 0.35 * c) * nearness(ctx, at, 3 * s.burn), 3);
@@ -282,7 +282,7 @@ class Inferno extends Ability {
     ctx.sky?.cell?.({ at, radius: 0.6 * r + 600, base: h0 + 0.6 * s.plume, top: h0 + s.plume, tint: [0.35, 0.31, 0.28], life: 300, grow: 8 });
     ctx.sky?.hole?.({ at, radius: 0.5 * s.cloudHoleK * r, life: 300, grow: 8 });
     ctx.sky?.glow?.({ at: along(at, up, 600), radius: 2500, strength: 1.5, colour: [1, 0.55, 0.2], life: 6 });
-    ctx.fx.shimmer?.({ at, radius: r, strength: 0.004, life: 12 });
+    ctx.fx.shimmer?.({ at: along(at, up, 0.2 * r), radius: 0.25 * r, strength: 0.0008, life: 10 });     // (over the fireball only: across the whole view it wobbled the picture and the figure)
     sound(ctx, 'explosion', 1 + k, at);
     sound(ctx, 'rumble', 0.5 + 0.5 * k, at);
     ctx.shake((0.5 + 0.6 * k) * nearness(ctx, at, 2 * r), 1.5);
