@@ -961,6 +961,7 @@ export class PowerFx {
     }
     this.meshes = [this.holeCore, this.meteorMesh, this.domeMesh, this.tornadoMesh, this.dustRingMesh, this.ringMesh, this.flameMesh, this.crescentMesh, this.fireballMesh, this.holeDisc, this.ribbonMesh, this.holeRing, this.swordMesh, this.markMesh, this.markFaint];
     this._lensTmp = { u: 0, v: 0, r: 0, d: 0 };
+    this._best = { u: 0, v: 0, r: 0, d: 0, k: 0, s: 0 }; this._heat = { u: 0, v: 0, r: 0, d: 0, k: 0, s: 0 }; this._mid = [0, 0, 0]; this._col = [0, 0, 0];
   }
 
   get _app() { return this.app || (typeof window !== 'undefined' ? window.__app : null) || null; }
@@ -1037,7 +1038,8 @@ export class PowerFx {
     h.count = count; h.start = start; h.colour = o.colour || [1, 0.92, 0.7];
     h.set = function (i, pos, dir, up, length, alpha = 1) {
       if (!this.alive || i < 0 || i >= this.count) return;
-      fx._swordWrite(this.start + i, pos, dir, up, length, alpha * (this.alpha ?? 1), this.width, rgb(this.colour, this.glow), (this.start + i) * 0.137);
+      const c = fx._col; c[0] = this.colour[0] * this.glow; c[1] = this.colour[1] * this.glow; c[2] = this.colour[2] * this.glow;
+      fx._swordWrite(this.start + i, pos, dir, up, length, alpha * (this.alpha ?? 1), this.width, c, (this.start + i) * 0.137);
     };
     if (count) this._add('swords', h, 64);
     else h.alive = false;
@@ -1118,7 +1120,7 @@ export class PowerFx {
   }
   _swordMark(i) { if (i < this.swordDirty[0]) this.swordDirty[0] = i; if (i > this.swordDirty[1]) this.swordDirty[1] = i; }
   _swordWrite(i, pos, dir, up, length, alpha, width, colour, seed) {
-    if (!this.swordAnchored) { this.swordAnchor = v3(pos); this.swordAnchored = true; }
+    if (!this.swordAnchored) { this.swordAnchor[0] = pos[0]; this.swordAnchor[1] = pos[1]; this.swordAnchor[2] = pos[2]; this.swordAnchored = true; }
     const A = this.swordAttrs, o = i * 4, an = this.swordAnchor;
     A.iS0.array[o] = pos[0] - an[0]; A.iS0.array[o + 1] = pos[1] - an[1]; A.iS0.array[o + 2] = pos[2] - an[2]; A.iS0.array[o + 3] = length;
     A.iS1.array[o] = dir[0]; A.iS1.array[o + 1] = dir[1]; A.iS1.array[o + 2] = dir[2]; A.iS1.array[o + 3] = alpha;
@@ -1164,7 +1166,7 @@ export class PowerFx {
       }
     }
     if (!L.swords.length && !L.giant.length && this.swordUsed) { this.swordUsed = 0; this.swordGeo.instanceCount = 0; }
-    for (const h of L.giant) this._swordWrite(h.slot, h.at, h.dir, h.up, h.length, lifeAlpha(h), h.width / Math.max(1, 0.068 * h.length), rgb(h.colour, h.glow), 0.31);
+    for (const h of L.giant) { const c = this._col; c[0] = h.colour[0] * h.glow; c[1] = h.colour[1] * h.glow; c[2] = h.colour[2] * h.glow; this._swordWrite(h.slot, h.at, h.dir, h.up, h.length, lifeAlpha(h), h.width / Math.max(1, 0.068 * h.length), c, 0.31); }
     this._swordFlush();
     this._fill();
     this._mark(rig);
@@ -1195,36 +1197,36 @@ export class PowerFx {
     for (const h of L.crescent) {
       rel(U.uCrA.value[n], h.at, h.span || 10); U.uCrB.value[n].set(h.dir[0], h.dir[1], h.dir[2], h.thickness);
       U.uCrC.value[n].set(h.up[0], h.up[1], h.up[2], lifeAlpha(h));
-      const col = rgb(h.colour, h.glow), edge = h.edge ? rgb(h.edge, h.glow) : col;
-      U.uCrD.value[n].set(col[0], col[1], col[2], h.trail); U.uCrE.value[n].set(edge[0], edge[1], edge[2], h.bow); U.uCrF.value[n].set(h.streak, 0, 0, 0);
+      const g = h.glow, col = h.colour, edge = h.edge || col;
+      U.uCrD.value[n].set(col[0] * g, col[1] * g, col[2] * g, h.trail); U.uCrE.value[n].set(edge[0] * g, edge[1] * g, edge[2] * g, h.bow); U.uCrF.value[n].set(h.streak, 0, 0, 0);
       n++;
     }
     this._count(this.crescentMesh, n);
     n = 0;
     for (const h of L.fireball) {
-      rel(U.uFbA.value[n], h.at, h.radius); const col = rgb(h.colour, h.glow);
-      U.uFbB.value[n].set(col[0], col[1], col[2], h.seed); U.uFbC.value[n].set(h.heat, 0, h.corona, lifeAlpha(h));
+      rel(U.uFbA.value[n], h.at, h.radius); const g = h.glow, col = h.colour;
+      U.uFbB.value[n].set(col[0] * g, col[1] * g, col[2] * g, h.seed); U.uFbC.value[n].set(h.heat, 0, h.corona, lifeAlpha(h));
       n++;
     }
     this._count(this.fireballMesh, n);
     n = 0;
     for (const h of L.flame) {
       rel(U.uFlA.value[n], h.from, h.reach); U.uFlB.value[n].set(h.dir[0], h.dir[1], h.dir[2], h.half);
-      const col = rgb(h.colour, h.glow); U.uFlC.value[n].set(col[0], col[1], col[2], lifeAlpha(h)); U.uFlD.value[n].set(h.seed * 10, h.sway, 0, 0);
+      const g = h.glow, col = h.colour; U.uFlC.value[n].set(col[0] * g, col[1] * g, col[2] * g, lifeAlpha(h)); U.uFlD.value[n].set(h.seed * 10, h.sway, 0, 0);
       n++;
     }
     this._count(this.flameMesh, n);
     n = 0;
     for (const h of L.tornado) {
-      rel(U.uToA.value[n], h.at, h.radius); const u = upAt(h.at);
-      U.uToB.value[n].set(u[0], u[1], u[2], h.height); U.uToC.value[n].set(h.colour[0], h.colour[1], h.colour[2], lifeAlpha(h)); U.uToD.value[n].set(h.spin, h.seed, 0, 0);
+      rel(U.uToA.value[n], h.at, h.radius); const ur = Math.hypot(h.at[0], h.at[1], h.at[2]) || 1;
+      U.uToB.value[n].set(h.at[0] / ur, h.at[1] / ur, h.at[2] / ur, h.height); U.uToC.value[n].set(h.colour[0], h.colour[1], h.colour[2], lifeAlpha(h)); U.uToD.value[n].set(h.spin, h.seed, 0, 0);
       n++;
     }
     this._count(this.tornadoMesh, n);
     n = 0;
     for (const h of L.blackHole) {
       rel(U.uBhA.value[n], h.at, h.radius); U.uBhB.value[n].set(h.tilt[0], h.tilt[1], h.tilt[2], h.disc);
-      const col = rgb(h.colour, h.glow); U.uBhC.value[n].set(col[0], col[1], col[2], lifeAlpha(h)); U.uBhD.value[n].set(h.spin, h.seed, h.ring, 0);
+      const g = h.glow, col = h.colour; U.uBhC.value[n].set(col[0] * g, col[1] * g, col[2] * g, lifeAlpha(h)); U.uBhD.value[n].set(h.spin, h.seed, h.ring, 0);
       n++;
     }
     this._count(this.holeCore, n); this._count(this.holeRing, n); this._count(this.holeDisc, n);
@@ -1232,24 +1234,24 @@ export class PowerFx {
     // ribbons: the colossal swords' auras, then the falling stars' trails
     for (const h of L.giant) {
       if (!(h.aura > 0)) continue;
-      const blade = h.length * 0.8, col = rgb(h.colour, h.glow * 0.35 * h.aura);
+      const blade = h.length * 0.8, g = h.glow * 0.35 * h.aura, col = h.colour;
       rel(U.uRbA.value[n], h.at, blade); U.uRbB.value[n].set(h.dir[0], h.dir[1], h.dir[2], h.width * 2.5);
-      U.uRbC.value[n].set(col[0], col[1], col[2], lifeAlpha(h)); U.uRbD.value[n].set(0.35, 0, 0, 0);
+      U.uRbC.value[n].set(col[0] * g, col[1] * g, col[2] * g, lifeAlpha(h)); U.uRbD.value[n].set(0.35, 0, 0, 0);
       n++;
     }
     for (const h of L.meteor) {
-      const back = Math.min(Math.hypot(...sub(h.at, h.from)), h.trail ?? Math.max(60 * h.radius, 400));
+      const back = Math.min(Math.hypot(h.at[0] - h.from[0], h.at[1] - h.from[1], h.at[2] - h.from[2]), h.trail ?? Math.max(60 * h.radius, 400));
       if (back < 1) continue;
-      const d = norm(sub(h.from, h.to)), col = rgb(h.colour, h.glow);
-      rel(U.uRbA.value[n], h.at, back); U.uRbB.value[n].set(d[0], d[1], d[2], h.radius * 2.5);
-      U.uRbC.value[n].set(col[0], col[1], col[2], lifeAlpha(h)); U.uRbD.value[n].set(0.12, 1, h.heat, h.seed);
+      const d = h.dir, g = h.glow, col = h.colour;
+      rel(U.uRbA.value[n], h.at, back); U.uRbB.value[n].set(-d[0], -d[1], -d[2], h.radius * 2.5);
+      U.uRbC.value[n].set(col[0] * g, col[1] * g, col[2] * g, lifeAlpha(h)); U.uRbD.value[n].set(0.12, 1, h.heat, h.seed);
       n++;
     }
     this._count(this.ribbonMesh, n);
     n = 0;
     for (const h of L.dome) {
-      rel(U.uDmA.value[n], h.at, h.radius); const col = rgb(h.colour, h.glow);
-      U.uDmB.value[n].set(col[0], col[1], col[2], lifeAlpha(h)); U.uDmC.value[n].set(h.up[0], h.up[1], h.up[2], h.seed);
+      rel(U.uDmA.value[n], h.at, h.radius); const g = h.glow, col = h.colour;
+      U.uDmB.value[n].set(col[0] * g, col[1] * g, col[2] * g, lifeAlpha(h)); U.uDmC.value[n].set(h.up[0], h.up[1], h.up[2], h.seed);
       n++;
     }
     this._count(this.domeMesh, n);
@@ -1258,8 +1260,8 @@ export class PowerFx {
     for (const h of L.ring) {
       this._drape(h, n);
       rel(U.uRgA.value[n], h.at, h.radius); U.uRgB.value[n].set(h.up[0], h.up[1], h.up[2], h.width);
-      const col = h.dust ? h.colour : rgb(h.colour, h.glow);
-      U.uRgC.value[n].set(col[0], col[1], col[2], lifeAlpha(h)); U.uRgD.value[n].set(h.east[0], h.east[1], h.east[2], h.dust ? 1 : 0);
+      const g = h.dust ? 1 : h.glow, col = h.colour;
+      U.uRgC.value[n].set(col[0] * g, col[1] * g, col[2] * g, lifeAlpha(h)); U.uRgD.value[n].set(h.east[0], h.east[1], h.east[2], h.dust ? 1 : 0);
       if (h.dust) dust++; else light++;
       n++;
     }
@@ -1273,9 +1275,9 @@ export class PowerFx {
     this._count(this.meteorMesh, n);
     n = 0;
     for (const h of L.skyLine) {
-      const k = Math.pow(Math.max(0, 1 - h.age / h.life), 1.5) * (h.alpha ?? 1), col = rgb(h.colour, h.glow * k);
-      rel(U.uSlA.value[n], h.a, Math.hypot(...h.a)); rel(U.uSlB.value[n], h.b, Math.hypot(...h.b));
-      U.uSlC.value[n].set(col[0], col[1], col[2], h.width);
+      const g = h.glow * Math.pow(Math.max(0, 1 - h.age / h.life), 1.5) * (h.alpha ?? 1), col = h.colour;
+      rel(U.uSlA.value[n], h.a, Math.hypot(h.a[0], h.a[1], h.a[2])); rel(U.uSlB.value[n], h.b, Math.hypot(h.b[0], h.b[1], h.b[2]));
+      U.uSlC.value[n].set(col[0] * g, col[1] * g, col[2] * g, h.width);
       n++;
     }
     this._count(this.skyLineMesh, n);
@@ -1429,11 +1431,13 @@ export class PowerFx {
   }
   // ... and again in the eye's slice: only what is nearer than the terrain's near plane.
   drawEye(c) {
-    const on = this.meshes.filter((m) => m.visible && m !== this.markMesh && m !== this.markFaint);
-    if (!on.length) return;
-    SHARED.uEyeCut.value.set(1, c.near, 0, 0);
-    for (const m of on) c.renderer.render(m, c.rig.camera);
-    SHARED.uEyeCut.value.set(0, 0, 0, 0);
+    let set = false;
+    for (const m of this.meshes) {
+      if (!m.visible || m === this.markMesh || m === this.markFaint) continue;
+      if (!set) { SHARED.uEyeCut.value.set(1, c.near, 0, 0); set = true; }
+      c.renderer.render(m, c.rig.camera);
+    }
+    if (set) SHARED.uEyeCut.value.set(0, 0, 0, 0);
   }
 
   // Where on the screen a place is (u, v from the bottom left), how far along the view, and how big a
@@ -1450,26 +1454,33 @@ export class PowerFx {
   }
   // the bend of light round the strongest singularity in view, and the air shaking over the nearest fire
   _lens(c) {
-    const o = this._lensTmp;
-    let best = null;
+    const o = this._lensTmp, best = this._best;
+    best.r = -1;
     for (const h of this.lists.blackHole) {
       if (!this._onScreen(h.at, h.radius, c, o)) continue;
       if (o.u < -0.5 || o.u > 1.5 || o.v < -0.5 || o.v > 1.5) continue;
-      if (!best || o.r > best.r) best = { ...o, k: lifeAlpha(h) };
+      if (o.r > best.r) { best.u = o.u; best.v = o.v; best.r = o.r; best.k = lifeAlpha(h); }
     }
-    if (best) { const L = POST_FX.lens; L.u = best.u; L.v = best.v; L.radius = best.r; L.strength = 0.5 * best.k; }
+    if (best.r > 0) { const L = POST_FX.lens; L.u = best.u; L.v = best.v; L.radius = best.r; L.strength = 0.5 * best.k; }
     if (this.detail < 1) return;
-    let heat = null;
-    const consider = (at, radius, strength) => {
-      if (!this._onScreen(at, radius, c, o) || o.r < 0.01) return;
-      if (o.u < -0.2 || o.u > 1.2 || o.v < -0.2 || o.v > 1.2) return;
-      const s = strength * Math.min(1, o.r * 4);
-      if (!heat || s > heat.s) heat = { ...o, s };
-    };
-    for (const h of this.lists.fireball) consider(h.at, h.radius * 2.5, 0.0025 * lifeAlpha(h));
-    for (const h of this.lists.flame) consider([h.from[0] + h.dir[0] * h.reach * 0.5, h.from[1] + h.dir[1] * h.reach * 0.5, h.from[2] + h.dir[2] * h.reach * 0.5], h.reach * 0.6, 0.002 * lifeAlpha(h));
-    for (const s of this.shimmers) if (s.age < s.life) consider(s.at, s.radius, s.strength * (1 - s.age / s.life));
-    if (heat) { const S = POST_FX.shimmer; S.u = heat.u; S.v = heat.v; S.radius = heat.r; S.strength = heat.s; }
+    const heat = this._heat;
+    heat.s = 0;
+    for (const h of this.lists.fireball) this._heatOf(h.at, h.radius * 2.5, 0.0025 * lifeAlpha(h), c);
+    for (const h of this.lists.flame) {
+      const m = this._mid, k = h.reach * 0.5;
+      m[0] = h.from[0] + h.dir[0] * k; m[1] = h.from[1] + h.dir[1] * k; m[2] = h.from[2] + h.dir[2] * k;
+      this._heatOf(m, h.reach * 0.6, 0.002 * lifeAlpha(h), c);
+    }
+    for (const s of this.shimmers) if (s.age < s.life) this._heatOf(s.at, s.radius, s.strength * (1 - s.age / s.life), c);
+    if (heat.s > 0) { const S = POST_FX.shimmer; S.u = heat.u; S.v = heat.v; S.radius = heat.r; S.strength = heat.s; }
+  }
+  // (the strongest heat on screen so far, in this._heat)
+  _heatOf(at, radius, strength, c) {
+    const o = this._lensTmp;
+    if (!this._onScreen(at, radius, c, o) || o.r < 0.01) return;
+    if (o.u < -0.2 || o.u > 1.2 || o.v < -0.2 || o.v > 1.2) return;
+    const s = strength * Math.min(1, o.r * 4), heat = this._heat;
+    if (s > heat.s) { heat.u = o.u; heat.v = o.v; heat.r = o.r; heat.s = s; }
   }
 
   // The benchmark's cost test: everything of the powers out (the line in the sky's slot too).

@@ -406,6 +406,7 @@ function rngOf(seed) {
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+const ZERO3 = Object.freeze([0, 0, 0]);
 const ROWS = (key) => Array.from({ length: 3 }, (_, r) => new THREE.Vector4(...[0, 1, 2, 3].map((c) => RULES[KINDS[r * 4 + c]]?.[key] ?? 0)));
 
 export class Particles {
@@ -434,7 +435,7 @@ export class Particles {
     for (const p of this.pools) uploadProxy(p.geo);
     this.written = 0;          // particles written in all (tests, the read-out)
     this._v = [0, 0, 0]; this._w = [0, 0, 0]; this._g = [0, 0, 0]; this._u = [0, 0, 0];
-    this._e = [0, 0, 0]; this._n = [0, 0, 0];
+    this._e = [0, 0, 0]; this._n = [0, 0, 0]; this._upv = [0, 0, 0]; this._tx = [0, 0, 0]; this._at = [0, 0, 0]; this._rel = [0, 0, 0];
   }
 
   get _app() { return this.app || (typeof window !== 'undefined' ? window.__app : null) || null; }
@@ -469,7 +470,8 @@ export class Particles {
     out[0] = out[1] = out[2] = 0;
     const w = this._app?.terrain?.shared?.uWind?.value;
     if (w) { out[0] = w.x * w.w; out[1] = w.y * w.w; out[2] = w.z * w.w; }
-    const g = gustAtJS(GUST_UNIFORMS.uGust.value, [at[0] - this.cam.x, at[1] - this.cam.y, at[2] - this.cam.z], this._g);
+    const rel = this._rel; rel[0] = at[0] - this.cam.x; rel[1] = at[1] - this.cam.y; rel[2] = at[2] - this.cam.z;
+    const g = gustAtJS(GUST_UNIFORMS.uGust.value, rel, this._g);
     out[0] += g[0]; out[1] += g[1]; out[2] += g[2];
     return out;
   }
@@ -508,17 +510,20 @@ export class Particles {
   // height function), birth?: s (spread over this many seconds: a burst that keeps coming).
   // Returns how many particles were written.
   burst(b) {
-    const name = KIND[b.kind] === undefined ? 'smoke' : b.kind;
-    const rule = RULES[name], kind = KIND[name], pool = GLOWING.has(name) ? this.glow : this.lit;
     let count = Math.round((b.count ?? 16) * this.share);
     if ((b.count ?? 16) > 0) count = Math.max(1, count);
+    return this._burst(b, b.at, count, b.birth ?? 0, b.seed !== undefined ? rngOf(b.seed * 2654435761) : this.random);
+  }
+  // b's fields, written at `at` (count particles, born over the last `birth` s); no arrays made
+  _burst(b, at, count, birth, rnd) {
+    const name = KIND[b.kind] === undefined ? 'smoke' : b.kind;
+    const rule = RULES[name], kind = KIND[name], pool = GLOWING.has(name) ? this.glow : this.lit;
     count = Math.min(count, pool.n >> 2);
-    if (count <= 0 || !b.at) return 0;
-    const rnd = b.seed !== undefined ? rngOf(b.seed * 2654435761) : this.random;
-    const at = b.at;
+    if (count <= 0 || !at) return 0;
     this._anchorFor(at);
     const r0 = Math.hypot(at[0], at[1], at[2]) || 1;
-    const up = b.up || [at[0] / r0, at[1] / r0, at[2] / r0];
+    let up = b.up;
+    if (!up) { up = this._upv; up[0] = at[0] / r0; up[1] = at[1] / r0; up[2] = at[2] / r0; }
     // (the ground's plane: east and north there)
     const e = this._e, n = this._n;
     { let ex = -up[1], ey = up[0], ez = 0; const l = Math.hypot(ex, ey) || 1; if (l < 1e-9) { ex = 1; ey = 0; } else { ex /= l; ey /= l; }
@@ -529,13 +534,14 @@ export class Particles {
     const k = Math.max(MIN_DRAG, b.drag ?? rule.drag);
     const lift = b.lift ?? rule.lift, fall = b.fall ?? rule.fall, windShare = b.wind ?? rule.wind;
     const spread = b.spread ?? rule.spread, radius = b.radius ?? 0, outward = b.outward ?? 0, upward = b.upward ?? 0;
-    const vel = b.vel || [0, 0, 0];
+    const vel = b.vel || ZERO3;
     const wind = b.carry || this._windAt(at, this._w);
     const u = terminalVelocity(wind, windShare, up, lift, fall, this.gravity, k, this._u);
     // (the ground under the burst: its height from the world's middle, less the anchor's distance)
     let gh = b.ground !== undefined ? b.ground : this._ground(at);
     const groundRel = gh === null || gh === undefined ? NO_GROUND : this.R + gh - this.anchorR;
-    const shape = b.shape || 'ball', to = b.to, cone = b.cone, birth = Math.max(0, b.birth ?? 0);
+    const shape = b.shape || 'ball', to = b.to, cone = b.cone;
+    birth = Math.max(0, birth || 0);
     const s0 = pool.take(count);
     const A = pool.attrs.iA.array, B = pool.attrs.iB.array, C = pool.attrs.iC.array, D = pool.attrs.iD.array, E = pool.attrs.iE.array;
     let latest = -Infinity;
@@ -560,7 +566,9 @@ export class Particles {
       let rx, ry, rz;
       if (cone && cone.dir) {
         const ca = Math.cos(cone.half ?? 0.3), z = ca + (1 - ca) * rnd(), s = Math.sqrt(Math.max(0, 1 - z * z)), a = rnd() * 6.2831853;
-        const d = cone.dir, tx = Math.abs(d[2]) < 0.9 ? [-d[1], d[0], 0] : [0, -d[2], d[1]], tl = Math.hypot(tx[0], tx[1], tx[2]);
+        const d = cone.dir, tx = this._tx;
+        if (Math.abs(d[2]) < 0.9) { tx[0] = -d[1]; tx[1] = d[0]; tx[2] = 0; } else { tx[0] = 0; tx[1] = -d[2]; tx[2] = d[1]; }
+        const tl = Math.hypot(tx[0], tx[1], tx[2]);
         tx[0] /= tl; tx[1] /= tl; tx[2] /= tl;
         const bx = d[1] * tx[2] - d[2] * tx[1], by = d[2] * tx[0] - d[0] * tx[2], bz = d[0] * tx[1] - d[1] * tx[0];
         rx = d[0] * z + (tx[0] * Math.cos(a) + bx * Math.sin(a)) * s; ry = d[1] * z + (tx[1] * Math.cos(a) + by * Math.sin(a)) * s; rz = d[2] * z + (tx[2] * Math.cos(a) + bz * Math.sin(a)) * s;
@@ -596,7 +604,7 @@ export class Particles {
     while (this.emitters.length >= MAX_EMITTERS) this.emitters.shift().alive = false;
     const h = {
       ...e, at: e.at ? e.at.slice() : [0, 0, 0], vel: e.vel ? e.vel.slice() : [0, 0, 0], rate: e.rate || 0, alive: true,
-      _acc: 0, _prev: null,
+      _acc: 0, _prev: e.at ? e.at.slice() : [0, 0, 0],
       stop() { this.alive = false; },
     };
     this.emitters.push(h);
@@ -608,20 +616,18 @@ export class Particles {
     const want = h.rate * dt * this.share + h._acc;
     let n = Math.floor(want);
     h._acc = want - n;
-    if (n <= 0) { h._prev = h.at.slice(); return; }
+    if (n <= 0) { h._prev[0] = h.at[0]; h._prev[1] = h.at[1]; h._prev[2] = h.at[2]; return; }
     n = Math.min(n, 256);
     // (spread along the way the source moved this frame, and over the frame's time: a moving fire
     // leaves a trail, not clumps a frame apart)
-    const prev = h._prev || h.at, share = this.share;
-    this.share = 1;
+    const prev = h._prev, at = this._at;
     const groups = Math.min(n, 4), per = Math.ceil(n / groups);
     for (let g = 0; g < groups; g++) {
       const f = (g + 0.5) / groups;
-      const at = [prev[0] + (h.at[0] - prev[0]) * f, prev[1] + (h.at[1] - prev[1]) * f, prev[2] + (h.at[2] - prev[2]) * f];
-      this.burst({ ...h, at, count: Math.min(per, n - g * per), birth: dt * (1 - f) + (h.birth || 0), seed: undefined });
+      at[0] = prev[0] + (h.at[0] - prev[0]) * f; at[1] = prev[1] + (h.at[1] - prev[1]) * f; at[2] = prev[2] + (h.at[2] - prev[2]) * f;
+      this._burst(h, at, Math.min(per, n - g * per), dt * (1 - f) + (h.birth || 0), this.random);
     }
-    this.share = share;
-    h._prev = h.at.slice();
+    prev[0] = h.at[0]; prev[1] = h.at[1]; prev[2] = h.at[2];
   }
 
   // ---- each frame

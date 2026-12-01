@@ -126,7 +126,7 @@ export const POST_FX = {
   lens: { u: 0.5, v: 0.5, radius: 0, strength: 0 },        // radius: the black core's (share of the picture's height); strength: the bend (0.5: light passing at the core's edge is bent by half its radius)
   shimmer: { u: 0.5, v: 0.5, radius: 0, strength: 0 },     // strength: how far the picture shakes (share of its height: 0.002 is heat over a fire)
   flash: [0, 0, 0],                                         // white light over the whole picture, in the picture's own units after the exposure (1: a bright grey)
-  on: true,                                                 // the governor's step: off = no lens and no shimmer (the flash stays)
+  on: true,                                                 // the governor's step: off = no shimmer (the singularity's bend and the flash stay: a step thins)
 };
 
 // The bend and the shimmer as functions of the picture's coordinates (testable in Node:
@@ -418,7 +418,7 @@ export class PostPipeline {
     const P = POST_FX, on = P.on !== false;
     if (!this.instant) this.fxTime = (this.fxTime + Math.max(0, dt || 0)) % 600;
     const L = P.lens, S = P.shimmer, F = P.flash;
-    cm.uLens.value.set(L.u, L.v, L.radius, on && L.radius > 0 ? Math.max(0, L.strength) : 0);
+    cm.uLens.value.set(L.u, L.v, L.radius, L.radius > 0 ? Math.max(0, L.strength) : 0);
     cm.uShimmer.value.set(S.u, S.v, S.radius, on && S.radius > 0 ? Math.max(0, S.strength) : 0);
     cm.uFlashFx.value.set(Math.max(0, F[0]), Math.max(0, F[1]), Math.max(0, F[2]), this.fxTime);
     L.strength = 0; S.strength = 0; F[0] = F[1] = F[2] = 0;

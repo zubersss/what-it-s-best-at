@@ -327,8 +327,8 @@ check(out[0] === 0.9 && out[1] === 0.1 && Math.hypot(inn[0] - 0.31, inn[1] - 0.6
   const first = [cm.uLens.value.w, cm.uFlashFx.value.x];
   post._powerFx(cm, 0.016);
   check(first[0] === 0.5 && first[1] === 2 && cm.uLens.value.w === 0 && cm.uFlashFx.value.x === 0, 'the last pass takes the lens and the flash for one picture, then lets them go');
-  POST_FX.on = false; post.lens({ uv: [0.4, 0.5], radius: 0.05, strength: 0.5 }); post._powerFx(cm, 0.016); POST_FX.on = true;
-  check(cm.uLens.value.w === 0, 'the governor\'s step takes the bend away');
+  POST_FX.on = false; post.lens({ uv: [0.4, 0.5], radius: 0.05, strength: 0.5 }); post.shimmer({ uv: [0.4, 0.5], radius: 0.1 }); post._powerFx(cm, 0.016); POST_FX.on = true;
+  check(cm.uShimmer.value.w === 0 && cm.uLens.value.w === 0.5, 'the governor\'s step takes the shimmer away and leaves the singularity\'s bend');
 }
 
 // ---- 4. the handles

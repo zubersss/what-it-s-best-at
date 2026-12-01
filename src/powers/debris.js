@@ -35,6 +35,8 @@ export const DEBRIS_KINDS = [
   { e: 0.15, mu: 0.75, aero: 0.3, field: 1.2, float: true },    // tree (its crown is a sail)
 ];
 
+const BARK = [0.2, 0.13, 0.08], LEAF = [0.14, 0.24, 0.07], CHAR = [0.03, 0.028, 0.025];
+
 // ---- quaternions as [x, y, z, w]
 function qmul(a, b, o) {
   const x = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], y = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0];
@@ -204,6 +206,11 @@ export class Debris {
     this.anchor = [0, 0, 0]; this.anchored = false;
     this._t = [0, 0, 0]; this._t2 = [0, 0, 0]; this._q = [0, 0, 0, 1]; this._g = [0, 0, 0];
     this._rel = [0, 0, 0]; this._up = [0, 0, 0]; this._n = [0, 0, 0];
+    this._w = { foot: [0, 0, 0], quat: [0, 0, 0, 1], al: [0, 0, 0, 1], qa: [0, 0, 0, 1], p: [0, 0, 0], s: [0, 0, 0], c: [0, 0, 0] };
+    // (the bursts a burning body throws, made once and filled again each time)
+    this._bF = { kind: 'flame', at: [0, 0, 0], count: 2, radius: 1, size: [1, 2], spread: 1 };
+    this._bS = { kind: 'smoke', at: [0, 0, 0], count: 1, radius: 1, size: [1, 3], life: [3, 6] };
+    this._bE = { kind: 'ember', at: [0, 0, 0], count: 3, radius: 1, spread: 3, upward: 3 };
     this._pts = [{ r: [0, 0, 0], h: 0 }, { r: [0, 0, 0], h: 0 }, { r: [0, 0, 0], h: 0 }];
     this.attached = false;
     this._buildMakes();
@@ -488,7 +495,7 @@ export class Debris {
   _islandStep(isl, dt) {
     const h = isl.handle;
     if (!h) return;
-    const up = norm3(isl.pos);
+    const ur = Math.hypot(isl.pos[0], isl.pos[1], isl.pos[2]), up = this._up; up[0] = isl.pos[0] / ur; up[1] = isl.pos[1] / ur; up[2] = isl.pos[2] / ur;
     if (h.hold) {
       // (it floats to where it is asked, bobbing and turning slowly)
       const k = Math.min(1, dt * 2.5), bob = Math.sin(this.clock * 1.3 + isl.k) * 0.015 * isl.radius;
@@ -497,13 +504,13 @@ export class Debris {
     } else {
       for (let j = 0; j < 3; j++) { isl.vel[j] -= up[j] * this.gravity * dt; isl.pos[j] += isl.vel[j] * dt; }
       isl.spin = 0.25;
-      h.at = isl.pos.slice();
+      for (let j = 0; j < 3; j++) h.at[j] = isl.pos[j];
       // (it strikes when its underside meets the ground)
       const r = Math.hypot(...isl.pos), gh = this._ground(isl.pos), hb = r - this.R - gh - isl.bottom;
       if (hb <= 0) { this._islandBreak(isl, gh); return; }
     }
     if (dt > 0) qturn(isl.q, up[0] * isl.spin, up[1] * isl.spin, up[2] * isl.spin, dt);
-    h.pos = isl.pos.slice(); h.vel = isl.vel.slice();
+    for (let j = 0; j < 3; j++) { h.pos[j] = isl.pos[j]; h.vel[j] = isl.vel[j]; }
     // its riders go with it
     for (const i of isl.riders) {
       const m = this.meta[i]; if (!m) continue;
@@ -543,11 +550,12 @@ export class Debris {
   // ---- the ground
 
   // the ground's height under p (m over the radius; the water's surface where there is water, its depth in _water)
-  _ground(p, wl = 1.5) {
+  _ground(p, wl = 1.5) { return this._groundXYZ(p[0], p[1], p[2], wl); }
+  _groundXYZ(x, y, z, wl = 1.5) {
     this.queries++;
     if (!this.hs) { this._water = 0; return 0; }
-    const r = Math.hypot(p[0], p[1], p[2]);
-    const h = this.hs.height(p[0] / r, p[1] / r, p[2] / r, wl);
+    const r = Math.hypot(x, y, z);
+    const h = this.hs.height(x / r, y / r, z / r, wl);
     this._water = Math.max(0, this.hs.waterDepth || 0);
     return h;
   }
@@ -560,7 +568,7 @@ export class Debris {
     const stale = !this.gOk[i] || moved > Math.max(0.5, 0.15 * Math.abs(above));
     if ((stale || force) && this.queriesLeft > 0) {
       this.queriesLeft--;
-      this.gH[i] = this._ground([px, py, pz]); this.gWater[i] = this._water;
+      this.gH[i] = this._groundXYZ(px, py, pz); this.gWater[i] = this._water;
       this.gAt[o] = px; this.gAt[o + 1] = py; this.gAt[o + 2] = pz; this.gOk[i] = 1;
     }
     return this.gH[i];
@@ -795,13 +803,14 @@ export class Debris {
     if (this.burnT[i] > 0 || budget <= 0 || this.burn[i] < 0.35) return budget;
     this.burnT[i] = 0.18 + 0.12 * ((i * 0.618) % 1);
     const parts = this.particles; if (!parts) return budget;
-    const o = i * 3, s = this.size[i], tree = this.kind[i] === BODY.tree;
-    let at = [this.pos[o], this.pos[o + 1], this.pos[o + 2]];
-    if (tree) { const a0 = this._t; a0[0] = this.axis0[o]; a0[1] = this.axis0[o + 1]; a0[2] = this.axis0[o + 2]; const ax = qrot(this._qOf(i), a0, this._t2), d = 0.3 * this.len[i]; at = [at[0] + ax[0] * d, at[1] + ax[1] * d, at[2] + ax[2] * d]; }
+    const o = i * 3, s = this.size[i], tree = this.kind[i] === BODY.tree, F = this._bF, S = this._bS, E = this._bE, at = F.at;
+    at[0] = this.pos[o]; at[1] = this.pos[o + 1]; at[2] = this.pos[o + 2];
+    if (tree) { const a0 = this._t; a0[0] = this.axis0[o]; a0[1] = this.axis0[o + 1]; a0[2] = this.axis0[o + 2]; const ax = qrot(this._qOf(i), a0, this._t2), d = 0.3 * this.len[i]; at[0] += ax[0] * d; at[1] += ax[1] * d; at[2] += ax[2] * d; }
+    for (let j = 0; j < 3; j++) { S.at[j] = at[j]; E.at[j] = at[j]; }
     const k = this.burn[i], radius = tree ? 0.25 * this.len[i] : 0.6 * s;
-    parts.burst?.({ kind: 'flame', at, count: 2 + Math.round(3 * k), radius, size: [0.4 * radius + 0.3, radius + 0.5], spread: 1 });
-    parts.burst?.({ kind: 'smoke', at, count: 1, radius, size: [radius, 3 * radius + 2], life: [3, 6] });
-    if ((i + Math.floor(this.clock * 3)) % 4 === 0) parts.burst?.({ kind: 'ember', at, count: 3, radius, spread: 3, upward: 3 });
+    F.count = 2 + Math.round(3 * k); F.radius = S.radius = E.radius = radius; F.size[0] = 0.4 * radius + 0.3; F.size[1] = radius + 0.5; S.size[0] = radius; S.size[1] = 3 * radius + 2;
+    parts.burst?.(F); parts.burst?.(S);
+    if ((i + Math.floor(this.clock * 3)) % 4 === 0) parts.burst?.(E);
     return budget - 2;
   }
 
@@ -812,26 +821,37 @@ export class Debris {
     const o = i * 3, st = this.state[i];
     if (st === STATE.free) { this._hide(i); return; }
     const m = this.meta[i], P = this.inst.iP.array, Q = this.inst.iQ.array, C = this.inst.iC.array, S = this.inst.iS.array, an = this.anchor;
-    const q = this._qOf(i);
+    const q = this._qOf(i), W = this._w;
     if (this.kind[i] === BODY.tree) {
-      const ax = qrot(q, [this.axis0[o], this.axis0[o + 1], this.axis0[o + 2]], this._t2), L = this.len[i], cm = this.cm[i], base = m?.base || 0;
+      const a0 = this._t; a0[0] = this.axis0[o]; a0[1] = this.axis0[o + 1]; a0[2] = this.axis0[o + 2];
+      const ax = qrot(q, a0, this._t2), L = this.len[i], cm = this.cm[i], base = m?.base || 0;
       // the whole tree's foot (the make's origin): its middle less (cut + 0.42 L) along its axis
-      const back = base + cm, foot = [this.pos[o] - ax[0] * back, this.pos[o + 1] - ax[1] * back, this.pos[o + 2] - ax[2] * back];
+      const back = base + cm, foot = W.foot;
+      foot[0] = this.pos[o] - ax[0] * back; foot[1] = this.pos[o + 1] - ax[1] * back; foot[2] = this.pos[o + 2] - ax[2] * back;
       if (m?.slot !== null && m?.slot !== undefined) {
-        this.treeMake?.set?.(m.slot, foot, [q[0], q[1], q[2], q[3]], Math.min(1, this.burn[i] * 2 + (m.burnt || 0)));
+        // (the trees' make reads these at once; it keeps nothing of the arrays)
+        W.quat[0] = q[0]; W.quat[1] = q[1]; W.quat[2] = q[2]; W.quat[3] = q[3];
+        this.treeMake?.set?.(m.slot, foot, W.quat, Math.min(1, this.burn[i] * 2 + (m.burnt || 0)));
         P[i * 8 + 3] = 0; P[i * 8 + 7] = 0; this._dirty(i);
         return;
       }
       // (our own: a trunk and a crown)
-      const qa = qmul(q, [this.align[i * 4], this.align[i * 4 + 1], this.align[i * 4 + 2], this.align[i * 4 + 3]], [0, 0, 0, 1]);
+      const al = W.al; al[0] = this.align[i * 4]; al[1] = this.align[i * 4 + 1]; al[2] = this.align[i * 4 + 2]; al[3] = this.align[i * 4 + 3];
+      const qa = qmul(q, al, W.qa);
       const tr = Math.max(0.12, 0.035 * (L + base));
-      const mid = base + 0.5 * L, cr = m?.crown || 2, cH = Math.max(base + 0.3 * L, base + L - cr * 0.9);
-      this._inst(2 * i, [foot[0] + ax[0] * mid, foot[1] + ax[1] * mid, foot[2] + ax[2] * mid], qa, 1, [tr, tr, 0.5 * L], m?.trunk || [0.2, 0.13, 0.08], this.burn[i], 0.3);
-      const leaf = this.burn[i] > 0.4 ? [0.03, 0.028, 0.025] : m?.leaf || [0.14, 0.24, 0.07];
-      if (base + L > cH) this._inst(2 * i + 1, [foot[0] + ax[0] * cH, foot[1] + ax[1] * cH, foot[2] + ax[2] * cH], qa, 1, [cr, cr, cr * 0.85], leaf, this.burn[i] * 0.6, 0.7);
-      else P[(2 * i + 1) * 4 + 3] = 0;
+      const mid = base + 0.5 * L, cr = m?.crown || 2, cH = Math.max(base + 0.3 * L, base + L - cr * 0.9), p = W.p, s = W.s;
+      p[0] = foot[0] + ax[0] * mid; p[1] = foot[1] + ax[1] * mid; p[2] = foot[2] + ax[2] * mid; s[0] = tr; s[1] = tr; s[2] = 0.5 * L;
+      this._inst(2 * i, p, qa, 1, s, m?.trunk || BARK, this.burn[i], 0.3);
+      if (base + L > cH) {
+        p[0] = foot[0] + ax[0] * cH; p[1] = foot[1] + ax[1] * cH; p[2] = foot[2] + ax[2] * cH; s[0] = cr; s[1] = cr; s[2] = cr * 0.85;
+        this._inst(2 * i + 1, p, qa, 1, s, this.burn[i] > 0.4 ? CHAR : m?.leaf || LEAF, this.burn[i] * 0.6, 0.7);
+      } else P[(2 * i + 1) * 4 + 3] = 0;
     } else {
-      this._inst(2 * i, [this.pos[o], this.pos[o + 1], this.pos[o + 2]], q, this.size[i], [this.stretch[o], this.stretch[o + 1], this.stretch[o + 2]], [this.colour[o], this.colour[o + 1], this.colour[o + 2]], this.burn[i], (i * 0.37) % 1);
+      const p = W.p, s = W.s, c = W.c;
+      p[0] = this.pos[o]; p[1] = this.pos[o + 1]; p[2] = this.pos[o + 2];
+      s[0] = this.stretch[o]; s[1] = this.stretch[o + 1]; s[2] = this.stretch[o + 2];
+      c[0] = this.colour[o]; c[1] = this.colour[o + 1]; c[2] = this.colour[o + 2];
+      this._inst(2 * i, p, q, this.size[i], s, c, this.burn[i], (i * 0.37) % 1);
       P[(2 * i + 1) * 4 + 3] = 0;
     }
     this._dirty(i);
