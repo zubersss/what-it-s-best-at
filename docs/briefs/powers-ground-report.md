@@ -26,7 +26,7 @@ turned into plain arrays for the workers). Only the direction of a place counts,
 | `pit` | `at, radius, depth` | steep sided (the wall is the outer fifth of the radius), a flat floor a little uneven |
 | `cut` | `a, b, width, depth, floor?` | a slot along the great circle from a to b: `width` is the whole width at the top, its walls the outer 15 % of each side; `depth` under the ground it crosses (it follows the land: a canyon of even depth through hills and sea), or with `floor` (m above the datum) the ground above that height taken down to it, never more than `depth`; its ends rise to the ground over `max(width, depth / 2)` |
 | `plane` | `a, b, span, n, d, shave` | the ground above the plane `n . p = d` (n a unit vector in the planet's axes, d in metres: a level plane H m over a place u is `n = u, d = R + H`) shaved down to it, at most `shave` deep, within `span` metres of the line a-b (**span is the half-width**, as scars.js says "within span of the line"); a shaved place takes the plane's slope |
-| `lattice` | `at, radius, spacing, width, depth, angle` | two families of gashes `spacing` apart crossing at right angles, turned by `angle` radians from east, each line 0.6 to 1 times `depth` deep (by a hash of the line), cross-section as a cut's; fading over the disc's outer `max(1.5 spacing, 0.08 radius)` |
+| `lattice` | `at, radius, spacing, width, depth, angle` | two families of gashes `spacing` apart crossing at right angles, turned by `angle` radians from east, each line 0.6 to 1 times `depth` deep (by a hash of the line), cross-section as a cut's (`width` at most 0.45 of the spacing); fading over the disc's outer `max(1.5 spacing, 0.08 radius)` |
 | any | `pond` (m) | water stands in it at this level (a crater lake made on purpose) |
 
 **On coarse patches** (the rule that every op fades its own detail below `c.minWL`): a crater, bowl
@@ -36,7 +36,8 @@ volume is kept); a cut or a gash narrower than 0.75 minWL is widened and made sh
 when the widening would leave it shallower than 5 cm) it is gone: a 6 m cut is kept on patches of
 up to 32 m detail (seen from about 1.5 km) and gone by 64 m; the Cleave at full charge (250 m wide)
 is kept to 1.3 km detail (seen from 25 to 90 km) and gone by 2.7 km. A lattice too fine for a patch
-is its mean depth over the disc there.
+is its mean depth over the disc there (handed over as the widening brings its gashes together, from
+their own width: whole at full detail however wide its gashes).
 
 **Water** (the sea op has already forced `c.h` to a river's, lake's or the sea's surface):
 - a river cut through goes dry over the first 2 m of digging (no water, no flow);
@@ -123,7 +124,8 @@ workers are told its list right after their init (`Terrain.setWorld`), and so ar
   Patches no deformation reaches are built exactly as before.
 - `Terrain.deformSerial` (bumped at each change), `Terrain.deformedSince(serial, centre, radius)`
   (`centre` [x, y, z] or a Vector3, planet metres; true if a change newer than `serial` reached within
-  `radius` of it; true for anything older than the last 256 changes remembered), `Terrain.deformBusy`
+  `radius` of it, as far as it changed the ground at any detail up to 64 m; true for anything older
+  than the last 256 changes remembered), `Terrain.deformBusy`
   (drawn ground still waiting to be built again, a set waiting to land), `Terrain.deepest`,
   `Terrain.deformBurst`.
 - `Terrain.idle` also waits for drawn deformed ground and sets waiting to land (screenshots).
@@ -193,7 +195,8 @@ follows the deepest floor dug (at most 150 m lower on Haven).
   (3 600 places at six details, 2 200 of them in water, and the ceiling), and with deformations
   elsewhere, prepared or not; B each kind's profile and the floor; C water (river dry, lake and sea
   keep their surface and deepen, inland pit dry under the sea's level, a crater beside the sea floods
-  to its level, a cut from the sea a flooded inlet then dry); D no aliasing (a 6 m cut's cross-section
+  to its level, a cut from the sea a flooded inlet then dry; B7b a lattice of wide gashes whole at full
+  detail); D no aliasing (a 6 m cut's cross-section
   the same at 0.5, 10 and 30 m detail and gone at 300; a coarse patch's samples never step over it; a
   crater's volume; a lattice's mean); E the slope continuous across a bowl, a crater and a cut; F every
   cell of all three hashes holds every deformation within its reach (60 of every kind, 2 m to 3 km),
@@ -204,10 +207,17 @@ follows the deepest floor dug (at most 150 m lower on Haven).
   patch's ground and shadow is what a fresh build gives (none missed down-Sun), busy then idle,
   `deformedSince`; I the rims raise the shadow rays' ceiling; the floor rule.
 - Every check fails under its `--break`: `hash` (F1), `widen` (D1, D2), `flood` (C4, C6), `worker`
-  (G1, H4, H5), `touch` (H1, H4), `set` (H3), `corridor` (H5). Seen to fail, then mended.
+  (G1, H4, H5), `touch` (H1, H4), `set` (H3), `corridor` (H5). Seen to fail, then mended. B7b was seen
+  to fail with the lattice's first hand-over to its mean (from a fixed 0.35 of the spacing: Myriad
+  Swords' 14 m gashes every 30 m were 18 % their mean at full detail), which it was written to catch.
+- Found and mended by the test while building: patches grew their skirts for a deformation's widest
+  (coarsest) reach, so 64 of 64 patches changed where 22 were marked (H1); a patch whose new build
+  waited for its set was dispatched again every frame, so the set never landed (H3, H6); the shadow
+  corridor ignored that the land falls away down-Sun (H5).
 - Unchanged and passing: `terrain-bake-sun-test` (the real Terrain over a stand-in quadtree),
   `lake-shore-test`, `far-trees-test`, `npm run rocks`, `npm run lakes`, `./scripts/build-check.sh`,
-  `./scripts/all-node-checks.sh` (see the result in the hand-back).
+  `./scripts/all-node-checks.sh` on the final commit: every check ok, "failed: none" (it does not run
+  deform-test until it is added to its list: change 2 below).
 
 ## Not done
 
