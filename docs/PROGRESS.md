@@ -6,7 +6,27 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Powers (milestone 13), begun 2026-11-30 evening (read this first)
+### Powers sent 2026-12-01 (milestone 13 at checkpoint; read this first)
+
+- **All sixteen abilities** built by three sessions on machines of their own (wind and fire
+  `session_01XG1DZ6HcgucvhEQpwoVy5m`, gravity `session_01XG1DZ5bSDaT7CbrgMDTZ34`, the sword
+  `session_01XG1DZ7MwBSsB8A66aNdhNo`), each with its Node test and pictures
+  (`docs/shots/powers/<power>/`) and a report (`docs/briefs/powers-abilities-*-report.md`), merged
+  here with phase A, the cold review's fixes and the ground-under-fire fix (embers in cracks, not
+  a cream sheet). Checked on the joined build: the build check, every Node check
+  (`all-node-checks.sh`: the powers' tests now found by name), smoke (every shader within a phone's
+  limits), the opening view with no power used.
+- **Known problems** (the reports): the singularity reads from 2.7 km as a pale pink ball round a
+  black dot (the lens bends the far hills into a disc); lying trees from the air are pixels, so a
+  felled ring reads mostly as the wood gone; the damage map's wide window fades at 6.5 to 7.5 km, so
+  a Starfall's outer ring is drawn only near the viewer; the Sword Domain is centred on the ground
+  under the flier and opens out of view when cast high at a small charge; thrown trees have no
+  eye-slice draw; Ctrl+W (left Ctrl held for slow moves, then W) closes the tab, which no page can
+  stop; nothing measured on the phone yet (the big benchmark's run G is the measure).
+- **Next**: the owner's word on the link and the big benchmark; then the phone's numbers for the
+  powers' governor steps, and whatever the owner says of how they feel.
+
+### Powers (milestone 13), begun 2026-11-30 evening
 
 The owner's word (2026-11-30, after the link of the morning): "Ok time to work on the power
 aspects of this game starting with 4 powers wind, fire, gravity, sword dao ... each power 4
