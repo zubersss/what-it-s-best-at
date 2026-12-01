@@ -92,9 +92,12 @@ export class Scars {
     for (let i = w.marks.length - 1; i >= 0; i--) {
       const m = w.marks[i], age = clock - m.t0;
       if (m.heal > 0 && age > m.heal) { w.marks.splice(i, 1); w.markSerial++; this.dirty.push(boxOf(m)); continue; }
-      // (a growing, healing, burning or cooling mark is drawn again now and then: twice a second)
-      const live = (m.grow > 0 && age < m.grow + 0.5) || m.heal > 0 || (m.heat > 0 && age < liveFor(m) + m.cool);
-      if (live && Math.floor(age * 2) !== Math.floor((age - dt) * 2)) this.dirty.push(boxOf(m, clock));
+      // (a growing, healing, burning or cooling mark, or one whose press is rising again over its own
+      // time, is drawn again now and then: twice a second. Live while it was at the last call, so
+      // that a step past its end draws it once more, as it is now)
+      const was = age - dt;
+      const live = (m.grow > 0 && was < m.grow + 0.5) || m.heal > 0 || (m.heat > 0 && was < liveFor(m) + m.cool) || (m.press?.heal > 0 && was < m.press.heal + 0.5);
+      if (live && Math.floor(age * 2) !== Math.floor(was * 2)) this.dirty.push(boxOf(m, clock));
     }
   }
 

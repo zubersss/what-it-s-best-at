@@ -1,5 +1,5 @@
 // The damage map and the powers' water (docs/briefs/powers.md, part D), without a browser (a minute):
-//   node scripts/damage-map-test.mjs [--break shape|fire|heal|ground|shift|reader|budget|upload|limits|rings|part|canopy]
+//   node scripts/damage-map-test.mjs [--break shape|fire|heal|ground|shift|reader|budget|upload|fill|stage|fast|limits|rings|part|canopy]
 // 1. Every shape and value of scars.js is drawn where it should be: disc, ring, a strip along a
 //    great circle, a cone, a lattice, a fire; burn, gone, heat (cooling), cut (a height and a
 //    plane), the lean and the press each way; nothing outside.
@@ -53,7 +53,12 @@ if (brk === 'ground') { const f = P._node; P._node = function (w, gx, gy) { cons
 if (brk === 'shift') { const f = P._shift; P._shift = function (w, dx, dy) { return f.call(this, w, dx, -dy); }; }
 if (brk === 'budget') { const f = P.update; P.update = function (r, c, s) { this.budget = 50; return f.call(this, r, c, s); }; }
 if (brk === 'fast') { const f = P._drawTile; P._drawTile = function (w, t) { this.fastMargin = -40; return f.call(this, w, t); }; }
-if (brk === 'upload') { const f = P._makeTexture; P._makeTexture = function () { f.call(this); this._band = 3; }; }
+// (a tile of the fine window filled from the wide one not sent to the GPU)
+if (brk === 'upload') { const f = P._fillFromWide; P._fillFromWide = function (s) { const up = this.wins[0].up[s]; f.call(this, s); this.wins[0].up[s] = up; }; }
+// (the fine window's tiles that come in blank, as they were: not filled from the wide one)
+if (brk === 'fill') { P._fillFromWide = function (s) { const f = this.wins[0]; if (f.full[s]) { f.full[s] = 0; f.nFull--; f.up[s] = 1; const sx = s % 32, sy = (s / 32) | 0; for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) { const o = ((sy * 32 + j) * 1024 + sx * 32 + i) * 4; f.A.set([0, 0, 0, 255], o); f.B.set([128, 128, 0, 0], o); } } }; }
+// (the new plane put in force at once, the spare window not made)
+if (brk === 'stage') { const f = P._stageBegin; P._stageBegin = function (cam) { f.call(this, cam); this.spare.fill.fill(0); this.spare.nFill = 0; for (let s = 0; s < 1024; s++) if (this.spare.full[s]) this._stageTile(s); }; }
 
 // ---- a world of our own: level ground at 200 m, a lake east of x = 3 km ---------------------------
 const R = 250000;
@@ -158,40 +163,68 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
   const at = (t) => { sc.update(t); settle(dm, rig, t); return dm.sample(G(60, 50), {}).press; };
   const a = at(1), b = at(10), c = at(19), d = at(21);
   check(a > 0.9 && near(b, 0.5, 0.06) && c < 0.1 && d === 0 && !dm.drawnAny, '3. a healing mark fades over its time and is gone, its texels blank', `pressed ${a.toFixed(2)}, ${b.toFixed(2)}, ${c.toFixed(2)}, ${d.toFixed(2)} at 1, 10, 19, 21 s`);
+  // (and a press that rises again over its own time, the mark itself kept: drawn again as it does,
+  // also when a frame steps past its end)
+  const sc2 = new Scars(); sc2.setWorld('test');
+  const dm2 = new DamageMap(null, sc2, flatHs); dm2.setWorld(world, flatHs);
+  sc2.clock = 0;
+  sc2.mark({ shape: 'cone', at: G(0, 0), dir: frame0.e, reach: 120, half: 0.5, press: { mode: 'along', dir: frame0.e, amount: 0.9, heal: 20 }, edge: 1 });
+  const at2 = (t) => { sc2.update(t); settle(dm2, rig, t); return [dm2.sample(G(60, 0), {}).press, dm2.truth(G(60, 0), {}).press]; };
+  const got = [1, 5, 10, 25].map(at2), apart = Math.max(...got.map(([m, tr]) => Math.abs(m - tr)));
+  check(apart < 0.05 && got[3][0] === 0 && !dm2.drawnAny, '3b. a press that rises again over its own time (press.heal, the mark kept) is drawn again as it rises, and is gone',
+    `the map against the marks' own answer at 1, 5, 10, 25 s: ${got.map(([m, tr]) => `${m.toFixed(2)}/${tr.toFixed(2)}`).join(', ')}`);
 }
 
 // ---- 4 and 8. travel keeps what is drawn; the uploads ---------------------------------------------------
 function fakeRenderer() {
-  const S = DAMAGE.SIZE, gpu = new Uint8Array(S * S * 4), log = { calls: 0, outside: 0, rowLeft: false, inUpdate: false, bad: 0, bytes: 0 };
-  let rowLength = 0;
+  const S = DAMAGE.SIZE, gpu = new Uint8Array(S * S * 4), log = { calls: 0, outside: 0, rowLeft: false, inUpdate: false, bad: 0, bytes: 0, clears: 0 };
+  let rowLength = 0, fb = null, scissorOn = false, box = [0, 0, S, S];
   const gl = { TEXTURE_2D: 1, RGBA8: 2, RGBA: 3, UNSIGNED_BYTE: 4, LINEAR: 5, CLAMP_TO_EDGE: 6, TEXTURE_MIN_FILTER: 7, TEXTURE_MAG_FILTER: 8, TEXTURE_WRAP_S: 9, TEXTURE_WRAP_T: 10, UNPACK_FLIP_Y_WEBGL: 11, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 12, UNPACK_ALIGNMENT: 13, UNPACK_ROW_LENGTH: 14,
+    FRAMEBUFFER: 15, COLOR_ATTACHMENT0: 16, COLOR: 17,
     createTexture: () => ({ gl: true }), texStorage2D() {}, texParameteri() {},
+    createFramebuffer: () => ({ fb: true }), framebufferTexture2D() {}, deleteFramebuffer() {},
     texSubImage2D(t, l, x, y, w, h, f, ty, data, off) {
       log.calls++; log.bytes += w * h * 4; if (!log.inUpdate) log.outside++;
       if (x < 0 || y < 0 || x + w > S || y + h > S) { log.bad++; return; }
       const rl = rowLength || w;
       for (let r = 0; r < h; r++) gpu.set(data.subarray(off + r * rl * 4, off + r * rl * 4 + w * 4), ((y + r) * S + x) * 4);
+    },
+    // (a clear of the texture through a framebuffer of its own, within the scissor's box)
+    clearBufferfv(buf, i, v) {
+      log.clears++; if (!log.inUpdate) log.outside++;
+      if (!fb || buf !== gl.COLOR || i !== 0) { log.bad++; return; }
+      const [x0, y0, w, h] = scissorOn ? box : [0, 0, S, S], b = v.map((c) => Math.round(c * 255));
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const o = (y * S + x) * 4; gpu[o] = b[0]; gpu[o + 1] = b[1]; gpu[o + 2] = b[2]; gpu[o + 3] = b[3]; }
     } };
-  const state = { bindTexture() {}, unbindTexture() {}, pixelStorei(n, v) { if (n === gl.UNPACK_ROW_LENGTH) rowLength = v; } };
-  return { gpu, log, renderer: { getContext: () => gl, state }, rowLength: () => rowLength };
+  const state = { bindTexture() {}, unbindTexture() {}, pixelStorei(n, v) { if (n === gl.UNPACK_ROW_LENGTH) rowLength = v; },
+    bindFramebuffer(t, f) { fb = f; }, setScissorTest(on) { scissorOn = on; }, scissor(v) { box = [v.x, v.y, v.z, v.w]; }, buffers: { color: { setMask() {} } } };
+  return { gpu, log, renderer: { getContext: () => gl, state, getRenderTarget: () => null, setRenderTarget() { fb = null; scissorOn = false; } }, rowLength: () => rowLength };
 }
 {
   const sc = new Scars(); sc.setWorld('test');
   const fr = fakeRenderer();
   const dm = new DamageMap(fr.renderer, sc, flatHs); dm.setWorld(world, flatHs);
   const upd = (rig, t) => { fr.log.inUpdate = true; fr.log.bytes = 0; dm.update(rig, t, false); fr.log.inUpdate = false; return fr.log.bytes; };
+  // (the CPU's copy is made with the map, at start-up: not in the frame of the first mark)
+  const allocated = !!(dm.wins[0].A && dm.wins[0].B && dm.wins[1].A && dm.wins[1].B);
   let rig = rigAt(0, 0);
   upd(rig, 0);
+  const blankAt = () => { const S = DAMAGE.SIZE, g = fr.gpu; for (const [x, y] of [[1000, 1000], [2000, 30], [10, 2040], [1500, 1500], [3, 3], [2046, 2046]]) { const o = (y * S + x) * 4; if (x < 1024 ? g[o + 3] !== 255 || g[o] !== 0 : g[o] !== 128 || g[o + 1] !== 128 || g[o + 3] !== 0) return false; } return true; };
+  const blankFirst = blankAt();
   sc.clock = 0;
   sc.mark({ shape: 'disc', at: G(200, 100), r: 120, burn: 1, lean: { mode: 'out', amount: 1 }, edge: 6 });
   sc.mark({ shape: 'capsule', a: G(-3000, -2000), b: G(2500, 1500), r: 40, gone: 1, cut: 1, edge: 8 });
   sc.mark({ shape: 'disc', at: G(-4000, 3000), r: 900, press: { mode: 'swirl', amount: 0.7 }, edge: 30 });
-  // the first fill: a quarter of the texture a frame, the readers told of nothing until it is all up
-  let before = 0, fillMost = 0;
-  for (let i = 0; i < 3; i++) { fillMost = Math.max(fillMost, upd(rig, 1)); before = Math.max(before, DAMAGE_UNIFORMS.uDmgO.value.w); }
-  fillMost = Math.max(fillMost, upd(rig, 1));
-  const blankFirst = (() => { const S = DAMAGE.SIZE, g = fr.gpu; for (const [x, y] of [[1000, 1000], [2000, 30], [10, 2040], [1500, 1500]]) { const o = (y * S + x) * 4; if (x < 1024 ? g[o + 3] !== 255 : g[o] !== 128) return false; } return true; })();
-  for (let i = 0; i < 5000 && dm.busy; i++) upd(rig, 1);
+  // the first mark's frames: no fill of the whole texture, only the tiles drawn go up; the readers
+  // are told in the first frame anything is drawn (the GPU's copy is whole: blank but for what is
+  // drawn, and the same as the CPU's)
+  const same = () => { const a = dm.pixels(); for (let i = 0; i < a.length; i++) if (a[i] !== fr.gpu[i]) return false; return true; };
+  let firstBytes = 0, firstTold = -1, firstSame = false;
+  for (let i = 0; i < 5000; i++) {
+    firstBytes = Math.max(firstBytes, upd(rig, 1));
+    if (firstTold < 0 && dm.drawnAny) { firstTold = DAMAGE_UNIFORMS.uDmgO.value.w; firstSame = same(); }
+    if (!dm.busy) break;
+  }
   const told = DAMAGE_UNIFORMS.uDmgO.value.w;
   // travel: a step of the fine window, of the wide one, back, then far enough for a new plane, and back
   const route = [[700, 0], [700, 900], [-300, 1600], [5200, 1600], [5200, -4400], [0, 0], [48000, 0], [3000, 2000], [0, 0]];
@@ -203,7 +236,8 @@ function fakeRenderer() {
     const sc2 = new Scars(); sc2.setWorld('test'); for (const m of sc.marks) sc2.mark({ ...m });
     const dm2 = new DamageMap(null, sc2, flatHs); dm2.setWorld(world, flatHs);
     dm2.planeSet = true; dm2.U = dm.U.slice(); dm2.E = dm.E.slice(); dm2.N = dm.N.slice();
-    for (let k = 0; k < 2; k++) { dm2.wins[k].cx = dm.wins[k].cx; dm2.wins[k].cy = dm.wins[k].cy; }
+    // (the same windows, and the same wrap of their storage)
+    for (let k = 0; k < 2; k++) { dm2.wins[k].cx = dm.wins[k].cx; dm2.wins[k].cy = dm.wins[k].cy; dm2.wins[k].rx = dm.wins[k].rx; dm2.wins[k].ry = dm.wins[k].ry; }
     dm2._alloc(); dm2._allDirty(); sc2.takeDirty(); shotAt(dm2, rig, 1);
     const a = dm.pixels(), b = dm2.pixels();
     let diff = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
@@ -214,9 +248,139 @@ function fakeRenderer() {
   check(sameAll, '4. travel keeps what is drawn: after every move of the windows and a new plane the map is the map drawn afresh', where.trim() || `${route.length} stops, the fine and the wide window moved, the plane chosen again`);
   // and a frame with no change uploads nothing
   const c0 = fr.log.calls; upd(rig, 1); const idle = fr.log.calls - c0;
-  check(blankFirst && fr.log.outside === 0 && fr.log.bad === 0 && fr.rowLength() === 0 && gpuSame && before === 0 && told === 1 && idle === 0 && fillMost <= 4.3e6,
-    '8. uploads only between frames, the windows blank first, the GPU\'s copy the CPU\'s after any travel, nothing when nothing changed, the readers told once it is up',
-    `blank first ${blankFirst}, outside update ${fr.log.outside}, out of the texture ${fr.log.bad}, row length left ${fr.rowLength()}, GPU = CPU ${gpuSame}, uDmgO.w while filling ${before}, after ${told}; the most a filling frame sent ${(fillMost / 1e6).toFixed(1)} MB; an idle frame's uploads ${idle}`);
+  check(allocated && blankFirst && fr.log.outside === 0 && fr.log.bad === 0 && fr.rowLength() === 0 && gpuSame && firstTold === 1 && firstSame && told === 1 && idle === 0 && firstBytes <= 1.5e6,
+    '8. uploads only between frames, the texture blanked on the GPU before anything is read, nothing sent whole at the first mark (the readers told as soon as anything is drawn), the GPU\'s copy the CPU\'s after any travel, nothing when nothing changed',
+    `the CPU's copy made at start ${allocated}, the GPU's blank first ${blankFirst} (${fr.log.clears} clears), outside update ${fr.log.outside}, wrong calls ${fr.log.bad}, row length left ${fr.rowLength()}, GPU = CPU ${gpuSame}; the most a frame of the first drawing sent ${(firstBytes / 1e6).toFixed(2)} MB; in the first frame anything was drawn the readers told ${firstTold}, GPU = CPU ${firstSame}; an idle frame's uploads ${idle}`);
+}
+
+// ---- 4c. the windows moving over a great mark, and the plane chosen again over it: nothing that was ---
+// read goes from the picture, not for a frame (the fine window's tiles that come in read what the
+// wide one held there; the wide window is carried over to a new plane), while play's budget draws
+{
+  const sc = new Scars(); sc.setWorld('test');
+  const dm = new DamageMap(null, sc, flatHs); dm.setWorld(world, flatHs);
+  // (every texel worked out by itself, and a fifth of the budget: as slow as a phone is, where
+  // what comes in is drawn over several frames)
+  dm.fast = false; dm.budget = DAMAGE_DRAW.BUDGET_MS / 5;
+  sc.clock = 0;
+  sc.mark({ shape: 'disc', at: G(1000, 0), r: 3000, burn: 1, gone: 0.6, edge: 20 });
+  let rig = rigAt(0, 0, 1500);
+  settle(dm, rig, 1);
+  // flying east 20 m a frame for 1.5 km, the map drawn in play's budget: places 0.3 to 1.6 km ahead
+  // (those 0.96 to 1 km ahead in the tiles that have just come into the fine window)
+  const ahead = [[700, 150], [900, -200], [960, 0], [990, 300], [1005, -400], [1300, 150], [1550, 0], [1550, 400], [300, -900]];
+  let worst = 1, where = '', moves = 0, fine0 = dm.plane.fine[0];
+  for (let e = 0; e <= 1500; e += 20) {
+    rig = rigAt(e, 0, 1500); dm.update(rig, 1, false);
+    if (dm.plane.fine[0] !== fine0) { moves++; fine0 = dm.plane.fine[0]; }
+    for (const [pe, pn] of ahead) { const b = dm.sample(G(e + pe, pn), {}).burn; if (b < worst) { worst = b; where = `${e + pe}, ${pn} with the traveller at ${e}`; } }
+  }
+  check(worst > 0.95 && moves >= 2, '4c. the fine window moving over a great mark: the tiles that come in read what was there, never blank', `${moves} moves, the least burnt read ${worst.toFixed(2)}${where ? ` at ${where}` : ''}`);
+  // the plane chosen again with the mark under the traveller: the first frame after it
+  const sc2 = new Scars(); sc2.setWorld('test');
+  const dm2 = new DamageMap(null, sc2, flatHs); dm2.setWorld(world, flatHs); dm2.fast = false;
+  // (the plane chosen 40 km back, where a small mark was made)
+  sc2.mark({ shape: 'disc', at: G(-40500, 0), r: 5, burn: 1 });
+  settle(dm2, rigAt(-40500, 0, 300), 1);
+  const P0 = dm2.plane.U.slice();
+  sc2.clock = 1;
+  sc2.mark({ shape: 'disc', at: G(500, 0), r: 2500, burn: 1, lean: { mode: 'out', amount: 1 }, edge: 20 });
+  settle(dm2, rigAt(-300, 0, 300), 1);
+  // (the traveller goes on east over the mark, 15 m a frame: the new plane is made over some frames
+  // and put in force; every frame until 30 after that, the mark must be all there)
+  const probes = [[300, 0], [500, 300], [1800, 0], [-1400, 600], [500, -2200], [2400, 0]];
+  let frames = 0, inForce = -1, lost = 0, lostAt = '', told = true, e = 300;
+  for (; frames < 2000 && (inForce < 0 || frames < inForce + 30); frames++, e += 15) {
+    dm2.update(rigAt(e, 0, 300), 1, false);
+    if (inForce < 0 && Math.hypot(dm2.plane.U[0] - P0[0], dm2.plane.U[1] - P0[1], dm2.plane.U[2] - P0[2]) > 1e-3) inForce = frames;
+    told = told && DAMAGE_UNIFORMS.uDmgO.value.w === 1;
+    for (const [pe, pn] of probes) { const o = dm2.sample(G(pe, pn), {}); if (o.burn < 0.95 || o.lean < 0.95) { lost++; if (!lostAt) lostAt = `${pe}, ${pn} at frame ${frames} (${inForce < 0 ? 'before' : 'after'} the new plane: burn ${o.burn.toFixed(2)})`; } }
+  }
+  check(inForce >= 0 && lost === 0 && told, '4c. the plane chosen again over a mark: made over some frames while the old one is read, and the mark all there in every frame', `the new plane in force after ${inForce} frames; ${lost} places read without the mark${lostAt ? ` (first ${lostAt})` : ''}; uDmgO.w 1 throughout ${told}`);
+  // and settled, it is the map drawn afresh (the carried picture only stood in)
+  const at3 = rigAt(e, 0, 300);
+  settle(dm2, at3, 1);
+  const sc3 = new Scars(); sc3.setWorld('test'); for (const m of sc2.marks) sc3.mark({ ...m });
+  const dm3 = new DamageMap(null, sc3, flatHs); dm3.setWorld(world, flatHs);
+  dm3.planeSet = true; dm3.U = dm2.U.slice(); dm3.E = dm2.E.slice(); dm3.N = dm2.N.slice();
+  for (let k = 0; k < 2; k++) Object.assign(dm3.wins[k], { cx: dm2.wins[k].cx, cy: dm2.wins[k].cy, rx: dm2.wins[k].rx, ry: dm2.wins[k].ry });
+  dm3._alloc(); dm3._allDirty(); sc3.takeDirty(); shotAt(dm3, at3, 1);
+  const a = dm2.pixels(), b = dm3.pixels(); let diff = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+  check(diff === 0, '4c. ... and once drawn, the map after the new plane is the map drawn afresh', `${diff} bytes apart`);
+  // a strip under the traveller all the way: the new plane is put in force at REPLANE_HARD however
+  // much the fine window holds, and the strip is there in every frame (read from the wide window
+  // while the fine one is filled again)
+  const sc4 = new Scars(); sc4.setWorld('test');
+  const dm4 = new DamageMap(null, sc4, flatHs); dm4.setWorld(world, flatHs);
+  sc4.mark({ shape: 'disc', at: G(-40500, 0), r: 5, burn: 1 });
+  settle(dm4, rigAt(-40500, 0, 300), 1);
+  const Q0 = dm4.plane.U.slice();
+  sc4.mark({ shape: 'capsule', a: G(-2000, 0), b: G(26000, 0), r: 30, gone: 1, edge: 3 });
+  settle(dm4, rigAt(-300, 0, 300), 1);
+  let hard = -1, lost4 = 0, lost4At = '';
+  for (let f = 0, x = -300; f < 600 && (hard < 0 || f < hard + 40); f++, x += 60) {
+    dm4.update(rigAt(x, 0, 300), 1, false);
+    if (hard < 0 && Math.hypot(dm4.plane.U[0] - Q0[0], dm4.plane.U[1] - Q0[1], dm4.plane.U[2] - Q0[2]) > 1e-3) hard = f;
+    for (const d of [-600, -150, 0, 200, 900]) { const o = dm4.sample(G(x + d, 0), {}); if (o.gone < 0.9) { lost4++; if (!lost4At) lost4At = `${d} m from the traveller at frame ${f}: gone ${o.gone.toFixed(2)}`; } }
+  }
+  const away = hard >= 0 ? (40500 - 300 + hard * 60) / 1000 : 0;
+  check(hard >= 0 && away < DAMAGE_DRAW.REPLANE_HARD / 1000 + 4 && lost4 === 0, '4c. a strip under the traveller all the way: the new plane in force by REPLANE_HARD, the strip there in every frame',
+    `in force after ${hard} frames, some ${away.toFixed(1)} km from the old plane's point; ${lost4} places on the strip read without it${lost4At ? ` (first ${lost4At})` : ''}`);
+}
+
+// ---- 4d. the wide window ahead: it keeps up with the traveller, its rim fades, and no band of ----------
+// kilometres changes at once (a forest laid flat 6 km round, flown toward from 14 km)
+{
+  const sc = new Scars(); sc.setWorld('test');
+  const dm = new DamageMap(null, sc, flatHs); dm.setWorld(world, flatHs);
+  sc.clock = 0;
+  sc.mark({ shape: 'disc', at: G(0, 0), r: 6000, lean: { mode: 'out', amount: 1 }, edge: 40 });
+  let prev = null, flips = 0, flipAt = '', reach = Infinity;
+  for (let e = -14000; e <= -2000; e += 100) {
+    const rig = rigAt(e, 0, 2000);
+    settle(dm, rig, 1);
+    // the lean read every 100 m along the way, at places fixed to the ground
+    const now = new Map();
+    for (let x = Math.ceil(e / 100) * 100; x <= e + 9000; x += 100) now.set(x, dm.sample(G(x, 0), {}).lean);
+    if (prev) for (const [x, v] of now) if (prev.has(x) && Math.abs(v - prev.get(x)) > 0.5) { flips++; if (!flipAt) flipAt = `${x} m with the traveller at ${e} m`; }
+    // how far ahead the forest is seen laid flat, where it is (the disc from -5.9 km)
+    let first = Infinity; for (const [x, v] of now) if (x > -5900 && x < 5900 && v < 0.9) { first = x - e; break; }
+    if (e + 6500 < 5900) reach = Math.min(reach, first);
+    prev = now;
+  }
+  check(flips === 0 && reach >= 6400, '4d. the wide window ahead: the marks seen 6.4 km ahead and more, its rim fading, no place changing at once as it moves',
+    `places that changed by more than half from one 100 m step to the next: ${flips}${flipAt ? ` (first ${flipAt})` : ''}; laid flat seen to ${Number.isFinite(reach) ? (reach / 1000).toFixed(1) : 'the end'} km ahead at the least`);
+}
+
+// ---- 8b. a window moving uploads only what comes in (its storage wraps round: nothing kept is sent again) ---
+{
+  const sc = new Scars(); sc.setWorld('test');
+  const fr = fakeRenderer();
+  const dm = new DamageMap(fr.renderer, sc, flatHs); dm.setWorld(world, flatHs);
+  const upd = (rig, t) => { fr.log.inUpdate = true; fr.log.bytes = 0; dm.update(rig, t, false); fr.log.inUpdate = false; return fr.log.bytes; };
+  sc.clock = 0;
+  // (the plane chosen 40 km back, where a small mark was made: the flight below crosses the place
+  // where it is chosen again)
+  sc.mark({ shape: 'disc', at: G(-40500, 0), r: 5, burn: 1 });
+  upd(rigAt(-40500, 0, 300), 1); for (let i = 0; i < 20000 && dm.busy; i++) upd(rigAt(-40500, 0, 300), 1);
+  const P0 = dm.plane.U.slice();
+  // (laid over outward: the way things lie differs texel by texel, so what comes in differs from what went)
+  sc.mark({ shape: 'disc', at: G(500, 500), r: 6000, burn: 0.8, lean: { mode: 'out', amount: 1 }, edge: 40 });
+  let rig = rigAt(-1000, 0, 1500);
+  upd(rig, 1); for (let i = 0; i < 20000 && dm.busy; i++) upd(rig, 1);
+  let most = 0, moves = 0, fine0 = dm.plane.fine[0], wide0 = dm.plane.wide[0], wideMoves = 0, commit = -1, frame = 0;
+  for (let e = -1000; e <= 9000; e += 50, frame++) {
+    rig = rigAt(e, e * 0.3, 1500);
+    const bytes = upd(rig, 1);
+    if (commit < 0 && Math.hypot(dm.plane.U[0] - P0[0], dm.plane.U[1] - P0[1], dm.plane.U[2] - P0[2]) > 1e-3) { commit = bytes; fine0 = dm.plane.fine[0]; wide0 = dm.plane.wide[0]; continue; }
+    most = Math.max(most, bytes);
+    if (dm.plane.fine[0] !== fine0) { moves++; fine0 = dm.plane.fine[0]; }
+    if (dm.plane.wide[0] !== wide0) { wideMoves++; wide0 = dm.plane.wide[0]; }
+  }
+  for (let i = 0; i < 20000 && dm.busy; i++) upd(rig, 1);
+  const a = dm.pixels(); let gd = 0; for (let i = 0; i < a.length; i++) if (a[i] !== fr.gpu[i]) gd++;
+  check(moves > 3 && wideMoves > 0 && most <= 1.5e6 && gd === 0 && commit >= 0, '8b. flying over a great mark, a frame uploads at most 1.5 MB: the windows move without sending what they keep (the frame a new plane is put in force aside)',
+    `${moves} moves of the fine window, ${wideMoves} of the wide one; the most a frame sent ${(most / 1e6).toFixed(2)} MB; the new plane put in force with ${(commit / 1e6).toFixed(2)} MB (the wide window where anything is drawn); GPU = CPU after: ${gd === 0}`);
 }
 
 // ---- 4b. a tile worked out once is what its texels would each have given ---------------------------------
@@ -247,9 +411,20 @@ function fakeRenderer() {
   sc.mark({ shape: 'disc', at: G(100, 0), r: 300, burn: 0.7, heat: 0.5, cool: 50, lean: { mode: 'out', amount: 0.9 }, edge: 20 });
   sc.mark({ shape: 'disc', at: G(-2500, 3000), r: 2500, gone: 0.6, press: { mode: 'swirl', amount: 1 }, cut: 12, edge: 60 });
   sc.mark({ shape: 'capsule', a: G(-200, -500), b: G(800, 400), r: 15, cut: 2, edge: 3 });
+  // (the plane chosen 1.1 km away: both windows have moved since, their storage wrapped round)
+  shotAt(dm, rigAt(-450, 700), 2);
   shotAt(dm, rig, 2);
+  // (and a mark across each window's seam, laid over outward: what it holds changes texel by texel there)
+  for (const w of dm.wins) {
+    const span = DAMAGE.WIN * w.step, ex = (DAMAGE.WIN - w.rx * DAMAGE_DRAW.TILE) % DAMAGE.WIN, ey = (DAMAGE.WIN - w.ry * DAMAGE_DRAW.TILE) % DAMAGE.WIN;
+    const pl = dm.plane, x = w.cx - span / 2 + ex * w.step, y = w.cy - span / 2 + ey * w.step;
+    const at = [0, 1, 2].map((k) => pl.P0[k] + x * pl.E[k] + y * pl.N[k]), l = Math.hypot(...at);
+    sc.mark({ shape: 'disc', at: at.map((v) => v / l * (R + 200)), r: 30 * w.step, burn: 0.5, lean: { mode: 'out', amount: 1 }, press: { mode: 'swirl', amount: 0.8 }, edge: 4 * w.step });
+  }
+  shotAt(dm, rig, 3);
   let text = DAMAGE_GLSL;
-  if (brk === 'reader') text = text.replace('return vec3((f + 0.5) * 0.5, 1.0);', 'return vec3((f + 0.5) * 0.5 + 0.0008, 1.0);');
+  if (brk === 'reader') text = text.replace('vec2 i0 = base + mod(i, 1024.0) + 0.5', 'vec2 i0 = base + mod(i + 1.0, 1024.0) + 0.5');
+  if (text === DAMAGE_GLSL && brk === 'reader') throw new Error('--break reader: the reader has changed, teach the test');
   const u = DAMAGE_UNIFORMS, v4 = (v) => [v.x, v.y, v.z, v.w];
   const g = runGlsl(text, { tDamage: sampler2D(dm.pixels(), DAMAGE.SIZE, DAMAGE.SIZE, 4, { wrapS: 'clamp', wrapT: 'clamp' }), uDmgO: v4(u.uDmgO.value), uDmgE: v4(u.uDmgE.value), uDmgN: v4(u.uDmgN.value), uDmgW: v4(u.uDmgW.value) });
   let worst = 0, cutWorst = 0, n = 0, outside = true;
@@ -262,9 +437,26 @@ function fakeRenderer() {
     if (A[3] >= 0 || o.cut >= 0) cutWorst = Math.max(cutWorst, Math.abs(A[3] - o.cut));
     n++;
   }
+  // (and across the seams where each window's storage wraps round: places a texel either side, both ways)
+  let seams = 0;
+  for (const w of dm.wins) {
+    const ex = (DAMAGE.WIN - w.rx * DAMAGE_DRAW.TILE) % DAMAGE.WIN, ey = (DAMAGE.WIN - w.ry * DAMAGE_DRAW.TILE) % DAMAGE.WIN;
+    if (!ex && !ey) continue;
+    const span = DAMAGE.WIN * w.step, x0 = w.cx - span / 2, y0 = w.cy - span / 2;
+    for (const d of [-1.5, -1, -0.6, -0.5, -0.2, 0, 0.3, 0.5, 0.9, 1.4]) for (const q of [0.3, 0.45, 0.62]) {
+      for (const [px, py] of [[x0 + (ex + d) * w.step, y0 + q * span], [x0 + q * span, y0 + (ey + d) * w.step]]) {
+        // (the place at those coordinates of the map's plane itself)
+        const pl = dm.plane, p = [0, 1, 2].map((k) => pl.P0[k] + px * pl.E[k] + py * pl.N[k]), rel = [p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]];
+        const A = g.fn.dmgA(rel), B = g.fn.dmgB(rel), o = dm.sample(p, {});
+        worst = Math.max(worst, Math.abs(A[0] - o.burn), Math.abs(A[1] - o.gone), Math.abs(A[2] - o.heat), Math.abs(B[0] - o.leanE), Math.abs(B[1] - o.leanN), Math.abs(B[2] - o.lean), Math.abs(B[3] - o.press));
+        if (A[3] >= 0 || o.cut >= 0) cutWorst = Math.max(cutWorst, Math.abs(A[3] - o.cut));
+        seams++;
+      }
+    }
+  }
   // (and outside both windows: nothing)
   { const p = G(300, 12000), rel = [p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]], A = g.fn.dmgA(rel); outside = A[0] === 0 && A[3] === -1 && dm.sample(p, {}).cut === -1; }
-  check(worst < 0.01 && cutWorst < 0.5 && outside, '5. the GLSL reader (dmgA, dmgB) answers what the JS twin answers, in both windows and outside them', `${n} places: values within ${worst.toFixed(4)}, cut heights within ${cutWorst.toFixed(3)} m`);
+  check(worst < 0.01 && cutWorst < 0.5 && outside && seams > 0, '5. the GLSL reader (dmgA, dmgB) answers what the JS twin answers, in both windows, across their storage\'s seams and outside them', `${n} places and ${seams} across the seams: values within ${worst.toFixed(4)}, cut heights within ${cutWorst.toFixed(3)} m`);
 }
 
 // ---- 6. on Haven's hills, far from the plane's point ---------------------------------------------------

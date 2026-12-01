@@ -10,8 +10,14 @@
 //  6. the island: torn out with its trees riding, held, thrown, broken on the ground (onHit once),
 //     its trees flung;
 //  7. the trees' own make (a stand-in): added once, set while moving and not at rest, removed when let go;
-//  8. burning bodies throw flame and smoke, a few bursts a frame.
-//   node scripts/debris-test.mjs [--break ground|rest|sink|budget]
+//  8. burning bodies throw flame and smoke, a few bursts a frame;
+//  9. what the damage map did to a tree goes with it: charred stays charred, a cut tree is its stump;
+// 10. a deformation wakes only the bodies at rest it reaches, and a body at rest asks again once in
+//     60 frames (the bodies at rest cost nothing);
+// 11. the drawn rock touches the ground where it is drawn, and a slab comes to rest on its face;
+// 12. the island's index is filled once (an index goes up at the draw itself, inside the picture);
+// 13. the eye's slice: a body or an island nearer than the terrain's near plane is drawn again there.
+//   node scripts/debris-test.mjs [--break ground|rest|sink|budget|wakeall|point]
 import * as THREE from 'three';
 import { Debris, DEBRIS_N, DEBRIS_KINDS, DEBRIS_LIMITS, STATE, BODY, qrot } from '../src/powers/debris.js';
 
@@ -38,9 +44,19 @@ const dirOf = (lat, lon) => [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math
 const onGround = (lat, lon, over = 0) => { const d = dirOf(lat, lon), h = ground(...d) + over; return d.map((x) => x * (R + h)); };
 
 // stand-ins: the trees' own make, the particles, the app
-const make = { adds: 0, sets: 0, removes: 0, live: new Map(), add(t, o) { this.adds++; const s = this.adds; this.live.set(s, o); return s; }, set(s) { this.sets++; if (!this.live.has(s)) throw new Error('set on a removed slot'); }, remove(s) { this.removes++; this.live.delete(s); } };
+const make = { adds: 0, sets: 0, removes: 0, live: new Map(), burnt: new Map(), add(t, o) { this.adds++; const s = this.adds; this.live.set(s, o); this.burnt.set(s, o.burnt); return s; }, set(s, at, q, burnt) { this.sets++; if (!this.live.has(s)) throw new Error('set on a removed slot'); this.burnt.set(s, burnt); }, remove(s) { this.removes++; this.live.delete(s); } };
 const parts = { bursts: 0, burst(b) { this.bursts++; return b.count || 1; } };
-const app = { trees: { debris: make }, terrain: { deformSerial: 0 } };
+// (the terrain: its serial and its local test, as Terrain.deformedSince answers: a log of what changed where)
+const terrain = {
+  deformSerial: 0, log: [],
+  deform(dir, reach) { this.log.push({ serial: ++this.deformSerial, dir, reach }); },
+  deformedSince(since, c, r) {
+    const l = Math.hypot(c[0], c[1], c[2]);
+    return this.log.some((e) => e.serial > since && R * Math.acos(Math.min(1, (c[0] * e.dir[0] + c[1] * e.dir[1] + c[2] * e.dir[2]) / l)) < r + e.reach);
+  },
+};
+if (brk === 'wakeall') delete terrain.deformedSince;
+const app = { trees: { debris: make }, terrain };
 const deb = new Debris(app, parts);
 deb.setWorld(world, hs);
 const rig = { pos: new THREE.Vector3(...onGround(0.001, 0.001, 100)) };
@@ -50,6 +66,7 @@ if (brk === 'ground') { const c = deb._contact.bind(deb); deb._contact = functio
 if (brk === 'rest') for (const k of DEBRIS_KINDS) k.e = 1.3;
 if (brk === 'sink') deb._sinkOldest = () => {};
 if (brk === 'budget') DEBRIS_LIMITS.queries = 1e9;
+if (brk === 'point') deb._points = function (i, up, tree) { const o = i * 3, out = this._pts; if (tree) return Debris.prototype._points.call(this, i, up, tree); const s = this.size[i] * (this.kind[i] === BODY.chunk ? 0.5 : 0.8), r0 = Math.hypot(this.pos[o], this.pos[o + 1], this.pos[o + 2]); out[0].r[0] = -up[0] * s; out[0].r[1] = -up[1] * s; out[0].r[2] = -up[2] * s; out[0].h = r0 - s; return 1; };
 
 // ---- 1. bodies thrown about come to rest
 let seed = 7;
@@ -99,6 +116,28 @@ for (const h of all) {
 }
 check(worstIn > -0.35 && worstOver < 1.2, `at rest on the ground, not in it: lowest points from ${worstIn.toFixed(2)} to ${worstOver.toFixed(2)} m over it`);
 check(lying >= 0.8 * treesSeen, `thrown trees lie down: ${lying} of ${treesSeen}`);
+// ---- 11. the drawn rock touches the ground where it is drawn: its lowest drawn corner (the make's
+// own template times what the make is handed: stretch, size, turn, place), not the contact's own point
+{
+  const tpl = deb.rockGeo.attributes.position, IP = deb.inst.iP.array, IQ = deb.inst.iQ.array, IS = deb.inst.iS.array;
+  let under = 0, over = 0, slabs = 0, flat = 0, n = 0;
+  for (const h of all) {
+    const i = h.i;
+    if (deb.kind[i] === BODY.tree || deb.state[i] !== STATE.resting) continue;
+    const o = 2 * i * 4, q = [IQ[o], IQ[o + 1], IQ[o + 2], IQ[o + 3]], c = [0, 1, 2].map((j) => deb.anchor[j] + IP[o + j]);
+    const r = Math.hypot(...c), up = c.map((x) => x / r), g = ground(...up), w = deb.gWater[i];
+    let low = Infinity;
+    for (let k = 0; k < tpl.count; k++) {
+      const v = qrot(q, [tpl.getX(k) * IS[o] * IP[o + 3], tpl.getY(k) * IS[o + 1] * IP[o + 3], tpl.getZ(k) * IS[o + 2] * IP[o + 3]], [0, 0, 0]);
+      low = Math.min(low, Math.hypot(c[0] + v[0], c[1] + v[1], c[2] + v[2]) - R - g);
+    }
+    const size = IP[o + 3];
+    under = Math.min(under, low / size); over = Math.max(over, low / size); n++;
+    if (deb.kind[i] === BODY.chunk) { slabs++; const z = qrot(q, [0, 0, 1], [0, 0, 0]); if (Math.abs(z[0] * up[0] + z[1] * up[1] + z[2] * up[2]) > 0.8) flat++; }
+  }
+  check(n > 50 && under > -0.12 && over < 0.12, `a rock at rest is drawn on the ground: its lowest drawn corner from ${under.toFixed(2)} to ${over.toFixed(2)} of its size over the ground (${n} rocks, clods and chunks)`);
+  check(slabs > 10 && flat >= 0.8 * slabs, `a slab comes to rest on its face: ${flat} of ${slabs} chunks flat (a turn at random: one in five)`);
+}
 for (const h of lakeTrees) if (h.alive) { const o = h.i * 3, r = Math.hypot(deb.pos[o], deb.pos[o + 1], deb.pos[o + 2]); if (Math.abs(r - R - LAKE) < 1.5) floating++; }
 for (const h of lakeRocks) if (h.alive) { const o = h.i * 3, r = Math.hypot(deb.pos[o], deb.pos[o + 1], deb.pos[o + 2]), up = [0, 1, 2].map((j) => deb.pos[o + j] / r); if (r - R < LAKE - 2 && r - R - ground(...up) < 1.5) sunk++; }
 check(floating >= 5 && sunk >= 5, `on the lake: wood floats (${floating} of 6 trees at its surface), stone sinks to its bed (${sunk} of 6)`);
@@ -106,19 +145,33 @@ check(most.q <= 128, `the height function is asked at most 128 times a frame (mo
 
 // ---- 7. the trees' own make
 const setsAtRest = make.sets;
-step(1);
+let mostQ = 0;
+step(1, () => { mostQ = Math.max(mostQ, deb.queriesLast); });
 check(make.adds === trees.length + lakeTrees.length && make.sets === setsAtRest, `the trees' make: ${make.adds} added (one a tree), nothing handed to it while they lie still (${make.sets - setsAtRest} in a second)`);
+// ---- 10. the bodies at rest cost (nearly) nothing: one in 60 asks again each frame
+const restingNow = deb.stats().resting;
+check(mostQ <= Math.ceil(restingNow / 60) + 1, `${restingNow} bodies at rest ask the ground at most ${mostQ} times a frame (one in 60 a frame: ${Math.ceil(restingNow / 60)})`);
+// ... and a deformation far away wakes none of them, nor moves one
+{
+  const before = all.filter((h) => h.alive).map((h) => [h.i, deb.pos[h.i * 3], deb.pos[h.i * 3 + 1], deb.pos[h.i * 3 + 2]]);
+  terrain.deform(dirOf(0.3, 0.2), 40);
+  let flying = 0;
+  step(0.5, () => { flying = Math.max(flying, deb.stats().flying); });
+  let moved = 0;
+  for (const [i, x, y, z] of before) moved = Math.max(moved, Math.hypot(deb.pos[i * 3] - x, deb.pos[i * 3 + 1] - y, deb.pos[i * 3 + 2] - z));
+  check(flying === 0 && moved === 0, `a crater 80 km away wakes no body at rest (${flying} woken, the most moved ${moved.toFixed(3)} m)`);
+}
 
 // ---- 4. a crater under bodies at rest
 const victim = all.find((h) => deb.state[h.i] === STATE.resting && deb.kind[h.i] !== BODY.tree && h.alive);
 const vo = victim.i * 3, vr = Math.hypot(deb.pos[vo], deb.pos[vo + 1], deb.pos[vo + 2]), vup = [0, 1, 2].map((j) => deb.pos[vo + j] / vr);
 const before = vr - R;
 dig = { at: vup, r: 40 / R, depth: 12 };
-app.terrain.deformSerial++;
+terrain.deform(vup, 40);
 step(5);
 const after = Math.hypot(deb.pos[vo], deb.pos[vo + 1], deb.pos[vo + 2]) - R;
 check(before - after > 10, `a body at rest falls into a crater made under it: ${before.toFixed(1)} m -> ${after.toFixed(1)} m (the crater 12 m deep)`);
-dig = null; app.terrain.deformSerial++; step(3);
+dig = null; terrain.deform(vup, 40); step(3);
 
 // ---- 2. the pool never grows; the oldest at rest go first; past the headroom they sink away
 const lengths = () => [deb.pos, deb.vel, deb.q, deb.w, deb.inst.iP.array, deb.inst.iQ.array].map((a) => a.length).join(',');
@@ -159,8 +212,30 @@ deb.clear(); step(0.1);
 const iAt = onGround(-0.0006, 0.0006), iUp = iAt.map((x) => x / Math.hypot(...iAt));
 const riders = [0, 1, 2, 3, 4, 5].map((k) => ({ at: onGround(-0.0006 + (k - 2.5) * 1.5e-5, 0.0006), height: 9, crown: 2.5 }));
 let hits = 0, hitAt = null;
+const idxV = deb.islands.map((x) => x.geo.index.version);
 const isl = deb.island({ at: iAt, radius: 20, trees: riders, onHit: (e) => { hits++; hitAt = e.at; } });
 check(isl.alive && deb.stats().riding === 6, `the island takes its trees with it (${deb.stats().riding} riding)`);
+// ---- 12. its index is the one filled once: never handed over again (three sends an index at the draw itself)
+{
+  const g = deb.islands.find((x) => x.on).geo, I = g.index.array, V = g.attributes.position.count;
+  let bad = 0; for (let k = 0; k < g.drawRange.count; k++) if (I[k] >= V) bad++;
+  check(deb.islands.every((x, k) => x.geo.index.version === idxV[k]) && g.drawRange.count > 0 && g.drawRange.count <= I.length && bad === 0,
+    `the island's index is filled once and never handed over again (versions ${idxV} -> ${deb.islands.map((x) => x.geo.index.version)}, ${g.drawRange.count} drawn of ${I.length}, ${bad} past its ${V} corners)`);
+}
+// ---- 13. the eye's slice: what is nearer than the terrain's near plane is drawn again there, and only then
+{
+  const drawn = [], renderer = { render(m) { if (m.visible) drawn.push(m.name); } };
+  const cam = isl.at.map((x, j) => x + iUp[j] * 3);           // (3 m over its middle, the island's top within reach)
+  const eyeRig = { pos: new THREE.Vector3(...cam), camera: new THREE.PerspectiveCamera() };
+  deb.update(1 / 30, eyeRig, 0);
+  const has = typeof deb.drawEye === 'function';
+  if (has) deb.drawEye({ renderer, rig: eyeRig, near: 12 });
+  const near = drawn.slice();
+  drawn.length = 0;
+  if (has) deb.drawEye({ renderer, rig: { pos: new THREE.Vector3(...isl.at.map((x, j) => x + iUp[j] * 400)), camera: eyeRig.camera }, near: 12 });
+  check(has && near.some((n) => /island/.test(n)) && drawn.length === 0 && !deb.islands.some((x) => x.eyeMesh?.visible),
+    `the eye's slice draws the island when it is nearer than the near plane (${near.join(', ') || 'nothing'}), nothing from 400 m (${drawn.join(', ') || 'nothing'})`);
+}
 isl.at = iAt.map((x, j) => x + iUp[j] * 60);
 step(3);
 const ip = isl.pos, ih = Math.hypot(...ip) - R - ground(...iUp);
@@ -182,6 +257,28 @@ for (let k = 0; k < 40; k++) deb.rock({ at: onGround((rnd() - 0.5) * 1e-3, (rnd(
 let mostBursts = 0;
 step(2, () => { mostBursts = Math.max(mostBursts, parts.bursts); parts.bursts = 0; });
 check(mostBursts > 0 && mostBursts <= 40, `burning bodies throw flame and smoke, at most ${mostBursts} bursts a frame for 40 of them`);
+// ---- 9. what the damage map did to a tree goes with it
+deb.clear(); step(0.1);
+{
+  const foot = onGround(0.0002, 0.0002), foot2 = onGround(0.00022, 0.0002), foot3 = onGround(0.00024, 0.0002);
+  const charred = deb.tree({ tree: { at: foot, height: 12, crown: 3, burnt: 1, cut: -1 }, vel: [0, 0, 0] });
+  const afire = deb.tree({ tree: { at: foot2, height: 12, crown: 3, burnt: 0, cut: -1 }, vel: [0, 0, 0], burning: true });
+  const stump = deb.tree({ tree: { at: foot3, height: 14, crown: 3, burnt: 0, cut: 3 }, vel: [0, 0, 0] });
+  const sc = deb.meta[charred.i].slot, sa = deb.meta[afire.i].slot, ss = deb.meta[stump.i].slot;
+  const added = [make.live.get(sc)?.burnt, make.live.get(sa)?.burnt];
+  let leastC = 1, leastA = 1;
+  step(20, () => { leastC = Math.min(leastC, make.burnt.get(sc) ?? 0); leastA = Math.min(leastA, make.burnt.get(sa) ?? 0); });
+  // (its fire out, it is moved again: a crater made beside it wakes it, and it is written again)
+  const fo = afire.i * 3, fr = Math.hypot(deb.pos[fo], deb.pos[fo + 1], deb.pos[fo + 2]);
+  const setsBefore = make.sets;
+  terrain.deform([deb.pos[fo] / fr, deb.pos[fo + 1] / fr, deb.pos[fo + 2] / fr], 5);
+  step(1, () => { leastC = Math.min(leastC, make.burnt.get(sc) ?? 0); leastA = Math.min(leastA, make.burnt.get(sa) ?? 0); });
+  if (make.sets === setsBefore) check(false, 'the burnt-out tree was not moved again by the crater beside it (the check below asks nothing)');
+  check(added[0] === 1 && leastC === 1, `a tree the fire had charred flies charred: handed to the make at ${added[0]}, at least ${leastC} in every frame after`);
+  check(added[1] === 1 && leastA === 1 && deb.burn[afire.i] < 0.35, `a tree thrown burning stays charred when its fire is out (its fire at ${deb.burn[afire.i].toFixed(2)}, charred at least ${leastA})`);
+  check(make.live.get(ss)?.below === 3 && make.live.get(ss)?.cut === undefined && Math.abs(deb.len[stump.i] - 3) < 1e-6, `a tree the map cut at 3 m flies as its stump (the make draws what stood below ${make.live.get(ss)?.below} m; the body ${deb.len[stump.i]} m long)`);
+}
+
 deb.clear();
 check(deb.count === 0 && make.live.size === 0 && !deb.mesh.visible, 'clear(): nothing left, every tree let go of');
 

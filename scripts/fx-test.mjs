@@ -84,6 +84,7 @@ const MATERIALS = {
   domes: fx.domeMesh, rings: fx.ringMesh, 'dust rings': fx.dustRingMesh, meteors: fx.meteorMesh, 'sky lines': fx.skyLineMesh,
   marker: fx.markMesh, 'marker (faint)': fx.markFaint,
   'debris rocks': deb.mesh, 'debris island': deb.islands[0].mesh,
+  'debris rocks (eye)': deb.eyeMesh, 'debris island (eye)': deb.islands[0].eyeMesh,
 };
 const DEPTHS = { 'debris rocks (depth)': [deb.mesh, deb.depthMaterial], 'debris island (depth)': [deb.islands[0].mesh, deb.islands[0].depthMaterial] };
 const texts = (m) => {
@@ -284,7 +285,8 @@ for (const [name, [mesh, vtx]] of Object.entries(where)) {
     if (dead && dead.clip.join() !== '2,2,2,1') check(false, `a dead particle is not thrown out of the picture (${dead.clip})`);
   }
 }
-for (const [name, [mesh, mat]] of Object.entries({ ...Object.fromEntries(['debris rocks', 'debris island'].map((n) => [n, [MATERIALS[n], MATERIALS[n].material]])), ...DEPTHS })) {
+deb.uniforms.uDebNear.value = 1e6;          // (the eye's slice reaching past everything: its pixels drawn)
+for (const [name, [mesh, mat]] of Object.entries({ ...Object.fromEntries(['debris rocks', 'debris island', 'debris rocks (eye)', 'debris island (eye)'].map((n) => [n, [MATERIALS[n], MATERIALS[n].material]])), ...DEPTHS })) {
   const r = pipe(name, mesh, mat, 3, 0);
   if (!r) continue;
   ran++;
@@ -292,7 +294,15 @@ for (const [name, [mesh, mat]] of Object.entries({ ...Object.fromEntries(['debri
   if (!ok) check(false, `${name}: clip ${r.clip} colour ${r.colour}`);
   runRows.push(`${name}: at (${ndc(r.clip).map((x) => x.toFixed(2)).slice(0, 2)}), colour ${r.colour.map((x) => x.toPrecision(2))}`);
 }
-check(ran === Object.keys(where).length + 2 + 4, `every shader's own text runs in Node, a vertex of each through both stages (${ran})`);
+check(ran === Object.keys(where).length + 2 + 6, `every shader's own text runs in Node, a vertex of each through both stages (${ran})`);
+// the eye's slice of the debris throws away what lies beyond the terrain's near plane (drawn by the near scene)
+{
+  const r0 = pipe('debris rocks (eye)', deb.eyeMesh, deb.eyeMesh.material, 3, 0);
+  deb.uniforms.uDebNear.value = 0.5 * r0.clip[3];
+  const r1 = pipe('debris rocks (eye)', deb.eyeMesh, deb.eyeMesh.material, 3, 0);
+  deb.uniforms.uDebNear.value = 0;
+  check(r0.colour[3] === 1 && !(r1.colour?.[3] > 0), `the debris' eye slice draws what is nearer than the near plane and nothing beyond it (${r0.clip[3].toFixed(1)} m away: alpha ${r0.colour[3]}, then with the plane at half that: ${r1.colour?.[3] ?? 'nothing'})`);
+}
 for (const r of runRows) console.log(`        ${r}`);
 // the fireball is where it was put: the middle of its billboard projects where its middle does
 {
@@ -396,13 +406,20 @@ check(out[0] === 0.9 && out[1] === 0.1 && Math.hypot(inn[0] - 0.31, inn[1] - 0.6
   check(f0 > 2 && POST_FX.flash[0] === 0 && f.flashes.length === 0, `a flash is bright at once and gone after its life (${f0.toFixed(2)}, then ${POST_FX.flash[0]})`);
   // the marker of every kind
   const kinds = { ring: { r: 80 }, cone: { reach: 160, halfAngle: 22 }, strip: { width: 24, range: 550 }, line: { length: 4000, width: 250 }, dome: { r: 600 } };
+  const idx0 = f.markGeo.index.version;
   for (const [kind, size] of Object.entries(kinds)) {
     f.marker({ kind, at: at(300, 0, -50), up: [0, 0, 1], dir: [1, 0, 0], size, colour: [1, 1, 1] });
     f.update(1 / 30, rig, 0);
     const n = f.markGeo.drawRange.count, P2 = f.markPos.array.slice(0, (n / 6 + 1) * 6);
     if (!(n > 30) || !finite(Array.from(P2)) || !f.markMesh.visible) check(false, `the ${kind} marker: ${n} indices`);
+    // (every strip drawn joins two points of this outline, both sides: corners it has written)
+    const I = f.markGeo.index.array, top = (n / 6 + 1) * 2;
+    let off = 0; for (let k = 0; k < n; k++) if (I[k] >= top) off++;
+    if (off || n > I.length) check(false, `the ${kind} marker draws ${off} corners past its outline (${n} indices of ${I.length})`);
   }
   check(true, 'the marker of every kind is built, draped on the ground, finite');
+  // (the strips are the index filled once: three sends an index at the draw itself, inside the picture)
+  check(f.markGeo.index.version === idx0, `the marker's index is never handed over again (version ${idx0} -> ${f.markGeo.index.version})`);
   f.marker(null); f.update(1 / 30, rig, 0);
   check(!f.markMesh.visible && !f.markFaint.visible, 'no marker when nothing is being charged');
   // the sky's slot for strokes

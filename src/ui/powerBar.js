@@ -79,7 +79,8 @@ export class PowerBar {
     const cur = p.current, touch = this.app.touch;
     for (let k = 0; k < 4; k++) {
       const s = p.slots[k], def = cur.abilities[k], L = this.last[k];
-      const charge = s.down ? s.charge : 0, cool = def.cooldown > 0 ? Math.min(1, s.cool / def.cooldown) : 0;
+      // (the cool-down of the chosen power's ability: each ability has its own)
+      const charge = s.down ? s.charge : 0, cool = def.cooldown > 0 ? Math.min(1, p.coolOf(k) / def.cooldown) : 0;
       const c = Math.round(charge * 200) / 200, q = Math.round(cool * 200) / 200;
       if (c !== L.c) { L.c = c; this.fills[k].style.transform = `scaleX(${c})`; }
       if (q !== L.k) { L.k = q; this.shades[k].style.transform = `scaleY(${q})`; }
