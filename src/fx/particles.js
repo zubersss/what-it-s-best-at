@@ -207,9 +207,10 @@ out vec4 vC;     // lit: rgb the sky's light (and the powers') x albedo, w its a
 out vec4 vD;     // lit: xyz the Sun in the quad's frame, w how much light the puff scatters toward the eye
 out vec4 vE;     // lit: rgb the air's own light between (x exposure), w its radius (m)
 out vec3 vH;     // its middle's height over the ground under its burst, and how that changes along the quad's x and y (m a unit)
-float pick4(vec4 r, int c) { return c == 0 ? r.x : c == 1 ? r.y : c == 2 ? r.z : r.w; }
-float kindSpin(float kind) { int k = int(kind + 0.5); return pick4(uKindSpin[k / 4], k - 4 * (k / 4)); }
-float kindStretch(float kind) { int k = int(kind + 0.5); return pick4(uKindStretch[k / 4], k - 4 * (k / 4)); }
+// (a kind's row of four, and its place in the row, in floats: no int division)
+float pick4(vec4 r, float c) { return c < 0.5 ? r.x : c < 1.5 ? r.y : c < 2.5 ? r.z : r.w; }
+float kindSpin(float kind) { float row = floor(kind / 4.0 + 0.01); return pick4(uKindSpin[int(row)], kind - 4.0 * row); }
+float kindStretch(float kind) { float row = floor(kind / 4.0 + 0.01); return pick4(uKindStretch[int(row)], kind - 4.0 * row); }
 float hgRel(float c, float g) { float d = 1.0 + g * g - 2.0 * g * c; return (1.0 - g * g) / (d * sqrt(d)); }
 void main() {
   vA = vec4(0.0); vB = vec4(0.0); vC = vec4(0.0); vD = vec4(0.0); vE = vec4(0.0); vH = vec3(1e6, 0.0, 0.0);
@@ -253,17 +254,17 @@ void main() {
   vec3 upP = normalize(pp);
   vH = vec3(length(pp) - (uAnchorPos.w + iE.w), dot(ax, upP) * lenX, dot(ay, upP) * lenY);
   vec3 T = vec3(1.0), L0 = vec3(0.0), Lg = vec3(0.0);
-  vec2 uv = gl_Position.xy / max(abs(gl_Position.w), 1e-6) * 0.5 + 0.5;
+  vec2 suv = gl_Position.xy / max(abs(gl_Position.w), 1e-6) * 0.5 + 0.5;
   bool inAir = length(uCamPlanetPos) * 0.001 <= uRTop;
 #ifdef PART_GLOW
-  if (inAir) hazeAffine(rel, uv, T, L0, Lg);
+  if (inAir) hazeAffine(rel, suv, T, L0, Lg);
   vB = vec4(iD.rgb * T * uExposure, kind);
   vC = vec4(0.0, 0.0, 0.0, age);
 #else
   vec3 planetPos = uCamPlanetPos + rel, up = normalize(planetPos);
   vec3 sunE = directSun(planetPos);
   vec3 skyE = skyLight(up, up) + planetShine(up) + powerLight(rel, -vd);
-  if (inAir) hazeAffine(rel, uv, T, L0, Lg);
+  if (inAir) hazeAffine(rel, suv, T, L0, Lg);
   vB = vec4(iD.rgb * sunE * T * (uExposure / PI), kind);
   vC = vec4(iD.rgb * skyE * T * (uExposure / PI), age);
   // (a cloud of grains or droplets sends more of the Sun's light on forward than back)
