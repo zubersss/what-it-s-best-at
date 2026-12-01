@@ -15,9 +15,9 @@
 //    answer (`truth`) at the ground, where a texel put on the datum would be tens of metres off.
 // 7. A frame's drawing stays within its budget; screenshot mode draws all at once, and only the
 //    moment a cast is held at (not each of the steps it is run to its age in).
-// 8. Uploads: only in update (between frames), the four windows written blank first, every
-//    changed tile and nothing else; the GPU's copy equals the CPU's after any travel; the readers
-//    are told of the map (uDmgO.w) only once it is up.
+// 8. Uploads: only in update (between frames), the texture's first fill a quarter a frame (4 MB,
+//    not 16), every changed tile and nothing else; the GPU's copy equals the CPU's after any
+//    travel; the readers are told of the map (uDmgO.w) only once it is all up.
 // 9. The ground's shader on a phone: no new texture in its fragment stage (the same fifteen),
 //    at most 16 in its vertex stage and 32 together, 15 varyings, 224 fragment vectors less a
 //    margin of 8 for those who come next, 256 vertex vectors; the map read at the vertices only,
@@ -53,7 +53,7 @@ if (brk === 'ground') { const f = P._node; P._node = function (w, gx, gy) { cons
 if (brk === 'shift') { const f = P._shift; P._shift = function (w, dx, dy) { return f.call(this, w, dx, -dy); }; }
 if (brk === 'budget') { const f = P.update; P.update = function (r, c, s) { this.budget = 50; return f.call(this, r, c, s); }; }
 if (brk === 'fast') { const f = P._drawTile; P._drawTile = function (w, t) { this.fastMargin = -40; return f.call(this, w, t); }; }
-if (brk === 'upload') { const f = P._makeTexture; P._makeTexture = function () { f.call(this); for (const w of this.wins) w.up.fill(0); }; }
+if (brk === 'upload') { const f = P._makeTexture; P._makeTexture = function () { f.call(this); this._band = 3; }; }
 
 // ---- a world of our own: level ground at 200 m, a lake east of x = 3 km ---------------------------
 const R = 250000;
@@ -162,12 +162,12 @@ const near = (a, b, e) => Math.abs(a - b) <= e;
 
 // ---- 4 and 8. travel keeps what is drawn; the uploads ---------------------------------------------------
 function fakeRenderer() {
-  const S = DAMAGE.SIZE, gpu = new Uint8Array(S * S * 4), log = { calls: 0, outside: 0, rowLeft: false, inUpdate: false, bad: 0 };
+  const S = DAMAGE.SIZE, gpu = new Uint8Array(S * S * 4), log = { calls: 0, outside: 0, rowLeft: false, inUpdate: false, bad: 0, bytes: 0 };
   let rowLength = 0;
   const gl = { TEXTURE_2D: 1, RGBA8: 2, RGBA: 3, UNSIGNED_BYTE: 4, LINEAR: 5, CLAMP_TO_EDGE: 6, TEXTURE_MIN_FILTER: 7, TEXTURE_MAG_FILTER: 8, TEXTURE_WRAP_S: 9, TEXTURE_WRAP_T: 10, UNPACK_FLIP_Y_WEBGL: 11, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 12, UNPACK_ALIGNMENT: 13, UNPACK_ROW_LENGTH: 14,
     createTexture: () => ({ gl: true }), texStorage2D() {}, texParameteri() {},
     texSubImage2D(t, l, x, y, w, h, f, ty, data, off) {
-      log.calls++; if (!log.inUpdate) log.outside++;
+      log.calls++; log.bytes += w * h * 4; if (!log.inUpdate) log.outside++;
       if (x < 0 || y < 0 || x + w > S || y + h > S) { log.bad++; return; }
       const rl = rowLength || w;
       for (let r = 0; r < h; r++) gpu.set(data.subarray(off + r * rl * 4, off + r * rl * 4 + w * 4), ((y + r) * S + x) * 4);
@@ -179,16 +179,17 @@ function fakeRenderer() {
   const sc = new Scars(); sc.setWorld('test');
   const fr = fakeRenderer();
   const dm = new DamageMap(fr.renderer, sc, flatHs); dm.setWorld(world, flatHs);
-  const upd = (rig, t) => { fr.log.inUpdate = true; dm.update(rig, t, false); fr.log.inUpdate = false; };
+  const upd = (rig, t) => { fr.log.inUpdate = true; fr.log.bytes = 0; dm.update(rig, t, false); fr.log.inUpdate = false; return fr.log.bytes; };
   let rig = rigAt(0, 0);
   upd(rig, 0);
-  const before = DAMAGE_UNIFORMS.uDmgO.value.w;
   sc.clock = 0;
   sc.mark({ shape: 'disc', at: G(200, 100), r: 120, burn: 1, lean: { mode: 'out', amount: 1 }, edge: 6 });
   sc.mark({ shape: 'capsule', a: G(-3000, -2000), b: G(2500, 1500), r: 40, gone: 1, cut: 1, edge: 8 });
   sc.mark({ shape: 'disc', at: G(-4000, 3000), r: 900, press: { mode: 'swirl', amount: 0.7 }, edge: 30 });
-  upd(rig, 1);
-  // the first upload: the whole texture blank, then the marks (in shot mode, all at once)
+  // the first fill: a quarter of the texture a frame, the readers told of nothing until it is all up
+  let before = 0, fillMost = 0;
+  for (let i = 0; i < 3; i++) { fillMost = Math.max(fillMost, upd(rig, 1)); before = Math.max(before, DAMAGE_UNIFORMS.uDmgO.value.w); }
+  fillMost = Math.max(fillMost, upd(rig, 1));
   const blankFirst = (() => { const S = DAMAGE.SIZE, g = fr.gpu; for (const [x, y] of [[1000, 1000], [2000, 30], [10, 2040], [1500, 1500]]) { const o = (y * S + x) * 4; if (x < 1024 ? g[o + 3] !== 255 : g[o] !== 128) return false; } return true; })();
   for (let i = 0; i < 5000 && dm.busy; i++) upd(rig, 1);
   const told = DAMAGE_UNIFORMS.uDmgO.value.w;
@@ -213,9 +214,9 @@ function fakeRenderer() {
   check(sameAll, '4. travel keeps what is drawn: after every move of the windows and a new plane the map is the map drawn afresh', where.trim() || `${route.length} stops, the fine and the wide window moved, the plane chosen again`);
   // and a frame with no change uploads nothing
   const c0 = fr.log.calls; upd(rig, 1); const idle = fr.log.calls - c0;
-  check(blankFirst && fr.log.outside === 0 && fr.log.bad === 0 && fr.rowLength() === 0 && gpuSame && before === 0 && told === 1 && idle === 0,
+  check(blankFirst && fr.log.outside === 0 && fr.log.bad === 0 && fr.rowLength() === 0 && gpuSame && before === 0 && told === 1 && idle === 0 && fillMost <= 4.3e6,
     '8. uploads only between frames, the windows blank first, the GPU\'s copy the CPU\'s after any travel, nothing when nothing changed, the readers told once it is up',
-    `blank first ${blankFirst}, outside update ${fr.log.outside}, out of the texture ${fr.log.bad}, row length left ${fr.rowLength()}, GPU = CPU ${gpuSame}, uDmgO.w before ${before} after ${told}, an idle frame's uploads ${idle}`);
+    `blank first ${blankFirst}, outside update ${fr.log.outside}, out of the texture ${fr.log.bad}, row length left ${fr.rowLength()}, GPU = CPU ${gpuSame}, uDmgO.w while filling ${before}, after ${told}; the most a filling frame sent ${(fillMost / 1e6).toFixed(1)} MB; an idle frame's uploads ${idle}`);
 }
 
 // ---- 4b. a tile worked out once is what its texels would each have given ---------------------------------

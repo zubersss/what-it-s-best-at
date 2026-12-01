@@ -41,8 +41,9 @@ Files changed: `src/powers/damageMap.js` (the class; the uniforms and the GLSL r
   tile's own rectangle, runs of tiles side by side in one call, raw `texSubImage2D` with
   `UNPACK_ROW_LENGTH` (set back to 0 after), as `chunkPool.js` does. The texture (RGBA8 2048 x 2048,
   LINEAR, no mips, 16 MB on the GPU and 16 MB of CPU copies) is made at the first mark, not before;
-  its four windows are written blank once, and the readers are told of the map (`uDmgO.w = 1`) only
-  once that is up, and only while something is drawn.
+  it is first filled a band of rows a frame (4 MB a frame over four frames, not 16 MB in one; all at
+  once in screenshot mode), and the readers are told of the map (`uDmgO.w = 1`) only once all of it
+  is up, and only while something is drawn.
 - **Windows** follow the traveller in whole tiles when it is a quarter of a window from the middle
   (512 m fine, 4 km wide): what is drawn moves with it in the CPU's copy (only the rows of tiles that
   hold something are shifted), the tiles coming in are drawn, every tile whose picture changed is
@@ -231,8 +232,9 @@ Add `damage-map-test` to the list of tests.
   each seen to fail its check): shapes and values where they should be; a fire downwind, its front
   hot, char behind, stopping at a lake; healing; travel and a new plane keep the map byte for byte;
   a tile worked out once is byte for byte its texels; the GLSL reader against `sample`; Haven's hills
-  30 km from P0; the budget, screenshot mode and a cast's steps; uploads (between frames, blank first,
-  the GPU's copy the CPU's, nothing when idle, the readers told once it is up); the ground's limits
+  30 km from P0; the budget, screenshot mode and a cast's steps; uploads (between frames, the first
+  fill a quarter a frame, the GPU's copy the CPU's, nothing when idle, the readers told once it is
+  all up); the ground's limits
   on a phone; the map read before the canopy is raised and the canopy lowered in both stages; the
   water's GLSL against its CPU twin, and its rule's promises.
 - `./scripts/all-node-checks.sh`: see the result returned with this report.

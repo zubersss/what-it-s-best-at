@@ -116,6 +116,7 @@ const REPLANE = 40000;          // m: the plane is chosen again this far from it
 const BUDGET_MS = 1.5;          // ms a frame for drawing (the governor's step power-ground: THIN_MS)
 const THIN_MS = 0.6;
 const GRID_CAP = 1 << 16;       // heights kept a window (cleared whole when full)
+const FILL_BANDS = 4;           // the texture's first fill goes up a quarter of each window a frame (4 MB, not 16 at once)
 const RELIEF = 300;             // m: the ground's rise and fall a dirty box is widened for, far from P0 (see _dirtyBox)
 // shapes and the ways things are laid over
 const DISC = 0, RING = 1, CAPSULE = 2, CONE = 3, LATTICE = 4, FIRE = 5;
@@ -188,7 +189,7 @@ export class DamageMap {
     this.wins = [new Window(DAMAGE.FINE, 0, 0), new Window(DAMAGE.WIDE, 0, WIN)];
     this.budget = BUDGET_MS;
     this.out = false;
-    this.tex = null; this.glTex = null; this.uploaded = false;
+    this.tex = null; this.glTex = null; this.uploaded = false; this._band = FILL_BANDS;
     this.prep = []; this.nPrep = 0; this.cand = []; this.acc = new Float64Array(8);
     this._ord = []; this._dist = new Float64Array(2 * NT); this._v = [0, 0, 0];
     this._byDist = (a, b) => this._dist[a] - this._dist[b];
@@ -232,11 +233,11 @@ export class DamageMap {
     const t0 = performance.now();
     let drawn = 0;
     if (this.wins[0].nDirty + this.wins[1].nDirty > 0 && !running) { this._prepare(clock); drawn = this._draw(cam, shotMode ? Infinity : this.budget, t0); }
-    this.stats.uploads = this._upload();
+    this.stats.uploads = this._upload(shotMode);
     this.stats.drawn = drawn; this.stats.ms = performance.now() - t0;
     this.stats.dirty = this.wins[0].nDirty + this.wins[1].nDirty; this.stats.full = this.wins[0].nFull + this.wins[1].nFull;
     this._uniforms(cam);
-    this.busy = this.stats.dirty > 0 || running;
+    this.busy = this.stats.dirty > 0 || running || (!!this.glTex && this._band < FILL_BANDS);
   }
 
   // ---- the plane and the windows ----------------------------------------------------------
@@ -262,8 +263,9 @@ export class DamageMap {
     st.unbindTexture();
     this.glTex = tex;
     // (a texture's storage starts as zeros, which reads "cut at the ground" everywhere: the four
-    // windows are written blank once, between frames, before the readers are told of it)
-    for (const w of this.wins) w.up.fill(1);
+    // windows are written once, between frames, a band of rows a frame, before the readers are
+    // told of it: _upload)
+    this._band = 0;
     this.tex = new THREE.ExternalTexture(tex);
     DAMAGE_UNIFORMS.tDamage.value = this.tex;
   }
@@ -815,22 +817,38 @@ export class DamageMap {
 
   // Every tile changed since the last upload, its own rectangle (runs of tiles side by side in one
   // call), both layers: between frames, never in the middle of a pass.
-  _upload() {
+  _upload(shot) {
     let n = 0;
     if (!this.glTex) { for (const w of this.wins) w.up.fill(0); return 0; }
     const gl = this.gl, st = this.renderer.state;
     let bound = false;
+    const bind = () => {
+      bound = true; st.bindTexture(gl.TEXTURE_2D, this.glTex);
+      st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); st.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      st.pixelStorei(gl.UNPACK_ROW_LENGTH, WIN);
+    };
+    if (this._band < FILL_BANDS) {
+      // (the first fill: a band of rows of every window a frame, all of it in screenshot mode; the
+      // tiles changed meanwhile go up once the whole is up)
+      const rows = WIN / FILL_BANDS;
+      bind();
+      for (let b = 0; b < (shot ? FILL_BANDS : 1) && this._band < FILL_BANDS; b++, this._band++) {
+        for (const w of this.wins) {
+          const y = this._band * rows, at = y * WIN * 4;
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, w.ox, w.oy + y, WIN, rows, gl.RGBA, gl.UNSIGNED_BYTE, w.A, at);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, w.ox + WIN, w.oy + y, WIN, rows, gl.RGBA, gl.UNSIGNED_BYTE, w.B, at);
+          n += TW * rows / TILE;
+        }
+      }
+      if (this._band < FILL_BANDS) { st.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); st.unbindTexture(); this.version++; return n; }
+    }
     for (const w of this.wins) {
       for (let ty = 0; ty < TW; ty++) {
         for (let tx = 0; tx < TW; tx++) {
           if (!w.up[ty * TW + tx]) continue;
           let e = tx;
           while (e + 1 < TW && w.up[ty * TW + e + 1]) e++;
-          if (!bound) {
-            bound = true; st.bindTexture(gl.TEXTURE_2D, this.glTex);
-            st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); st.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-            st.pixelStorei(gl.UNPACK_ROW_LENGTH, WIN);
-          }
+          if (!bound) bind();
           const at = (ty * TILE * WIN + tx * TILE) * 4, wd = (e - tx + 1) * TILE;
           gl.texSubImage2D(gl.TEXTURE_2D, 0, w.ox + tx * TILE, w.oy + ty * TILE, wd, TILE, gl.RGBA, gl.UNSIGNED_BYTE, w.A, at);
           gl.texSubImage2D(gl.TEXTURE_2D, 0, w.ox + WIN + tx * TILE, w.oy + ty * TILE, wd, TILE, gl.RGBA, gl.UNSIGNED_BYTE, w.B, at);
