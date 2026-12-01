@@ -26,6 +26,7 @@ export const SWORD_EDGE = [0.55, 0.95, 1.0];
 export const THROW_FRAME = 10;          // trees (or their pieces) thrown a frame, at most
 export const GROUND_FRAME = 12;         // questions of the height function a frame, at most
 export const TREES_MAX = 120;           // trees thrown by one cast (the debris pool takes 384)
+export const LEAF_BURSTS = 8;          // bursts of leaves torn off the trees thrown, a cast (the leaves' pool has 24)
 export const LOGS_MAX = 80;             // logs of diced trunks thrown by one cast
 export const QI_STRETCH = 5000;         // m: the qi's swath is cut and marked in stretches this long (at most 6)
 export const QI_CUT_H = 4;              // m over the aim point: the qi's plane (trunks cut, tops slide off)
@@ -65,7 +66,7 @@ class SwordAbility extends Ability {
     this.def = def; this.power = power?.id || 'sword';
     this.colour = power?.colour || SWORD_COLOUR;
     this.queue = [];             // trees (or pieces) waiting to be thrown: { tree, vel, spin, cut, remove, t }
-    this.thrown = 0; this.logs = 0; this.trunks = 0;   // (things thrown; logs; trees taken)
+    this.thrown = 0; this.logs = 0; this.trunks = 0; this.leafBursts = 0;   // (things thrown; logs; trees taken)
     this._asked = 0; this._askFrame = -1;
     if (ctx.hero) ctx.hero.swordGlow = 1;
   }
@@ -92,14 +93,22 @@ class SwordAbility extends Ability {
   // the queue thrown, THROW_FRAME a frame at most, each when its time has come
   throwSome() {
     const d = this.ctx.debris;
-    let n = 0;
+    let n = 0, leaves = 0;
     for (let i = 0; i < this.queue.length && n < THROW_FRAME; ) {
       const q = this.queue[i];
       if (q.t > this.age) { i++; continue; }
       this.queue.splice(i, 1); n++; this.thrown++;
       if (q.remove) this.ctx.trees?.remove?.(q.tree);
       if (q.log) d?.rock?.({ at: q.at, size: q.size, vel: q.vel, spin: q.spin, kind: 'chunk', colour: q.colour });
-      else d?.tree?.({ tree: q.tree, vel: q.vel, spin: q.spin, cut: q.cut });
+      else {
+        d?.tree?.({ tree: q.tree, vel: q.vel, spin: q.spin, cut: q.cut });
+        // (its leaves shaken loose: a burst of the leaves' pool, LEAF_BURSTS a cast, two a frame)
+        if (this.leafBursts < LEAF_BURSTS && leaves < 2 && this.ctx.leaves?.burst) {
+          const t = q.tree, H = t.height || 12;
+          leaves++; this.leafBursts++;
+          this.ctx.leaves.burst({ at: t.at, vel: q.vel, strength: 1, colour: t.leaf || null, crownH: H * 0.7, crownR: t.crown || null, outward: 5, count: 32 });
+        }
+      }
     }
   }
   // a tree cut into pieces: its top above `cut` thrown, and logs of its trunk tumbling (diced)

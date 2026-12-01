@@ -72,6 +72,7 @@ function makeCtx(log) {
       remove(t) { for (const x of Array.isArray(t) ? t : [t]) removed.add(x); rec('trees.remove', 1); },
     },
     debris: { tree: (o) => { rec('debris.tree', { cut: o.cut ?? null, vel: o.vel }); return { alive: true }; }, rock: (o) => { rec('debris.rock', { kind: o.kind, size: o.size }); return { alive: true }; } },
+    leaves: { burst: (o) => { rec('leaves', { count: o.count }); return 0; } },
     particles: { burst: (o) => { rec('burst', { kind: o.kind, count: o.count }); return o.count; } },
     lights: { add: (o) => { rec('light', { power: o.power }); return { ...o }; }, flash: (o) => rec('flash', o) },
     fx: {
@@ -120,6 +121,7 @@ for (const id of ['qi', 'myriad', 'cleave', 'domain']) {
     check((worst.treesIn || 0) <= 2, `${tag}: trees asked for ${worst.treesIn || 0} times a frame at most`);
     check((worst.ground || 0) <= GROUND_FRAME, `${tag}: the ground asked ${worst.ground || 0} times a frame <= ${GROUND_FRAME}`);
     check((worst.burst || 0) <= 12, `${tag}: bursts a frame ${worst.burst || 0} <= 12`);
+    check((worst.leaves || 0) <= 2 && of(log, 'leaves').length <= 8, `${tag}: leaf bursts ${of(log, 'leaves').length} (<= 2 a frame, 8 a cast)`);
     const trees = of(log, 'debris.tree').length, logs = of(log, 'debris.rock').length;
     check(trees <= TREES_MAX && trees + logs <= 2 * TREES_MAX, `${tag}: trees thrown ${trees} <= ${TREES_MAX}, with logs and rocks ${trees + logs} <= ${2 * TREES_MAX}`);
     const D = of(log, 'deform'), M = of(log, 'mark'), C = of(log, 'sky.cut');
