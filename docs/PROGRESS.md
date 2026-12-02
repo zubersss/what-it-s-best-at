@@ -17,7 +17,7 @@ displace the clouds but they should fill back up better and spend a bunch of age
 things look from further up that still needs alot of work"** (and asked whether another AI could
 help: told it could judge pictures, not trade code by paste).
 
-Done here (commit b6dbc50): the player has the sword alone (`PLAYABLE`; the other three stay built
+Done here and sent (pull request 56, main cd8e7ee, deployed 01:13 UTC): the player has the sword alone (`PLAYABLE`; the other three stay built
 for the tests); the phone's screen is one menu button, up and down and the sword's four moves round
 the right thumb (hover and the character moved into the menu's "Flying"); the Cleave's line of
 light in the sky is gone; run G of the big benchmark casts the sword's four.
