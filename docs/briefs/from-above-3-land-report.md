@@ -84,12 +84,43 @@ crackled pattern to its eye.
 
 ## Checks
 
-(filled in below)
+- `npm run stability -- --dist --only haven_land_mtn,haven_land_lake,haven_mist_shore --stations 2`
+  (two new moves in `scripts/stability.mjs`): the mountain from 2 km at noon 0.04 % changed,
+  0.001-0.002 % flicker; the lake toward the Sun 0.75 / 1.03 % changed, 0.03 / 0.04 % flicker; the
+  mist's shore 6.6 / 4.6 % changed, 0.65 / 0.53 % flicker, as before the change (6.7 / 3.2,
+  0.64 / 0.31: the trees' outlines 90 m below, `sky-faults-report.md`).
+- `./scripts/all-node-checks.sh`: failed none (with `from-air-test`, `season-test`, `sky-review-test`).
+- `npm run smoke -- --no-bench`: every shader fits a phone's limits; the most textures in one is
+  still 15 of 16 (the ground's); none failed to compile.
 
 ## Cost
 
-(filled in below)
+Nothing new is read by the ground's pixels: airRock, airTone and airSnow are arithmetic; the snow
+line's noise and season are now worked out once a pixel where the near snow had already done so
+(they were twice). The crests are two value noises on water only, only where a crest is 3.5 px
+or more, inside the governor's `water` step; the far rocks are fewer from above. The mist's pixel
+shader reads one more texel of the cloud noise (it reads three now).
 
-## What is left
+`scripts/ground-cost-run.sh --only air300,air3k,lake400,meadow1k --tiers --before` the shader of
+931df60 (`docs/shots/from-above-3-land/ground-cost.txt`): the shading 154 ms over the four views,
+162 before (software WebGL: a count of work, not a frame rate). Only lake400 measured ground the
+tool could see (55 against 82 ms; reads a pixel 14.4); at the three views from the air the tool
+saw "ground on 0 % of the picture" and no difference between the shaders, so their +20 % are its
+noise, not the change. Nothing measured on the phone: the big benchmark's rows are as they were
+(no new pass, no new texture, no new governor step needed).
 
-(filled in below)
+## What is left (the second critic's five, ranked, against the new pictures)
+
+1. Rock without clean planes at 1 km and in the phone's lens (o1kPhone: one milky tone, no light
+   and shade side). The faces are cut by direction (airFace) with the Sun lifted to 35 degrees;
+   in the morning toward the lit side most faces fall in the light. A face-size term, or the shade
+   asked against the view's side as well as the Sun's, is the next thing to try.
+2. Specks and coins on the ground at 300 m to 1 km (o1kNoonDown, o300): the wood's glades (gold),
+   far-forest cards (pink, dark pepper). Part A's: told to the main session.
+3. Distance in layers: better at 2 to 3 km (the plain fades bluer), still a band at the horizon to
+   the critic's eye. The haze's own numbers by height (`uHaze`) are the place, not the land's.
+4. The mist from above: banks now, not a sheet, but still a fine crackle to the critic; big lobes
+   lit on the Sun's side would need the sheet to carry a shape of its own (a height), not only holes.
+5. Water rows and a surf line from height, and snow with a blue-violet shade side: the crests show
+   near (under 1 km); from 3 km the sea is still blotches. The snow is lit as the land, with the
+   land's shade colour, which on white reads as grey-white more than blue.
