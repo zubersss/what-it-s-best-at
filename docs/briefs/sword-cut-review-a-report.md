@@ -117,9 +117,10 @@ rig's wheel (7), the clamped steps (7), the queued cast (7), the reticle (4), th
 in the solid test (5). The drag kept at the let-go and the shown step are two guards for one fault (2), as are
 the let-go's dt and the shown step (5): each pair broken together fails.
 
-`./scripts/build-check.sh`: passes. `./scripts/all-node-checks.sh`: every check passes but `heap-hull-test` ("a
-bent sheet's distance moves smoothly with the eye ... 0.506 of a look's length a step"), which fails the same way
-on f7199bf: the sky's, not this part's (told to the main session).
+`./scripts/build-check.sh`: passes. `./scripts/all-node-checks.sh`: on the branch as first pushed every check passed
+but `heap-hull-test` ("a bent sheet's distance moves smoothly with the eye"), which failed the same way on f7199bf
+and is outside this part (the main session: the clouds helper is fixing it). After merging `ccr-aa39490a-qiw63x`
+again (part B's cut in the clouds, 0dec701 and on): failed none.
 
 ## The phone
 
