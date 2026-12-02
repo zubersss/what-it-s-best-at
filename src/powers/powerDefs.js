@@ -77,6 +77,11 @@ export const POWERS = [
   },
 ];
 
+// The powers the player has (the owner, 2026-12-02: "get rid of the other powers and focus on the
+// sword dao"). The other three stay defined and built (the tests, the screenshot casts and a later
+// change of mind use them); only these are chosen, shown and cast by the player.
+export const PLAYABLE = ['sword'];
+
 // The deepest any power may dig: the air's tables end at 400 m under the datum.
 export const FLOOR_MIN = -250;
 

@@ -10,14 +10,14 @@
 // and no text is written a frame (the aim's distance at most five times a second). Hidden in photo
 // mode, under the menus and panels, during a benchmark, away from the character (the free camera)
 // and in screenshot mode unless a picture of a cast asks for it (?cast=..&hud=1). Styles in index.html.
-import { POWERS, SLOT_LABELS } from '../powers/powerDefs.js';
+import { POWERS, PLAYABLE, SLOT_LABELS } from '../powers/powerDefs.js';
 
 // The abilities' names on a button or a bar cell (a word or two: the menu has the whole names).
 export const SHORT = {
   'wind.gale': 'Gale', 'wind.blade': 'Blade', 'wind.tornado': 'Tornado', 'wind.cyclone': 'Cyclone',
   'fire.fireball': 'Fireball', 'fire.stream': 'Stream', 'fire.firestorm': 'Firestorm', 'fire.inferno': 'Inferno',
   'gravity.crush': 'Crush', 'gravity.uplift': 'Uplift', 'gravity.singularity': 'Black hole', 'gravity.starfall': 'Starfall',
-  'sword.qi': 'Sword Qi', 'sword.myriad': 'Myriad', 'sword.cleave': 'Cleave', 'sword.domain': 'Domain',
+  'sword.qi': 'Slash', 'sword.myriad': 'Swords', 'sword.cleave': 'Cleave', 'sword.domain': 'Domain',
 };
 export const shortName = (power, def) => SHORT[`${power.id}.${def.id}`] || def.name.split(' ').pop();
 // A distance as it is read: 412 m, 1.3 km, 12 km.
@@ -39,7 +39,9 @@ export class PowerBar {
     this.ring = this.reticle.querySelector('circle.charge');
     this.aimTxt = this.reticle.querySelector('.aimtxt');
     // the bar
-    this.bar = el('div', 'hidden', `<div class="pws">${POWERS.map((p, i) => `<button data-p="${i + 1}" title="${p.name}" style="--wc:${css(p.colour)}">${p.glyph}</button>`).join('')}<i class="key">R</i></div>`
+    // (the powers to choose from: only when the player has more than one, PLAYABLE)
+    const play = POWERS.filter((p) => PLAYABLE.includes(p.id));
+    this.bar = el('div', 'hidden', (play.length > 1 ? `<div class="pws">${play.map((p, i) => `<button data-p="${i + 1}" title="${p.name}" style="--wc:${css(p.colour)}">${p.glyph}</button>`).join('')}<i class="key">R</i></div>` : '')
       + `<div class="abs"><b class="name"></b>${SLOT_LABELS.map((k) => `<div class="ab"><i class="shade"></i><i class="fill"></i><b></b><span>${k}</span></div>`).join('')}</div>`);
     this.bar.id = 'powerbar';
     this.powerButtons = [...this.bar.querySelectorAll('.pws button')];
@@ -116,7 +118,7 @@ export class PowerBar {
     const cur = p.current, col = css(cur.colour);
     for (const e of [this.reticle, this.bar]) e.style.setProperty('--pc', col);
     this.powerName.textContent = cur.name;
-    this.powerButtons.forEach((b, i) => b.classList.toggle('cur', i === p.power));
+    this.powerButtons.forEach((b) => b.classList.toggle('cur', POWERS.findIndex((q) => q.name === b.title) === p.power));
     cur.abilities.forEach((d, k) => { this.cellNames[k].textContent = shortName(cur, d); this.cells[k].title = d.name; this.last[k].c = this.last[k].k = -1; });
     this.app.touch?.setPowerFace?.({ glyph: cur.glyph, colour: col, current: p.power, names: cur.abilities.map((d) => shortName(cur, d)), wheel: POWERS.map((q) => ({ glyph: q.glyph, name: q.name, colour: css(q.colour) })) });
   }

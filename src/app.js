@@ -694,6 +694,12 @@ export class App {
       // (every view of this world's file, by its label: the keys 1 to 9 on a keyboard)
       { title: 'Views', items: Object.entries(this.world.scene.bookmarks).filter(([, b]) => b.label).map(([name, b], k) => (
         { label: b.label, sub: k < 9 ? `key ${k + 1}` : '', on: this.bookmark === name, act: () => this.applyBookmark(name) })) },
+      // (on the phone these were buttons at the top of the screen until 2026-12-02: the owner found the
+      // screen cluttered, and it keeps the sword's buttons, up and down, and this menu's)
+      { title: 'Flying', items: [
+        { label: this.rig.hover ? 'Hover: on' : 'Hover: off', sub: this.rig.hover ? 'staying where you stop' : 'falling when you let go', stay: true, on: !!this.rig.hover, act: () => this.setHover(!this.rig.hover) },
+        { label: this.rig.mode === 'hero' ? 'Character: shown' : 'Character: away', sub: 'tap to change', stay: true, on: this.rig.mode === 'hero', act: () => this.setHero(this.rig.mode !== 'hero') },
+      ] },
       { title: 'Camera and picture', items: [
         { label: 'Free camera', sub: 'leave the character', act: () => this.input.virtualTap('KeyF') },
         { label: 'Read-out', sub: 'one line / all / off', act: () => this.hud.toggle() },
