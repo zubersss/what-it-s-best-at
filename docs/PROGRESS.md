@@ -6,7 +6,10 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Casting costs no frame rate (2026-12-02, after pull request 59)
+### Casting costs no frame rate (2026-12-02, sent: pull request 60, main 89edf28, deployed 12:24 UTC)
+
+**Asked of the owner**: the big benchmark (its run G casts the sword at the five views: what a cast costs a
+frame on the phone) and how casting feels now.
 
 **The owner: "Refine the gameplay so when I use abilities the fps does not go down at all."**
 
