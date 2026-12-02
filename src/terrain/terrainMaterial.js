@@ -691,6 +691,7 @@ void main() {
   float woodAir = 0.0;           // how much this is forest (its floor, or its canopy far off): for the air of a wood
   vec3 mapTint = vec3(1.0);
   float mapW = 0.0;
+  float snowRough = -9.0;        // [seasons] the snow line's noise here, once worked out (-9: not yet)
   vec3 snowHere = vec3(0.0);     // [seasons] x: new snow lying here, y: how much of the land's own snow is gone, z: how pale (snowy) the land's colour is
   if (uAlbedoMap.w > 0.0) {
     // (the world's own map is read only where the finer one round the traveller does not
@@ -715,6 +716,7 @@ void main() {
       if (pale > 0.0 || snowMay(vHeight, up)) {
         float rough = 0.0;
         if (uSnowFine > 0.5) rough = flNoise(planetPos / 1500.0 + vec3(5.0, 2.0, 9.0)) + 0.4 * flNoise(planetPos / 310.0 + vec3(1.0, 7.0, 4.0)) - 0.7;
+        snowRough = rough;
         snowHere = vec3(snowSeason(vHeight, up, N, ts, rough), pale);
         if (pale * snowHere.y > 0.0) raw = mix(raw, mix(vec3(0.215, 0.195, 0.115), vec3(0.20, 0.17, 0.14), rockW), pale * snowHere.y);
       }
@@ -1150,9 +1152,9 @@ void main() {
   if (snowCut > 0.0 && uSnowLand.z > 0.0) {
     float ownL = uSnowLand.x - uSnowLand.y * degrees(asin(clamp(abs(up.z), 0.0, 1.0)));
     if (vHeight > ownL - 500.0) {
-      float roughA = uSnowFine > 0.5 ? flNoise(planetPos / 1500.0 + vec3(5.0, 2.0, 9.0)) + 0.4 * flNoise(planetPos / 310.0 + vec3(1.0, 7.0, 4.0)) - 0.7 : 0.0;
+      float roughA = snowRough > -8.0 ? snowRough : uSnowFine > 0.5 ? flNoise(planetPos / 1500.0 + vec3(5.0, 2.0, 9.0)) + 0.4 * flNoise(planetPos / 310.0 + vec3(1.0, 7.0, 4.0)) - 0.7 : 0.0;
       float sunnyEq = -sign(up.z) * (N.z - up.z * dot(N, up));
-      float sA = airSnow(vHeight, ownL, roughA, -sunnyEq, ts) * (1.0 - snowSeason(vHeight, up, N, ts, roughA).y);
+      float sA = airSnow(vHeight, ownL, roughA, -sunnyEq, ts) * (1.0 - (snowRough > -8.0 ? snowHere.y : snowSeason(vHeight, up, N, ts, roughA).y));
       snowOwn = mix(snowOwn, sA, snowCut);
     }
   }
