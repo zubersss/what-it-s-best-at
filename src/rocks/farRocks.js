@@ -46,8 +46,12 @@ const COLLIDE_FROM = 3.4;             // levels whose rocks are this large and m
 // steeply down (a thing of where the eye is, not of where it looks: the rock grows in and
 // out as it does with distance), so that from the air the rocks drawn are big enough to be
 // rocks. From the ground the lines of sight are grazing and nothing changes.
+// (From 5 degrees down to 30, to a third: cut only from 20 degrees down to 50, to 0.45, a rock 3 km
+// off seen from 1 km up kept its whole reach, a pixel or two across, and the plains and slopes
+// from the air were peppered with them: the critic's "pepper specks", 2026-12-02. A rock at the
+// end of its reach is now some 4 px across on the reference pictures, 9 on the phone.)
 const ABOVE_GLSL = /* glsl */`
-float aboveReach(vec3 c) { return mix(1.0, 0.45, smoothstep(0.35, 0.75, -dot(normalize(c), normalize(uCamPlanetPos + c)))); }`;
+float aboveReach(vec3 c) { return mix(1.0, 0.3, smoothstep(0.09, 0.5, -dot(normalize(c), normalize(uCamPlanetPos + c)))); }`;
 
 const VERT = /* glsl */`
 in vec4 aOff;            // xyz: the rock's middle from the tile's origin (m, planet axes), w: its size (m)
