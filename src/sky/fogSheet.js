@@ -131,7 +131,10 @@ void main() {
   // drift with the ground wind and by finer wisps, so its edge is feathered over the few hundred
   // metres the ground takes to rise through it and broken into tongues.
   vec3 qn = skyToLow(uCloudSteer, vPlanet) * (uSkyLow.y * uSkyLow.x * ${glf(4200 / F.LUMP)});
+  // (the lumps from two readings at scales with no common period: one reading's repeat stood
+  // as rows of holes across the whole bank from the air, 2026-12-02)
   float n = skyTex3(tCloudNoise, qn).r, n2 = skyTex3(tCloudNoise, qn * 3.1 + 0.37).g;
+  n = clamp(0.5 + 1.35 * (0.55 * n + 0.45 * skyTex3(tCloudNoise, qn * 0.413 + vec3(0.21, 0.57, 0.11)).r - 0.5), 0.0, 1.0);
   // (the wisps gnaw only where a lump is thin: everywhere, their fine noise's repeat drew rows of
   // holes over the whole bank from the air, 2026-12-02)
   float d = vDepth * (${glf(1 - F.RAG)} + ${glf(2.6 * F.RAG)} * n) - ${glf(F.WISP)} * (1.0 - n2) * smoothstep(0.75, 0.3, n);
