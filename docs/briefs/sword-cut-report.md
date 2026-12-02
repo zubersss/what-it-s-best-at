@@ -103,9 +103,16 @@ the new rule. Seen to fail: `--break river|dry|inland`.
 
 No new texture, varying or uniform anywhere: the cut's closing rides in the length of a vector already
 sent, the canyon's depth in the cavity term already read. The sky's cut costs a few sines more where a
-line of sight passes near a cut (the existing `power-sky` saving thins the marks). The water rule asks
-the height function about 750 more times once a cast (the first 3 km of the line) and a few hundred to
-trace a river. No new governor step.
+line of sight passes near a cut (the existing `power-sky` saving thins the marks). No new governor step.
+
+The cast's own work (the main session's profile found resolveDeform at 15 ms on the qi's cast frame):
+a plane (the qi) has its water asked coarsely, 1.3 ms for a 5 km stretch 1.7 km wide (one stretch at the
+cast, the rest as the crescent reaches them); a cut (the cleave) asks its first 1.2 km every 8 m at 3 m
+detail (a stream a few metres wide) and the rest in steps as wide as it, 7 ms for 64 km here (was 13),
+on the fourth frame of the sword's rise, away from the cast's frame and the strike's; tracing a river
+below a crossing adds a few hundred questions when there is one. The marker of a widening band is built
+again about every other frame while it grows (some 330 questions of the height function at a coarse
+detail, about a millisecond here).
 
 ## Checks
 
