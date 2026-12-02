@@ -20,6 +20,8 @@
 // times a frame, particles burst a few times a frame. Deformations are few and large (one plane a
 // stretch of the qi, one lattice, one cut, one lattice).
 import { Ability } from './base.js';
+import { qiSurface, cleaveSurface, along, QI_SPAN0, QI_GROW } from '../swordSurface.js';
+export { QI_CUT_H } from '../swordSurface.js';
 
 export const SWORD_COLOUR = [1.0, 0.92, 0.7];
 export const SWORD_EDGE = [0.55, 0.95, 1.0];
@@ -29,7 +31,7 @@ export const TREES_MAX = 120;           // trees thrown by one cast (the debris 
 export const LEAF_BURSTS = 8;          // bursts of leaves torn off the trees thrown, a cast (the leaves' pool has 24)
 export const LOGS_MAX = 80;             // logs of diced trunks thrown by one cast
 export const QI_STRETCH = 5000;         // m: the qi's swath is cut and marked in stretches this long (at most 6)
-export const QI_CUT_H = 4;              // m over the aim point: the qi's plane (trunks cut, tops slide off)
+export const SKY_CUT_LIFE = 100;       // s: a sword's cut in the clouds closes over this (the owner: "they should fill back up better")
 
 // ---- small vector helpers (arrays [x, y, z], planet metres)
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -52,11 +54,6 @@ function eastNorth(up) {
   let e = [-up[1], up[0], 0]; const l = Math.hypot(e[0], e[1]);
   e = l < 1e-9 ? [1, 0, 0] : [e[0] / l, e[1] / l, 0];
   return [e, cross(up, e)];
-}
-// a point `s` metres along the great circle from p (unit u at p) toward the unit tangent t, at height r
-function along(u, t, s, R, r) {
-  const a = s / R, c = Math.cos(a), si = Math.sin(a);
-  return [(u[0] * c + t[0] * si) * r, (u[1] * c + t[1] * si) * r, (u[2] * c + t[2] * si) * r];
 }
 
 // The common part: sound, distance, the ground (budgeted), trees thrown from a queue.
@@ -81,12 +78,14 @@ class SwordAbility extends Ability {
     return this.ctx.ground(p);
   }
   // the trees in a shape, nearest first, at most n (and what is left of this cast's share)
-  trees(shape, n) {
+  // (pick: a list of the nearest `ask` handed back to choose `want` of; the rest are not counted)
+  trees(shape, n, pick = null, ask = n) {
     const t = this.ctx.trees;
     if (!t?.treesIn) return [];
     const want = Math.max(0, Math.min(n, TREES_MAX - this.trunks));
     if (!want) return [];
-    const list = t.treesIn(shape, [], { max: want }) || [];
+    let list = t.treesIn(shape, [], { max: pick ? Math.max(want, ask) : want }) || [];
+    if (pick) list = pick(list, want);
     this.trunks += list.length;
     return list;
   }
@@ -141,44 +140,35 @@ class SwordAbility extends Ability {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Sword Qi: a level crescent of sword light; its plane cuts everything above it in its swath.
+// Sword Qi: a crescent of sword light along one ribbon (swordSurface.js qiSurface: the dive from the
+// hand to the aim point, then the sweep, level at the aim point, on to the range); what the ribbon
+// meets is cut there: trunks where it crosses them, the ground above it shaved down to it, the clouds
+// only where it passes through them.
 class Qi extends SwordAbility {
   constructor(ctx, s, cast, def, power) {
     super(ctx, s, cast, def, power);
     const blade = ctx.hero?.blade;
-    const from = blade?.tip ? blade.tip.slice() : cast.from.slice();
-    this.from = from;
-    // The plane: through the aim point (QI_CUT_H over the ground it meets), level there, flying on
-    // along the aim's way over the ground; met nothing, through the blade along the aim itself.
-    let P0, f, n;
-    if (cast.hit) {
-      const up = cast.up;
-      P0 = add(cast.at, up, QI_CUT_H);
-      f = level(cast.dir, up, cast.heading);
-      n = up.slice();
-    } else {
-      P0 = from.slice();
-      f = cast.dir.slice();
-      const across = norm(cross(f, upOf(P0)));
-      n = len(cross(f, upOf(P0))) < 1e-4 ? upOf(P0) : norm(cross(across, f));
-    }
-    this.P0 = P0; this.f = f; this.n = n; this.d = dot(n, P0);
-    this.across = norm(cross(f, n));
+    const surf = this.surf = qiSurface(cast, s);
+    const from = surf.from;
+    this.from = from; this.P0 = surf.P0; this.f = surf.f; this.n = surf.n; this.d = surf.d; this.across = surf.across;
     this.span = s.span; this.range = s.range; this.speed = s.speed || 1500;
-    // the stretches of the swath, cut and marked as the crescent reaches each
+    // the stretches of the sweep, cut and marked as the crescent reaches each (the dive at once: it is short)
     this.stretches = Math.max(1, Math.min(6, Math.ceil(s.range / QI_STRETCH)));
     this.done = 0;
-    this.lead = len(sub(P0, from));       // m from the blade to the plane's start (flown first)
+    this.lead = surf.lead;                // m from the hand to the sweep's start (the dive, flown first)
     this.travelled = 0;
-    this.events = [];            // places along the swath to throw dust at when the crescent passes: { t, p }
-    this.cr = ctx.fx?.crescent?.({ from, dir: norm(sub(P0, from)), up: n, span: Math.min(s.span, 8), colour: this.colour, edge: SWORD_EDGE, glow: 5, streak: 0, thickness: Math.max(0.6, s.span * 0.025), trail: Math.min(400, s.span * 0.6), bow: 0.3 }) || null;
-    this.light = ctx.lights?.add?.({ at: from.slice(), colour: [1, 0.95, 0.85], power: 2 + 4 * s.charge, reach: Math.max(40, s.span * 0.6), life: (this.lead + s.range) / this.speed + 0.5, rise: 0.02 });
+    this.events = [];            // places along the swath to throw dust at when the crescent passes: { t, p, n, d }
+    const start = blade?.tip ? blade.tip.slice() : from;
+    this.cr = ctx.fx?.crescent?.({ from: start, dir: norm(sub(this.P0, from)), up: surf.parts[0].n, span: Math.min(s.span, QI_SPAN0), colour: this.colour, edge: SWORD_EDGE, glow: 5, streak: 0, thickness: Math.max(0.6, s.span * 0.025), trail: Math.min(400, s.span * 0.6), bow: 0.3 }) || null;
+    // (its light rides with it and goes out with it: nothing glows after the blade has gone)
+    this.light = ctx.lights?.add?.({ at: from.slice(), colour: [1, 0.95, 0.85], power: 2 + 4 * s.charge, reach: Math.max(40, s.span * 0.6), life: (this.lead + s.range) / this.speed + 0.3, rise: 0.02 });
     this.sound('slash', from, 0.6 + 0.6 * s.charge);
     ctx.shake?.(0.03 + 0.02 * s.charge, 3);
-    // the clouds sliced along the plane, the whole way (the sky decides where it meets cloud)
-    const end = add(P0, f, s.range);
-    ctx.sky?.cut?.({ a: P0, b: end, n, halfWidth: 80, span: s.span / 2, speed: this.speed, life: 400 });
-    this.end_ = end;
+    // the clouds sliced only where the ribbon passes through them: a thin slab along each part
+    for (const p of surf.parts) ctx.sky?.cut?.({ a: p.a, b: p.b, n: p.n, halfWidth: 80, span: p.half, speed: this.speed, life: SKY_CUT_LIFE });
+    // the dive: cut at once (the crescent is through it in a fraction of a second)
+    if (surf.parts.length > 1) this.cutPart(surf.parts[0], surf.parts[0].a, surf.parts[0].b, 0, 30, true);
+    this.end_ = surf.parts[surf.parts.length - 1].b;
   }
   // where the crescent is after `m` metres of flight, and the way it flies there
   place(m) {
@@ -193,59 +183,60 @@ class Qi extends SwordAbility {
     const [at, way] = this.place(m);
     if (this.cr?.alive) {
       this.cr.at = at; this.cr.dir = way;
-      this.cr.span = Math.min(s.span, 8 + 1.4 * m);
+      if (m >= this.lead) this.cr.up = this.n;
+      this.cr.span = Math.min(s.span, QI_SPAN0 + QI_GROW * m);
       if (m >= this.lead + this.range) this.cr.fadeOut?.(0.3);
     }
     if (this.light) this.light.at = at;
-    // a stretch of the swath reached: cut it (the ground's plane, the mark, the cut tops)
-    const flown = m - this.lead;
-    while (this.done < this.stretches && flown >= (this.done / this.stretches) * this.range - 1e-6 && this.age > 0) this.stretch(this.done++);
+    // a stretch of the sweep reached: cut it (the ground's plane, the mark, the cut tops)
+    const flown = m - this.lead, sweep = this.surf.parts[this.surf.parts.length - 1];
+    while (this.done < this.stretches && flown >= (this.done / this.stretches) * this.range - 1e-6 && this.age > 0) {
+      const k = this.done++, L = this.range / this.stretches;
+      this.cutPart(sweep, add(this.P0, this.f, k * L), add(this.P0, this.f, (k + 1) * L), this.age, k === 0 ? 60 : 20, k === 0);
+    }
     for (let i = 0; i < this.events.length; ) {
       const ev = this.events[i];
       if (ev.t > this.age) { i++; continue; }
       const g = this.ground(ev.p);
       if (!g) break;
       this.events.splice(i, 1);
-      if (dot(this.n, g.at) - this.d <= 0) continue;
-      ctx.particles?.burst?.({ kind: 'dust', at: g.at, vel: scale(this.f, 30), spread: 10 + 0.02 * s.span, count: 30, size: [3, 6 + 0.04 * s.span], life: [3, 7], radius: s.span * 0.3, upward: 6 });
-      ctx.particles?.burst?.({ kind: 'chip', at: g.at, vel: add(scale(this.f, 20), g.up, 12), spread: 14, count: 24, radius: Math.min(60, s.span * 0.2) });
+      if (dot(ev.n, g.at) - ev.d <= 0) continue;
+      ctx.particles?.burst?.({ kind: 'dust', at: g.at, vel: scale(ev.f, 30), spread: 10 + 0.02 * s.span, count: 30, size: [3, 6 + 0.04 * s.span], life: [3, 7], radius: ev.half * 0.6, upward: 6 });
+      ctx.particles?.burst?.({ kind: 'chip', at: g.at, vel: add(scale(ev.f, 20), g.up, 12), spread: 14, count: 24, radius: Math.min(60, ev.half * 0.4) });
     }
     const left = this.travelled < this.lead + this.range + this.speed * 0.4 || this.queue.length > 0 || this.events.length > 0;
     if (!left) this.alive = false;
     return this.alive;
   }
-  stretch(k) {
-    const s = this.s, ctx = this.ctx, L = this.range / this.stretches;
-    const a = add(this.P0, this.f, k * L), b = add(this.P0, this.f, (k + 1) * L);
-    ctx.deform({ kind: 'plane', a, b, span: s.span / 2, n: this.n, d: this.d, shave: s.shave });
-    ctx.mark({ shape: 'capsule', a, b, r: s.span / 2, cutPlane: { n: this.n, d: this.d }, edge: Math.max(2, s.span * 0.01) });
-    // the nearest trees above the plane: their tops slide off the way the blade flew (whole trees
-    // where the plane passes under their feet: the ground there is shaved away)
-    const near = this.trees({ a, b: add(a, this.f, Math.min(L, 1500)), r: s.span / 2 }, k === 0 ? 60 : 20);
-    const r = ctx.random, t0 = this.age;
+  // one stretch [a, b] of a part of the ribbon: the ground above it shaved, everything standing above
+  // it cut (the mark), the nearest trees it crosses cut where it crosses them, their tops thrown the
+  // way the blade flew (whole trees where it passes under their feet: the ground there is shaved
+  // away); dust where it shaves the hills, each when the crescent passes
+  cutPart(p, a, b, t0, nTrees, first) {
+    const s = this.s, ctx = this.ctx, f = norm(sub(b, a)), L = len(sub(b, a)), across = norm(cross(f, p.n));
+    ctx.deform({ kind: 'plane', a, b, span: p.half, n: p.n, d: p.d, shave: s.shave });
+    ctx.mark({ shape: 'capsule', a, b, r: p.half, cutPlane: { n: p.n, d: p.d }, edge: Math.max(2, p.half * 0.02) });
+    const near = this.trees({ a, b: add(a, f, Math.min(L, 1500)), r: p.half }, nTrees);
+    const r = ctx.random;
     for (const tree of near) {
-      const up = tree.up || upOf(tree.at), nu = dot(this.n, up);
+      const up = tree.up || upOf(tree.at), nu = dot(p.n, up);
       if (nu < 0.05) continue;
-      const cut = (this.d - dot(this.n, tree.at)) / nu, H = tree.height || 12;
+      const cut = (p.d - dot(p.n, tree.at)) / nu, H = tree.height || 12;
       if (cut > H - 0.5) continue;
-      const arrive = t0 + Math.max(0, dot(sub(tree.at, a), this.f)) / this.speed;
-      const v = add(add(scale(this.f, 6 + 10 * r()), up, 1 + 2 * r()), this.across, (r() - 0.5) * 3);
-      const spin = add(scale(this.across, -(0.6 + 0.8 * r())), up, (r() - 0.5) * 0.4);
+      // (the crescent reaches it: the dive's from the hand, the sweep's from the stretch's start)
+      const arrive = t0 + Math.max(0, dot(sub(tree.at, a), f)) / this.speed;
+      const v = add(add(scale(f, 6 + 10 * r()), up, 1 + 2 * r()), across, (r() - 0.5) * 3);
+      const spin = add(scale(across, -(0.6 + 0.8 * r())), up, (r() - 0.5) * 0.4);
       if (cut <= 0.5) this.queue.push({ tree, t: arrive, vel: add(v, up, 4), spin, remove: true });
       else this.queue.push({ tree, t: arrive, cut, vel: v, spin });
     }
-    // dust and rock chips where it shaves the hills: the ground along the stretch asked at a few
-    // places, each when the crescent passes it
-    const N = 8;
-    for (let i = 0; i < N; i++) {
-      const p = add(a, this.f, (i + 0.5) / N * L);
-      this.events.push({ t: t0 + (i + 0.5) / N * L / this.speed, p });
-    }
-    if (k === 0) {
-      // where it first bites: a cut glint of light along its edge, and the ring of the strike
-      ctx.particles?.burst?.({ kind: 'glint', at: this.P0, vel: scale(this.f, 40), spread: 6, count: 40, shape: 'line', to: add(this.P0, this.across, s.span / 2), colour: [6, 5.6, 4.2] });
-      ctx.particles?.burst?.({ kind: 'glint', at: this.P0, vel: scale(this.f, 40), spread: 6, count: 40, shape: 'line', to: add(this.P0, this.across, -s.span / 2), colour: [3.5, 5.5, 6] });
-      if (this.cast.water) { ctx.water?.ring?.({ at: this.cast.at, energy: 0.5 + 1.5 * s.charge, speed: 14 }); ctx.particles?.burst?.({ kind: 'spray', at: this.cast.at, vel: add(scale(this.f, 20), this.cast.up, 10), spread: 10, count: 60, radius: s.span * 0.2 }); }
+    const N = p.dive ? 3 : 8;
+    for (let i = 0; i < N; i++) this.events.push({ t: t0 + (i + 0.5) / N * L / this.speed, p: add(a, f, (i + 0.5) / N * L), n: p.n, d: p.d, f, half: p.half });
+    if (first && !p.dive) {
+      // where the sweep first bites: a glint of light along its edge, and the ring of the strike
+      ctx.particles?.burst?.({ kind: 'glint', at: a, vel: scale(f, 40), spread: 6, count: 40, shape: 'line', to: add(a, across, p.half), colour: [6, 5.6, 4.2], life: [0.3, 0.8] });
+      ctx.particles?.burst?.({ kind: 'glint', at: a, vel: scale(f, 40), spread: 6, count: 40, shape: 'line', to: add(a, across, -p.half), colour: [3.5, 5.5, 6], life: [0.3, 0.8] });
+      if (this.cast.water) { ctx.water?.ring?.({ at: this.cast.at, energy: 0.5 + 1.5 * s.charge, speed: 14 }); ctx.particles?.burst?.({ kind: 'spray', at: this.cast.at, vel: add(scale(f, 20), this.cast.up, 10), spread: 10, count: 60, radius: p.half * 0.4 }); }
     }
   }
   endFx() { this.cr?.end?.(); if (this.light) this.light.life = 0; }
@@ -255,7 +246,7 @@ class Qi extends SwordAbility {
 // Myriad Swords: swords of light form in a ring in the sky and fall in waves on a lattice's lines.
 const MY_FORM = 0.8;          // s the ring takes to form
 const MY_FALL = 0.35;         // s a sword falls
-const MY_STAND = 4;           // s a sword stands in the ground, then fades over a second
+const MY_STAND = 1.2;         // s a sword stands in the ground, then fades over a second (nothing glows long after the strike)
 class Myriad extends SwordAbility {
   constructor(ctx, s, cast, def, power) {
     super(ctx, s, cast, def, power);
@@ -286,7 +277,7 @@ class Myriad extends SwordAbility {
     this.first = MY_FORM + 0.15 / s.waves * s.over;
     this.struck = 0; this.order = [...Array(n).keys()].sort((a, b) => this.tHit[a] - this.tHit[b]);
     this.ringFx = null; this.marked = false;
-    this.light = ctx.lights?.add?.({ at: add(this.at, this.up, this.H), colour: [1, 0.93, 0.78], power: 1.5 + 3 * s.charge, reach: s.r * 1.2, life: MY_FORM + s.over + 1.5, rise: MY_FORM, flicker: 0.25 });
+    this.light = ctx.lights?.add?.({ at: add(this.at, this.up, this.H), colour: [1, 0.93, 0.78], power: 1.5 + 3 * s.charge, reach: s.r * 1.2, life: MY_FORM + s.over + MY_FALL + 0.3, rise: MY_FORM, flicker: 0.25 });
     this.sound('ring', this.at, 0.8);
     this.sound('swords', this.at, 0.6 + 0.6 * s.charge, { count: n, over: s.over });
     this._p = [0, 0, 0]; this._d = [0, 0, 0];
@@ -346,7 +337,7 @@ class Myriad extends SwordAbility {
     // the trees inside, diced: over the strikes, the nearer first
     const trees = this.trees({ at: this.at, r: s.r }, TREES_MAX);
     trees.forEach((tree, j) => this.dice(tree, this.first + (j / Math.max(1, trees.length)) * s.over * 0.8 + r() * 0.1, this.at, 4 + 0.01 * s.r));
-    this.ringFx = ctx.fx?.ring?.({ at: this.at, up: this.up, radius: s.r, width: Math.max(3, s.r * 0.025), colour: this.colour, glow: 3, life: s.over + MY_STAND });
+    this.ringFx = ctx.fx?.ring?.({ at: this.at, up: this.up, radius: s.r, width: Math.max(3, s.r * 0.025), colour: this.colour, glow: 3, life: s.over + MY_FALL });
     ctx.fx?.ring?.({ at: this.at, up: this.up, radius: s.r * 0.3, speed: s.r * 0.5, maxRadius: s.r * 1.3, width: s.r * 0.08, dust: true, life: 4 });
     ctx.lights?.flash?.({ colour: [1, 0.95, 0.85], power: 0.4 + 0.8 * s.charge, life: 0.3, at: this.at, reach: s.r * 8 });
     if (this.water) ctx.water?.ring?.({ at: this.at, energy: 1 + 3 * s.charge, speed: 16 });
@@ -361,16 +352,17 @@ const CL_RISE = 1.0;          // s the sword takes to rise
 const CL_FALL = 0.45;         // s it takes to fall
 const CL_RUN = 1.4;           // s the line of light takes to run the whole length
 const CL_SPLIT = 0.25;        // s after the light passes a place, the ground there splits (dust thrown)
+const CL_GONE = 0.85;         // share of the half-width inside which what stands goes with the ground (to the middle of the walls)
+const CL_LIP = 8;             // m beyond the canyon's edge where what stands is cut at ...
+const CL_STUMP = 1.2;         // ... this height (m): stumps on the brink
+const CL_SKY_PIECE = 20000;   // m: a line longer than this is cut in the clouds as two boxes
 class Cleave extends SwordAbility {
   constructor(ctx, s, cast, def, power) {
     super(ctx, s, cast, def, power);
     const R = ctx.R;
-    const g = cast.hit ? { at: cast.at, up: cast.up } : ctx.ground(cast.at);
-    this.a = g.at.slice(); this.u = upOf(this.a);
-    this.t = level(cast.heading, this.u, cast.dir);
-    this.side = norm(cross(this.u, this.t));
-    this.L = s.length;
-    this.b = along(this.u, this.t, s.length, R, len(this.a));
+    // the sheet it cuts (swordSurface.js cleaveSurface: the marker shows the same)
+    const surf = this.surf = cleaveSurface(cast, s, R, (p) => ctx.ground(p));
+    this.a = surf.a; this.u = surf.u; this.t = surf.t; this.side = surf.side; this.L = surf.L; this.b = surf.b;
     this.self = cast.self.slice();
     // the sword: it rises out of the light at the start of the line (in front of the flier, where it can
     // be seen whole: over the flier's own shoulder the eye was inside its glow), leaning back toward the
@@ -385,7 +377,8 @@ class Cleave extends SwordAbility {
     this.split = 0;              // m along which the ground has been split (dust thrown)
     this.lit = 0;                // m along which the light has been laid
     this.rocks = 0;              // rocks thrown out of the canyon (40 at most)
-    this.light = ctx.lights?.add?.({ at: this.guard.slice(), colour: [1, 0.95, 0.85], power: 3 + 5 * s.charge, reach: Math.max(200, s.width * 4), life: CL_RISE + CL_FALL + CL_RUN + 2, rise: CL_RISE });
+    // (its light goes out when the line of light has run its length: nothing glows after the blade)
+    this.light = ctx.lights?.add?.({ at: this.guard.slice(), colour: [1, 0.95, 0.85], power: 3 + 5 * s.charge, reach: Math.max(200, s.width * 4), life: CL_RISE + CL_FALL + CL_RUN, rise: CL_RISE });
     this.lifeEnd = CL_RISE + CL_FALL + CL_RUN + CL_SPLIT + 3;
   }
   point(m, h = 0) { return along(this.u, this.t, m, this.ctx.R, len(this.a) + h); }
@@ -415,6 +408,12 @@ class Cleave extends SwordAbility {
       if (this.light) this.light.at = add(this.guard, this.giant.dir, this.giant.length * 0.6);
     } else if (t >= T2 && !this._fell) { this._fell = true; this.strike(); }
     // the line of light running along the ground, and the ground splitting behind it
+    // (the trees on the canyon's lips: one lip a frame after the strike)
+    if (this.lips?.length && !this._struckNow) {
+      const sd = this.lips.shift(), hw = s.width / 2, w = (hw * (1 - CL_GONE) + CL_LIP) / 2;
+      this.treesAlong(this.a, this.point(Math.min(this.L, 2500)), w, Math.ceil(TREES_MAX / 4), sd * (hw * CL_GONE + w));
+    }
+    this._struckNow = false;
     if (this._fell) {
       const run = clamp((t - T2) / CL_RUN, 0, 1);
       this.ran = run * this.L;
@@ -422,7 +421,7 @@ class Cleave extends SwordAbility {
       // (the line of light along the ground: glints laid from where the head was to where it is)
       if (this.ran > this.lit) {
         const p0 = this.point(this.lit, 6);
-        ctx.particles?.burst?.({ kind: 'glint', at: p0, to: this.point(this.ran, 6), shape: 'line', vel: scale(upOf(p0), 3), spread: 1, count: 48, size: [Math.max(1.5, s.width * 0.12), 0.5], life: [1.2, 2.2], radius: s.width * 0.15, colour: [6, 5.6, 4.4] });
+        ctx.particles?.burst?.({ kind: 'glint', at: p0, to: this.point(this.ran, 6), shape: 'line', vel: scale(upOf(p0), 3), spread: 1, count: 48, size: [Math.max(1.5, s.width * 0.12), 0.5], life: [0.4, 0.9], radius: s.width * 0.15, colour: [6, 5.6, 4.4] });
         this.lit = this.ran;
       }
       if (this.light && t > T2 + 0.2) this.light.at = head;
@@ -453,31 +452,59 @@ class Cleave extends SwordAbility {
   }
   // the sword lands: the cut, the marks, the sky, the water, the trees, the flash
   strike() {
-    const s = this.s, ctx = this.ctx, r = ctx.random, T2 = CL_RISE + CL_FALL;
+    const s = this.s, ctx = this.ctx, r = ctx.random, T2 = CL_RISE + CL_FALL, hw = s.width / 2;
     this.letGo();
     ctx.deform({ kind: 'cut', a: this.a, b: this.b, width: s.width, depth: s.depth });
-    ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: s.width, gone: 1, edge: Math.max(4, s.width * 0.15) });
-    // (carried 30 km past both ends of the canyon: across the whole sky; running from the start at 6 km/s)
-    { const ca = this.point(-30000), cb = this.point(this.L + 30000);
-      ctx.sky?.cut?.({ a: ca, b: cb, n: norm(cross(ca, cb)), halfWidth: Math.max(120, s.width), speed: 6000, life: 600 }); }
+    // what stands: inside the canyon (to the middle of its walls) it goes with the ground; on its lips
+    // (to CL_LIP beyond its edge) it is cut at CL_STUMP, the stumps left standing on the brink
+    ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: hw + CL_LIP, cut: CL_STUMP, edge: 2 });
+    ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: hw * CL_GONE, gone: 1, edge: Math.max(2, hw * 0.1) });
+    // the clouds cut only where the sheet stands in them: over the line, under the sword's top (a box
+    // from the ground to the top along the line; two where the line is long, so that the box's chord
+    // does not sag under the curve of the world)
+    this.skyCut(s.swordHeight);
     // (no line of light is left in the sky over the cut: the owner, 2026-12-02, "there's a giant light
     // left behind after a cut I don't like that, it should just displace the clouds". The clouds are
     // cut along the line above; the line along the ground goes with the sword.)
-    ctx.water?.part?.({ a: this.a, b: this.b, halfWidth: s.width / 2, life: 10 });
-    ctx.lights?.flash?.({ colour: [1, 0.96, 0.88], power: 2 + 3 * s.charge, life: 0.5, at: this.a, reach: this.L });
+    ctx.water?.part?.({ a: this.a, b: this.b, halfWidth: hw, life: 10 });
+    ctx.lights?.flash?.({ colour: [1, 0.96, 0.88], power: 2 + 3 * s.charge, life: 0.5, at: this.a, reach: Math.min(this.L, 8000) });
     ctx.fx?.flash?.({ colour: [1, 0.97, 0.92], power: 0.6 + 0.8 * s.charge, life: 0.45 });
     ctx.shake?.(0.04 + 0.02 * s.charge, 1.5);
     this.sound('cleave', this.a, 0.7 + 0.6 * s.charge);
     this.sound('rumble', this.a, 1);
-    // the trees near the line thrown aside and up (the nearest stretch: what can be seen)
-    const near = this.trees({ a: this.a, b: this.point(Math.min(this.L, 2500)), r: s.width * 1.5 }, TREES_MAX);
-    for (const tree of near) {
-      const up = tree.up || upOf(tree.at), m = Math.max(0, dot(sub(tree.at, this.a), this.t));
-      const sd = dot(sub(tree.at, this.a), this.side) < 0 ? -1 : 1;
-      const when = T2 + CL_SPLIT + (m / this.L) * CL_RUN + r() * 0.1;
-      this.queue.push({ tree, t: when, remove: true, vel: add(add(scale(up, 15 + 30 * r()), this.side, sd * (10 + 25 * r())), this.t, (r() - 0.3) * 10), spin: add(scale(this.t, sd * (1 + 2 * r())), up, (r() - 0.5)) });
-    }
+    // the trees near the line (the nearest stretch: what can be seen): those inside fall into the
+    // canyon as it opens (asked now); those on its lips are cut and their tops topple in (asked over the
+    // next two frames, one lip a frame: the nearest to the line would all be inside it)
+    this.treesAlong(this.a, this.point(Math.min(this.L, 2500)), hw * CL_GONE, Math.ceil(TREES_MAX / 2));
+    this.lips = [-1, 1]; this._struckNow = true;
     if (this.cast.water) ctx.water?.ring?.({ at: this.a, energy: 4 + 10 * s.charge, speed: 25 });
+  }
+  // the trees in a strip along the line (a capsule a..b of radius r, or beside it: off m to the side), queued
+  treesAlong(a, b, r, n, off = 0) {
+    const s = this.s, rr = this.ctx.random, T2 = CL_RISE + CL_FALL, hw = s.width / 2;
+    const shape = off ? { a: add(a, this.side, off), b: add(b, this.side, off), r } : { a, b, r };
+    for (const tree of this.trees(shape, n)) {
+      const up = tree.up || upOf(tree.at), m = Math.max(0, dot(sub(tree.at, this.a), this.t));
+      const across = dot(sub(tree.at, this.a), this.side), sd = across < 0 ? -1 : 1, H = tree.height || 12;
+      const when = Math.max(this.age, T2 + CL_SPLIT + (m / this.L) * CL_RUN + rr() * 0.1);
+      if (Math.abs(across) < hw * CL_GONE) {
+        // (down into the opening canyon, a little toward its middle, turning over)
+        this.queue.push({ tree, t: when, remove: true, vel: add(add(scale(up, 2 + 4 * rr()), this.side, -sd * (2 + 4 * rr())), this.t, (rr() - 0.5) * 3), spin: add(scale(this.t, -sd * (0.6 + 1.2 * rr())), up, (rr() - 0.5) * 0.5) });
+      } else if (Math.abs(across) < hw + CL_LIP && H > CL_STUMP + 1) {
+        // (cut at the stump's height: the top topples into the canyon)
+        this.queue.push({ tree, t: when + 0.15, cut: CL_STUMP, vel: add(add(scale(up, 1 + 2 * rr()), this.side, -sd * (3 + 5 * rr())), this.t, (rr() - 0.5) * 2), spin: add(scale(this.t, -sd * (0.8 + 1.2 * rr())), up, (rr() - 0.5) * 0.3) });
+      }
+    }
+  }
+  // the clouds cut along the line, from the ground to `top` m over it, running from the start
+  skyCut(top) {
+    const s = this.s, pieces = this.L > CL_SKY_PIECE ? 2 : 1;
+    for (let i = 0; i < pieces; i++) {
+      const m0 = this.L * i / pieces, m1 = this.L * (i + 1) / pieces, l = m1 - m0;
+      const sag = l * l / (8 * this.ctx.R);          // (the chord under the curve of the world, at its middle)
+      const h = top / 2 + sag / 2;
+      this.ctx.sky?.cut?.({ a: this.point(m0, h), b: this.point(m1, h), n: this.side, halfWidth: Math.max(60, s.width / 2), span: top / 2 + sag / 2, speed: 6000, life: SKY_CUT_LIFE, delay: m0 / 6000 });
+    }
   }
   endFx() { this.giant?.end?.(); if (this.light) this.light.life = 0; this.letGo(); }
 }
@@ -496,7 +523,7 @@ class Domain extends SwordAbility {
     this.dome = ctx.fx?.dome?.({ at: this.at, up: this.up, radius: 1, colour: this.colour, glow: 2 }) || null;
     this.holds = true;
     this.sound('domain', this.at, 0.7 + 0.5 * s.charge);
-    this.light = ctx.lights?.add?.({ at: add(this.at, this.up, s.r * 0.3), colour: [1, 0.94, 0.82], power: 2 + 3 * s.charge, reach: s.r * 1.3, life: s.life + 0.5, rise: DM_GROW, flicker: 0.15 });
+    this.light = ctx.lights?.add?.({ at: add(this.at, this.up, s.r * 0.3), colour: [1, 0.94, 0.82], power: 2 + 3 * s.charge, reach: s.r * 1.3, life: s.life, rise: DM_GROW, flicker: 0.15 });
     this.carved = false;
   }
   update(dt) {
@@ -523,13 +550,17 @@ class Domain extends SwordAbility {
     ctx.deform({ kind: 'lattice', at: this.at, radius: s.r, spacing: s.spacing, width: s.gash, depth: s.gashDepth, angle: this.angle });
     ctx.mark({ shape: 'lattice', at: this.at, r: s.r, spacing: s.spacing, width: s.gash * 1.4, angle: this.angle, gone: 1, edge: 2 });
     ctx.mark({ shape: 'disc', at: this.at, r: s.r, cut: 0.2, edge: Math.max(3, s.r * 0.02) });
-    // the clouds above diced into blocks (the sky's lattice; without it, three cuts each way)
-    if (ctx.sky?.lattice) ctx.sky.lattice({ at: this.at, radius: s.r, period: s.r / 4, halfWidth: s.r / 40, heading: this.e1, life: 300 });
+    // the clouds above diced into blocks, only where the dome reaches into them: the column as wide as
+    // the dome is where it meets the cloud's base (the sky's lattice; without it, three cuts each way)
+    const layer = ctx.sky?.lowLayer?.(), over = layer ? layer.base - (len(this.at) - ctx.R) : 0;
+    const rc = over < s.r ? Math.sqrt(Math.max(0, s.r * s.r - Math.max(0, over) ** 2)) : 0;
+    if (rc < 50) { /* the dome does not reach the clouds */ }
+    else if (ctx.sky?.lattice) ctx.sky.lattice({ at: this.at, radius: rc, period: Math.max(120, rc / 4), halfWidth: Math.max(15, rc / 40), heading: this.e1, life: SKY_CUT_LIFE });
     else for (let fam = 0; fam < 2; fam++) {
       const dir = fam ? this.e2 : this.e1, nrm = fam ? this.e1 : this.e2;
       for (let k = -1; k <= 1; k++) {
-        const mid = add(add(this.at, this.up, 2500), nrm, k * s.r * 0.5);
-        ctx.sky?.cut?.({ a: add(mid, dir, -s.r * 1.2), b: add(mid, dir, s.r * 1.2), n: nrm, halfWidth: Math.max(15, s.r * 0.02), life: 300 });
+        const mid = add(add(this.at, this.up, Math.max(0, over) + 500), nrm, k * rc * 0.5);
+        ctx.sky?.cut?.({ a: add(mid, dir, -rc), b: add(mid, dir, rc), n: nrm, halfWidth: Math.max(15, rc * 0.02), life: SKY_CUT_LIFE });
       }
     }
     // the trees inside, diced: over the dome's life, the nearest first

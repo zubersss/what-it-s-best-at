@@ -1336,7 +1336,8 @@ export class PowerFx {
     const self = rig?.pos ? [rig.pos.x + (rig.heroRel?.x || 0), rig.pos.y + (rig.heroRel?.y || 0), rig.pos.z + (rig.heroRel?.z || 0)] : at;
     const big = Math.max(r, reach, width, length);
     const q = (x) => Math.round(x / Math.max(1e-3, big * 0.02));
-    const key = `${kind}:${q(at[0])}:${q(at[1])}:${q(at[2])}:${q(r)}:${q(reach)}:${q(width)}:${q(length)}:${Math.round(half * 50)}:${Math.round(dir[0] * 50)}:${Math.round(dir[1] * 50)}:${Math.round(dir[2] * 50)}`;
+    const ol = m.outline && m.outline.length > 1 ? m.outline : null;
+    const key = (ol ? `ol${ol.length}:${q(ol[0][0])}:${q(ol[0][1])}:${q(ol[0][2])}:${q(ol[ol.length - 1][0])}:${q(ol[ol.length - 1][1])}:${q(ol[ol.length - 1][2])}:${q(ol[1][3] - Math.hypot(ol[1][0], ol[1][1], ol[1][2]))}:` : '') + `${kind}:${q(at[0])}:${q(at[1])}:${q(at[2])}:${q(r)}:${q(reach)}:${q(width)}:${q(length)}:${Math.round(half * 50)}:${Math.round(dir[0] * 50)}:${Math.round(dir[1] * 50)}:${Math.round(dir[2] * 50)}`;
     const col = m.colour || [1, 1, 1];
     this.markU.uMkCol.value.set(col[0] * 2.2, col[1] * 2.2, col[2] * 2.2, 0.5 + 0.5 * Math.sin(this.clock * 6));
     if (key !== this.markKey) {
@@ -1346,8 +1347,9 @@ export class PowerFx {
       const add = (p) => pts.push(p);
       const along = (o, d, x) => [o[0] + d[0] * x, o[1] + d[1] * x, o[2] + d[2] * x];
       const circle = (c, rad, n) => { for (let k = 0; k <= n; k++) { const a = TAU * k / n; add(along(along(c, side, rad * Math.cos(a)), dir, rad * Math.sin(a))); } };
-      if (kind === 'ring') circle(at, r, 96);
-      else if (kind === 'dome') { const g = this._groundPoint(self), over = Math.hypot(...self) - Math.hypot(...g); circle(g, Math.max(5, Math.sqrt(Math.max(0, r * r - over * over))), 96); }
+      if (ol) { for (const p of ol) add(p); }      // (the sword's own surface: swordSurface.js)
+      else if (kind === 'ring') circle(at, r, 96);
+      else if (kind === 'dome') circle(this._groundPoint(self), r, 96);      // (the Domain's dome stands on the ground under the flier: swordSurface.js)
       else if (kind === 'cone') {
         const apex = this._groundPoint(self), n = 40;
         add(apex);
@@ -1385,12 +1387,15 @@ export class PowerFx {
       if (this.hs && this.hs.waterDepth > 0) h += this.hs.waterDepth;
       const dist = Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]);
       const lift = 0.4 + 0.004 * dist;
-      g.push([d[0] * (this.R + h + lift), d[1] * (this.R + h + lift), d[2] * (this.R + h + lift), dist]);
+      // (a point of a surface in the air, p[3] its radius there: drawn on the surface where it stands
+      // over the ground, on the ground where the ground stands above it)
+      const rr = Math.max(this.R + h + lift, p[3] > 0 && p[3] < Infinity ? p[3] : 0);
+      g.push([d[0] * rr, d[1] * rr, d[2] * rr, dist, p[4] ? 1 : 0]);
     }
     for (let k = 0; k < n; k++) {
       const a = g[Math.max(0, k - 1)], b = g[Math.min(n - 1, k + 1)], p = g[k];
       const up = upAt(p), t = norm(sub(b, a)), across = norm(cross(up, t));
-      const w = Math.max(0.35, 0.0025 * p[3]);
+      const w = p[4] ? 0 : Math.max(0.35, 0.0025 * p[3]);      // (none at a break: two such points in a row draw nothing between them)
       for (let s = 0; s < 2; s++) {
         const sd = s ? 1 : -1, o = (2 * k + s) * 3;
         P[o] = p[0] + across[0] * w * sd - anchor[0]; P[o + 1] = p[1] + across[1] * w * sd - anchor[1]; P[o + 2] = p[2] + across[2] * w * sd - anchor[2];

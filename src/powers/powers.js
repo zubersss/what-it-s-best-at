@@ -26,6 +26,7 @@ import { DamageMap } from './damageMap.js';
 import { PowerLights } from './lights.js';
 import { setGusts, GUSTS } from './gusts.js';
 import { aimPick, aimReach, groundUnder } from './aim.js';
+import { qiSurface, qiOutline } from './swordSurface.js';
 import { Particles } from '../fx/particles.js';
 import { PowerFx } from './fx.js';
 import { Debris } from './debris.js';
@@ -325,7 +326,10 @@ export class Powers {
       const start = def.marker === 'cone' || def.marker === 'strip';      // (from the hand along the aim; the rest round the aim point)
       const src = start ? c.from : c.at, dir = start ? c.dir : c.heading;
       for (let i = 0; i < 3; i++) { m.at[i] = src[i]; m.from[i] = c.from[i]; m.up[i] = c.up[i]; m.dir[i] = dir[i]; }
-      markerSize(def, size(def, s.charge), m.size);
+      const z = size(def, s.charge);
+      markerSize(def, z, m.size);
+      // (the sword's qi: the ribbon it will cut, worked out as the ability will: swordSurface.js)
+      m.outline = this.current.id === 'sword' && def.id === 'qi' ? qiOutline(qiSurface(c, z), 150) : null;
       this.fx.marker(m);
       if (hero) {
         // (one object, filled each frame while an ability charges; null otherwise)
