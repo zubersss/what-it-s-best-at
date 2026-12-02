@@ -13,6 +13,7 @@
 // took in a new chunk came late on the test phone. Here a chunk is uploaded between
 // frames, mip maps included (the worker makes them), one layer of each array.
 import * as THREE from 'three';
+import { uploadProxy, markUpload } from '../render/uploads.js';
 import { CONFIG } from '../config.js';
 import { buildIndices, buildGridUVs, vertexLayer, mipSizes } from './chunkBuilder.js';
 
@@ -53,6 +54,7 @@ export class ChunkPool {
     this.instanceBuffer = new THREE.InstancedInterleavedBuffer(this.instances, INSTANCE_FLOATS, 1);
     this.instanceBuffer.setUsage(THREE.DynamicDrawUsage);
     for (let k = 0; k < INSTANCE_FLOATS / 4; k++) geometry.setAttribute('aI' + k, new THREE.InterleavedBufferAttribute(this.instanceBuffer, 4, k * 4));
+    uploadProxy(geometry);          // (the patch list handed over before the frame's first pass, render/uploads.js)
     geometry.instanceCount = 0;
     this.geometry = geometry;
     this.material = makeMaterial(this);
@@ -76,7 +78,7 @@ export class ChunkPool {
   setCount(n) {
     this.geometry.instanceCount = n;
     this.mesh.visible = n > 0;
-    if (n > 0) { this.instanceBuffer.clearUpdateRanges(); this.instanceBuffer.addUpdateRange(0, n * INSTANCE_FLOATS); this.instanceBuffer.needsUpdate = true; }
+    if (n > 0) { this.instanceBuffer.clearUpdateRanges(); this.instanceBuffer.addUpdateRange(0, n * INSTANCE_FLOATS); this.instanceBuffer.needsUpdate = true; markUpload(); }
   }
 
   _begin() {

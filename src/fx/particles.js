@@ -27,6 +27,7 @@ import { LIGHTING_PARS, lightingUniforms } from '../render/lightingGlsl.js';
 import { atmosphereDefines } from '../atmosphere/atmosphere.js';
 import { G } from '../render/globals.js';
 import { GUST_UNIFORMS, gustAtJS } from '../powers/gusts.js';
+import { uploadProxy, markUpload, flushUploads, setUploadRenderer } from '../render/uploads.js';
 
 export const KINDS = ['flame', 'smoke', 'ember', 'spark', 'dust', 'steam', 'spray', 'chip', 'ash', 'streak', 'glint', 'leaf'];
 export const KIND = Object.freeze(Object.fromEntries(KINDS.map((k, i) => [k, i])));
@@ -399,31 +400,9 @@ class Pool {
   }
 }
 
-// ---- handing buffers to the GPU between frames
-// three hands a changed buffer over at the first draw that uses it, which is inside the picture's
-// pass. Rendering a scene of stand-ins (the same geometries, a material that is never drawn) before
-// the pass makes three hand them over then: nothing is drawn, and at the real draw the buffers are
-// up to date. (powers/fx.js and powers/debris.js hand theirs over the same way.)
-const UPLOAD_SCENE = new THREE.Scene();
-const UPLOAD_CAMERA = new THREE.PerspectiveCamera();
-const NEVER_DRAWN = new THREE.MeshBasicMaterial({ visible: false });
-const UPLOAD = { renderer: null, dirty: false, flushes: 0 };
-export function uploadProxy(geometry) {
-  const m = new THREE.Mesh(geometry, NEVER_DRAWN);
-  m.frustumCulled = false; m.matrixAutoUpdate = false;
-  UPLOAD_SCENE.add(m);
-  return m;
-}
-export function setUploadRenderer(r) { if (r && !UPLOAD.renderer) UPLOAD.renderer = r; }
-export function markUpload() { UPLOAD.dirty = true; }
-// Hands over every changed buffer now (call between frames: Powers' update). False when no renderer is known yet.
-export function flushUploads() {
-  if (!UPLOAD.dirty || !UPLOAD.renderer) return false;
-  UPLOAD.dirty = false; UPLOAD.flushes++;
-  UPLOAD.renderer.render(UPLOAD_SCENE, UPLOAD_CAMERA);
-  return true;
-}
-export const uploadStats = () => ({ flushes: UPLOAD.flushes, proxies: UPLOAD_SCENE.children.length });
+// ---- handing buffers to the GPU between frames: render/uploads.js (kept exported from here for
+// the powers' files that take it from here)
+export { uploadProxy, setUploadRenderer, markUpload, flushUploads, uploadStats } from '../render/uploads.js';
 
 // mulberry32
 function rngOf(seed) {

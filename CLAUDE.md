@@ -964,3 +964,16 @@ finished benchmark leaves its text in `window.__benchResult`.
 - An address made for one purpose outlives it: the "top quality" link (`?scale=1`) held the phone at
   4.45 MP with every feature on whatever the frame rate, and the owner played on it ("around 8 fps").
   A fixed size is for pictures and benchmarks only now; in play the governor always works.
+- A trial judged on the window of frames that set it off is judged on the worst frames by its own
+  choosing. Where the long frames come and go (two refreshes or five, few between, as Haven's), the
+  window's mean read a cure of a third as nothing, and the governor put back every saving at every
+  stop (the big benchmark of build 9d85940: 11 fps as played, 19 with the savings held). A verdict
+  compares like with like: the frame's length eased over many frames (`dtLong`), before and after.
+  And the simulation's case for it had to be shaped like the phone's frames to fail at all: a cost
+  that is even from frame to frame did not show the fault.
+- three hands a changed buffer to the GPU at the first draw that uses it, inside a pass: the far
+  forest's tile lists, the trees' lists, the ground's patch list and the grass's cells went up 27 to 38
+  times a frame in the middle of the picture at two of Haven's stops. Anything that writes a buffer
+  during the frame's update registers a stand-in once (`uploadProxy`) and calls `markUpload()`;
+  `App.frame` hands them over before the first pass (`render/uploads.js`). `scripts/gl-count.mjs` names
+  every upload and where it falls: read its "uploads at rest" after adding anything that writes buffers.

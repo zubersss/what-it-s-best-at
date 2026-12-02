@@ -6,7 +6,47 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Speed after the powers (2026-12-01 afternoon; read this first)
+### The big benchmark of build 9d85940 (2026-12-01 evening; read this first)
+
+`docs/benchmarks/2026-12-01-big-9d85940.txt` (the owner's phone, seven runs). **What it says**:
+- *Haven is the problem, not the powers*: as played Haven ran 11.1 fps (stops 9 to 15), the Moon 25,
+  the flight 26; the powers' run (G) was within a fps or two of A at every Haven stop.
+- *The governor gave back what helped*: with every saving held on (C) Haven ran 18.8 fps (ledge
+  23.9), with everything on (B) 10.6; as played (A, D) the governor took the savings, saw half the
+  frames still late (Haven's frames are two refreshes or five and more, few between) and put them
+  all back ("giving quality up did not cure the late frames"). Its verdict was taken on the window
+  of frames that tripped it, the worst by its choosing: a cure of a third read as nothing.
+- *Pixels buy again*: everything on at 1.00 MP against 2.07: 24.5 ms at the ledge, 14.5 in the
+  forest, 12.2 from the air, 29.3 over the wood at dawn (the floor was 1.6 MP).
+- *The two costs*: the clouds near the traveller (the march, its smoothing and its layers) 42.3 ms
+  at the ledge, 23.3 in the forest, 25.3 at dawn (the volume's saving alone buys 12.6 to 20.9);
+  the ground's shading 19.7, 6.1, 18.0 and 35.8. The sky's family of savings buys 14 to 22 ms.
+- *Uploads inside a pass*: 27 to 38 a frame at the ship and wall stops (B, F), 7 to 8 elsewhere.
+
+**Changed** (behaviour changes):
+- The governor's verdict on a trial of savings is taken from the frame's length eased over 45 frames
+  (`dtLong`), at the trial's start and now: a trial that shortened the frames by an eighth is not
+  put back, however many are still late. `npm run govsim` has the case (Big benchmark 9d85940 (10):
+  long frames half the time with everything on, a fifteenth with every saving): 58 ms a frame and
+  every saving put back before, 43 ms with 37 kept now; every other case passes as before.
+- The resolution's floor is 1.0 MP (1.6); more than a level under KEEP the resolution comes back
+  two levels a step (the way back from a dip held its 15 s in the simulation).
+- 'cloud-steps' ("coarser clouds near you", the first step of the ladder) also marches the near
+  clouds at a sixth of the view each way (a quarter): its estimate 6 ms (2.5).
+- *The uploads inside a pass, named* (`scripts/gl-count.mjs` at the ship stop of build 9d85940): the
+  far forest's tile lists, 144 KB a frame each of iA, iB and iC in four frames of eight at rest; the
+  trees' lists (their solids and shadow casters share them) thirty times in two frames, in the main
+  picture and in the shadow pass; the ground's patch list 6 KB every frame; the grass flowers' cells
+  after a jump. All of them now go to the GPU before the frame's first pass, through stand-ins drawn
+  with a material that is never drawn (`render/uploads.js`, moved there from `fx/particles.js`, where
+  the powers' particles used it): `App.frame` hands them over after the powers' update and again
+  after the grass is culled, which now happens before the picture is begun (the near camera's planes
+  are worked out there instead of after the far pass; a behaviour change only in the order of work).
+- The damage map's drawing budget is 1.5 ms again (0.6 under power-ground): at 1.0 the window's new
+  plane came in late under a traveller crossing to it (damage-map-test 4c, one run in four). The
+  marks that only cool, fade or rise again are still redrawn once a second.
+
+### Speed after the powers (2026-12-01 afternoon)
 
 **The owner, on the powers' link: "Optimize it alot the fps is waybelow 30 when im using the
 powers and when im not its around 8fps".** What was measured (nothing of it on the phone):
@@ -41,7 +81,7 @@ powers and when im not its around 8fps".** What was measured (nothing of it on t
   near plane is not drawn again (each was shaded a second time and thrown away pixel by pixel).
 - **Sent**: pull request 53, main 6b6c2e7, deployed 11:52 UTC. The owner was told to play on the
   plain link (no `?scale=`) and asked for the big benchmark.
-- **The wind and fire session's last work** (POWERS-DONE for both, branch at a9f4406, joined here
+- **The wind and fire session's last work** (pull request 54, main 9d85940, deployed 19:03 UTC; POWERS-DONE for both, branch at a9f4406, joined here
   as it was: main and this branch merged into it, its Node checks and smoke passed): the flame
   stream's shape drawn at 0.45 of the cone it burns and dimmer (it had been a glowing tube 40 m
   across that filled the view from behind the flier), the inferno at a small charge without a

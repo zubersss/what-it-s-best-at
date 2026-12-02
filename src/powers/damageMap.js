@@ -147,10 +147,11 @@ const WIN = DAMAGE.WIN, TILE = 32, TW = WIN / TILE, NT = TW * TW, GRIDC = 8, GN 
 const MOVE = 1;                 // tiles: a window moves when the traveller is more than this from its middle
 const REPLANE = 40000;          // m: the plane is chosen again this far from its point
 const REPLANE_HARD = 60000;     // m: ... and put in force by this far at the latest, the fine window holding something or not (_commit)
-// (1.5 and 0.6 until 2026-12-01: with the marks of four big casts alive the map's whole frame was
-// 2.7 to 3.1 ms on the cloud machine, for drawing heat that cools over twenty seconds)
-const BUDGET_MS = 1.0;          // ms a frame for drawing (the governor's step power-ground: THIN_MS)
-const THIN_MS = 0.4;
+// (1.0 and 0.4 for an evening, 2026-12-01: the window's new plane then came in late under a
+// traveller crossing to it (damage-map-test 4c failed one run in four). What the map drew all the
+// time with the marks of big casts alive was cooling heat, redrawn twice a second: once now, scars.js.)
+const BUDGET_MS = 1.5;          // ms a frame for drawing (the governor's step power-ground: THIN_MS)
+const THIN_MS = 0.6;
 const GRID_CAP = 1 << 16;       // heights kept a window (cleared whole when full)
 const STAGE_MS = 0.5;           // ms a frame at the least for making a new plane's wide window (_stageSome)
 const UP_OFF = 64;              // tiles of the fine window uploaded a frame while it is out of use (512 kB)

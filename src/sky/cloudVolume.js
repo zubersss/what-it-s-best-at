@@ -1097,7 +1097,11 @@ void main() {
 // column first, so the near six fill the first three columns and the far two the fourth: with no
 // storm beyond the reach the fourth column is neither marched nor read.
 const SLICE_Z = [0, 300, 900, 2400, 5000, 9000], NEAR_SLICES = 6, FAR_MID = 40000, CELL_FAR = 200000;
-const COLS = 4, ROWS = 2, SLICES = COLS * ROWS, SMALL = 4;
+const COLS = 4, ROWS = 2, SLICES = COLS * ROWS;
+// The small picture's tiles: a quarter of the view each way; under the governor's step
+// 'cloud-steps' a sixth (the march near the traveller was 23 to 42 ms of a phone's frame at
+// Haven's ground-level views on the big benchmark of build 9d85940, paid by its pixels).
+export const SMALL = 4, SMALL_THIN = 6;
 // the slice that holds the layer's cloud as a surface, from its own beginning to the reach (sky/heapHull.js)
 const HULL_SLICE = SLICE_Z.indexOf(HULL.NEAR);
 // ... and, with the surface on, where the three slices behind it begin: the sheets, the storm cells and the rain between HULL.NEAR and
@@ -1110,7 +1114,7 @@ export const BOLTS = 2;
 export class CloudVolume {
   constructor(renderer) {
     this.renderer = renderer;
-    this._enabled = true; this.cellsOnly = false; this.steps = 36; this.def = null; this.noise = null; this.active = false;
+    this._enabled = true; this.cellsOnly = false; this.steps = 36; this.small = SMALL; this.def = null; this.noise = null; this.active = false;
     this.target = null; this.tw = 0; this.th = 0; this.farOn = false; this.shafts = true; this.shaftThin = false;
     this.out = new Set();
     this.hull = true;          // beyond HULL.NEAR the layer's cloud is a surface (false: marched as before; ?debug=heapsmarch)
@@ -1392,7 +1396,7 @@ export class CloudVolume {
   // The governor's savings and the benchmark's parts (sky/skySystem.js calls these).
   saving(id, off) {
     if (id === 'rain-shafts') this.shaftThin = !!off;
-    else if (id === 'cloud-steps') this.steps = off ? 22 : 36;
+    else if (id === 'cloud-steps') { this.steps = off ? 22 : 36; this.small = off ? SMALL_THIN : SMALL; }
   }
   live(id) { return id === 'rain-shafts' ? !!this.wanted && this.shafts > 0 : !!this.wanted; }
   has(id) { return id === 'rain-shafts' || id === 'cells-far'; }
@@ -1460,7 +1464,7 @@ export class CloudVolume {
       this.target = make(); this.smooth = make();          // (as marched; and with the grain taken out)
       this.fw = fw; this.fh = fh;
     }
-    const tileW = Math.max(8, Math.round(post.viewW / SMALL)), tileH = Math.max(4, Math.round(post.viewH / SMALL));
+    const tileW = Math.max(8, Math.round(post.viewW / this.small)), tileH = Math.max(4, Math.round(post.viewH / this.small));
     // (the governor's step 'cloud-steps' thins the surface's search as it thins the march)
     u.uHull.value.set(this.hullNow ? 1 : 0, 2 * Math.tan(rig.fov * Math.PI / 360) / tileH, this.steps <= 22 ? HULL.STEPS_THIN : HULL.STEPS, this._wetMask());
     // The whole of the view that the slices are laid out in (every tile at its own place), and
