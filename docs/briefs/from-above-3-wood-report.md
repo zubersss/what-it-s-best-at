@@ -65,9 +65,9 @@ Found behind them:
   evergreen leaf by height and the petals of the day are packed into one vec4 (`uStandLook`: each
   channel the leaf at the wood's foot and at its line in thousandths, and the petal in the fraction;
   `life/cover.js` `standLook`). The ground stands at 216 as before this work (damage-map-test 9).
-- After the second critic (round four, `_a4`): a glade's rim is a dark fringe inside it, some 15 to
-  25 m wide all round (`gladeBoth`: the same sum of waves read at a second, wider level; no extra
-  work but a smoothstep), the floor near the wall of crowns seeing less sky.
+- After the second critic (`_a4`, `_a5`): a glade's rim deepens its colour some 15 to 25 m inside it
+  all round (`gladeBoth`: the same sum of waves read at a second, wider level; no extra work but a
+  smoothstep). It hardly shows in the pictures: see "What is left".
 
 ## Pictures and numbers
 
@@ -132,4 +132,34 @@ dark between crowns stand under `uCrownTones`, which the cost test's `crown-tone
 switches (what it adds is measured there on the phone); the stands' noise is vertex work on the
 canopy's vertices alone. No new governor step and no new cost-test row; the next big benchmark's
 `crown-tones-off` row is the place to read whether the wood from the air costs more.
+
+## Motion
+
+`node scripts/stability.mjs --dist --only haven_wood_160` (the south wood from 190 m, three settled
+frames a camera step apart at three stations), this branch against build b6dbc50 on the same machine:
+flicker 0.52 / 1.18 / 1.98 % against 0.56 / 1.24 / 1.92 %, largest change 149 / 129 / 121 against
+145 / 128 / 124. The same; what changes between the frames is the trees' parallax, no pop.
+
+## What is left (the second critic's gaps, worst first)
+
+1. **The glades' rim.** The fringe was added (in the sky's light first, then in the colour) and the
+   1 km phone picture hardly changed (`_a3`, `_a4`, `_a5`: the clearings still flat tan shapes,
+   a few of odd outline). Before a third try, find which branch draws those clearings from 1 km:
+   a `sky-probe` with the glade branch painted a flat colour. If it is not the `glade` branch
+   (it needs `open` and lies beyond 250 to 500 m), the fringe is in the wrong place. The odd
+   outlines (points, "birds") are the warp of 110 m on waves some 150 to 320 m long: a smaller
+   warp, or a warp of the level only, would round them.
+2. **The hour does not show in the wood**: at a low Sun and at dawn the same cool green as at noon,
+   no warm tops, no long shadows. A question for the look's light pair, not the wood's alone.
+3. **The crowns do not clump**: an even grain of trees of one size inside a stand. That is where
+   the trees stand (`life/treeBlock.js`), inside forest proper only, as the stands now are.
+4. **Groves from 1 km** are flat yellow-olive patches; blossom shows as groves only at the south
+   wood.
+5. Few layers of air; from 3 km the clearings are a rash of small brown specks (a size floor on
+   the glades for far ground, or fading them out by distance, would do).
+
+Also: from 100 m the firs are radial streaks (tall spires seen at a wide lens are that), and the
+floor between them at a high Sun is ochre where the dark between crowns leaves light.
+
+ABOVE-DONE wood
 
