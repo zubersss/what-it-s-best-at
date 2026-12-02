@@ -972,6 +972,11 @@ finished benchmark leaves its text in `window.__benchResult`.
   compares like with like: the frame's length eased over many frames (`dtLong`), before and after.
   And the simulation's case for it had to be shaped like the phone's frames to fail at all: a cost
   that is even from frame to frame did not show the fault.
+- A budget asked between items is only as fine as the items: the damage map's 1.5 ms was asked between
+  tiles, and one tile under several cuts took 6 to 12 ms, the hitch after every cast. Split work that
+  waits into pieces small enough to stop between (rows of a tile), keep the half-done piece out of what
+  is read until it is whole, and test the budget on a clock of the test's own (a time per item), never
+  on the machine's.
 - three hands a changed buffer to the GPU at the first draw that uses it, inside a pass: the far
   forest's tile lists, the trees' lists, the ground's patch list and the grass's cells went up 27 to 38
   times a frame in the middle of the picture at two of Haven's stops. Anything that writes a buffer

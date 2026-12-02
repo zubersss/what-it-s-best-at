@@ -6,6 +6,36 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
+### Casting costs no frame rate (2026-12-02, after pull request 59)
+
+**The owner: "Refine the gameplay so when I use abilities the fps does not go down at all."**
+
+Measured first, the sword's four cast three times each in a wood (`scripts/cast-cpu.mjs`, now with the
+shaders made since each cast, the heaviest frame after it by part, and the powers' parts frame by frame;
+`scripts/cast-cost.mjs` for the layers drawn over the screen):
+- no shader is made by a cast (all made while loading): no compile hitch;
+- on screen the effects are light: the Cleave's giant sword covers the whole picture 1.6 layers deep for
+  two seconds, the Domain's dome one layer, Myriad's dust half the picture one layer: a millisecond or
+  two of a phone's frame;
+- the heaviest frame after every cast was the powers' own work, 12 to 33 ms in one frame, and the damage
+  map's share grew with every cut (2 to 6 ms a frame on average). Its budget (1.5 ms) was asked between
+  tiles, and one tile under several cuts took 6 to 12 ms (a Node bench of 30 sword marks).
+
+**Changed** (behaviour changes):
+- The damage map draws a tile row by row and asks its budget after each row; a tile not finished goes on
+  in the next frame (kept while its place is the same; drawn afresh if a mark, the window's place for it
+  or the plane changed), drawn into a tile of its own and copied in when whole, so the CPU's and the
+  GPU's copies agree between frames. `damage-map-test` 7c on a clock of its own: never past the budget by
+  more than a row, byte for byte the map drawn at once (`--break slice`).
+- Charging the Qi: the widening band is shown (and the marker built again, some 500 heights of the
+  ground) at most once in three frames, not every frame; the blade's height follows each step at once
+  (`powers-controls-test`).
+- **The powers' reserve** (`governor.setReserve`, `Powers.heavy`): while an ability acts, a charge is held,
+  the shapes or more than 1 500 particles are alive, the picture is drawn two steps smaller (some 23 %
+  fewer pixels) at once, not after late frames have shown the cost; no step up is taken on those frames;
+  a second after the effects end it comes back a step every 0.4 s. A device at full size with no late
+  frames keeps its picture; never under the floor (`npm run govsim`, case "Reserve").
+
 ### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
 
 **Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
