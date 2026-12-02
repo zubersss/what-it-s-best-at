@@ -24,7 +24,8 @@
 //   plane   { a, b, span, n, d, shave }           the ground above the plane n . p = d (n a unit vector in
 //                                                 the planet's axes, d in metres) shaved down to it,
 //                                                 at most `shave` deep, within `span` metres of the
-//                                                 line a-b (span is the half-width)
+//                                                 line a-b (span is the half-width); square: true (the
+//                                                 sword's) cuts only between a and b, not round its ends
 //   lattice { at, radius, spacing, width, depth, angle }   two families of gashes `spacing` apart
 //                                                 crossing at right angles (turned by `angle` radians
 //                                                 from east), inside a disc
@@ -142,6 +143,10 @@ export function compileDeform(rec, R, floor) {
     } else {
       const n = unit(rec.n ?? rec.a);
       it.pnx = n[0]; it.pny = n[1]; it.pnz = n[2]; it.pd = num(rec.d, R); it.span = Math.max(0.5, num(rec.span, 50)); it.shave = Math.max(0, num(rec.shave, 50));
+      // (square ends: the sword's planes cut between their two ends and not round them; one whose ends
+      // fall together, a blade thrown straight up or down, cuts nothing on the ground and is refused)
+      it.sq = !!rec.square;
+      if (it.sq && it.len < 0.5) return null;
       it.rmax = it.span; it.dz = it.shave;
     }
     if (Array.isArray(rec.flood)) it.stretches = rec.flood;
@@ -338,13 +343,26 @@ export function bedAfter(it, x, y, z, px, py, pz, bed, mw, out) {
         out.dv = da > dl ? da : dl;
         wide = hw;
       } else {
-        const off = along < 0 ? -along : along > it.len ? along - it.len : 0, dist = off > 0 ? Math.hypot(off, across) : ac;
+        const off = along < 0 ? -along : along > it.len ? along - it.len : 0;
+        const soft = Math.min(it.span, Math.max(0.15 * it.span, 0.5 * mw));
+        // (square ends, the sword's: nothing beyond the line's two ends but a fade as wide as the
+        // patch's detail asks, at most `soft`; round ends: within `span` of the line's ends)
+        const endSoft = it.sq ? Math.min(soft, Math.max(1, 0.5 * mw)) : 0;
+        if (it.sq ? off >= endSoft : off > 0 && Math.hypot(off, across) >= it.span) return bed;
+        const dist = it.sq || off <= 0 ? ac : Math.hypot(off, across);
         if (dist >= it.span) return bed;
-        const nu = x * it.pnx + y * it.pny + z * it.pnz;
+        let nu = x * it.pnx + y * it.pny + z * it.pnz;
+        if (it.sq && off > 0) {
+          // (beyond a square end, in its fade: the plane as it stands at the end, carried on level: a
+          // plane falling past its end (the qi's dive) digs nothing there however coarse the patch)
+          const th = (along < 0 ? off : -off) / R, c = Math.cos(th), si = Math.sin(th), nn = sn * (1 - c);
+          const ex = x * c + (it.ny * z - it.nz * y) * si + it.nx * nn, ey = y * c + (it.nz * x - it.nx * z) * si + it.ny * nn, ez = z * c + (it.nx * y - it.ny * x) * si + it.nz * nn;
+          nu = ex * it.pnx + ey * it.pny + ez * it.pnz;
+        }
         if (nu < 0.05) return bed;
         const hp = it.pd / nu - R, over = bed - hp;
         if (over <= 0) return bed;
-        const soft = Math.min(it.span, Math.max(0.15 * it.span, 0.5 * mw)), wgt = 1 - smoothstep(it.span - soft, it.span, dist);
+        const wgt = (1 - smoothstep(it.span - soft, it.span, dist)) * (it.sq && off > 0 ? 1 - smoothstep(0, endSoft, off) : 1);
         next = bed - (over < it.shave ? over : it.shave) * wgt;
         // (where shaved, the ground lies as the plane does)
         out.k = Math.min(1, over / 3) * (1 - Math.min(1, Math.max(0, (over - it.shave) / 3))) * wgt;

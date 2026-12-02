@@ -186,7 +186,11 @@ for (const id of ['qi', 'myriad', 'cleave', 'domain']) {
       // the clouds: only over the line, from the ground to the sword's top
       const Lc = C.reduce((x, c) => x + angleOf(c.a, c.b) * R, 0);
       const up0 = Math.hypot(...C[0].a) - R;
-      check(C.length >= 1 && C.length <= 2 && close(Lc, s.length, 1e-3) && C.every((c) => c.life <= 120 && c.span < s.swordHeight) && up0 < s.swordHeight, `${tag}: the clouds cut over the line alone (${(Lc / 1000).toFixed(1)} km in ${C.length}), under the sword's top (${s.swordHeight.toFixed(0)} m), closing within 2 minutes`);
+      // (review B4: two boxes overlap at the joint by as much as their chords part over the sword's height, and
+      // run at the line of light's speed, the second from when the light reaches it)
+      const ov = C.length === 2 ? Lc - s.length : 0, l2 = s.length / 2, need = C.length === 2 ? (s.swordHeight + l2 * l2 / (8 * R)) * l2 / (2 * R) : 0;
+      check(C.every((c) => close(c.speed, s.length / 1.4, 1e-6)) && (C.length < 2 || (ov >= 2 * need && C[1].delay > 0 && close(C[1].delay * C[1].speed, l2 - ov / 2, 1e-3))), `${tag}: the clouds' boxes overlap at the joint by ${ov.toFixed(0)} m (at least ${(2 * need).toFixed(0)}) and run with the light (${C.map((c) => c.speed.toFixed(0) + ' m/s from ' + (c.delay || 0).toFixed(2) + ' s').join(', ')})`);
+      check(C.length >= 1 && C.length <= 2 && Lc >= s.length - 1 && Lc <= s.length + 2 * need + 2 * s.width + 200 && C.every((c) => c.life <= 120 && c.span < s.swordHeight) && up0 < s.swordHeight, `${tag}: the clouds cut over the line alone (${(Lc / 1000).toFixed(1)} km in ${C.length}), under the sword's top (${s.swordHeight.toFixed(0)} m), closing within 2 minutes`);
       // edge trees cut, not thrown whole
       const cutTops = r.thrown.filter((t) => t.cut > 0).length, whole = r.thrown.filter((t) => !(t.cut > 0)).length;
       check(cutTops > 0 && whole > 0, `${tag}: trees in the canyon go with it (${whole}), those on its lips are cut and topple (${cutTops})`);

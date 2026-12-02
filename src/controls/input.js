@@ -26,6 +26,7 @@ export class Input {
     this.dx = 0; this.dy = 0; this.wheel = 0;
     this.moveX = 0; this.moveY = 0;       // analogue move stick (touch), -1..1
     this.aimX = 0; this.aimY = 0;         // a finger dragged on a held ability button (touch): -1..1 from where it was pressed (+y up)
+    this.bladeHeld = false;               // a blade whose height is set is charging: the wheel and the button's drag up and down are its (Powers)
     this.locked = false;
     this.dragging = false;
     window.addEventListener('keydown', (e) => {
