@@ -20,12 +20,13 @@
 //   - a press during a GO trip ends the trip (the stick does the same): the player aims
 import { Shaker } from './shake.js';
 import * as THREE from 'three';
-import { POWERS, PLAYABLE, SLOT_KEYS, SLOT_LABELS, NEXT_POWER_KEY, size, chargeOf, TAP } from './powerDefs.js';
+import { POWERS, PLAYABLE, SLOT_KEYS, SLOT_LABELS, NEXT_POWER_KEY, size, sizeHeld, chargeOf, TAP } from './powerDefs.js';
 import { Scars } from './scars.js';
 import { DamageMap } from './damageMap.js';
 import { PowerLights } from './lights.js';
 import { setGusts, GUSTS } from './gusts.js';
 import { aimPick, aimReach, groundUnder } from './aim.js';
+import { qiSurface, qiOutline } from './swordSurface.js';
 import { Particles } from '../fx/particles.js';
 import { PowerFx } from './fx.js';
 import { Debris } from './debris.js';
@@ -70,7 +71,7 @@ export function buzzOf(powerId, charge) {
   }
 }
 
-const SLOT = () => ({ down: false, held: 0, charge: 0, live: null, queued: -1, at: 0, full: false, fresh: false });
+const SLOT = () => ({ down: false, held: 0, charge: 0, live: null, queued: -1, at: 0, full: false, fresh: false, cut: 0, drag: 0 });
 
 export class Powers {
   constructor(app) {
@@ -159,7 +160,12 @@ export class Powers {
       get leaves() { return app.kicked || null; }, get rocks() { return app.rocks; }, get farRocks() { return app.farRocks; }, get audio() { return app.audio; },
       get hero() { return app.hero; }, get rig() { return app.rig; },
       // the record, and the terrain told of the ground's new shape
-      deform(rec) { const r = p.scars.deform(rec); app.terrain?.deform?.(r); return r; },
+      deform(rec) {
+        const r = p.scars.deform(rec); app.terrain?.deform?.(r);
+        // (a cut that took a river's water: the river's bed below it runs dry, a record of its own: height/deform.js)
+        for (const pts of r.dryPts || []) { const d = p.scars.deform({ kind: 'dry', pts, width: Math.max(20, 0.4 * (rec.width || rec.span || 50)) }); app.terrain?.deform?.(d); }
+        return r;
+      },
       mark(rec) { return p.scars.mark(rec); },
       ignite(rec) { return p.scars.ignite({ wind: p.windDir(rec.at), ...rec }); },
       gust(g) { if (p.gustList.length < GUSTS) p.gustList.push(g); },
@@ -243,9 +249,10 @@ export class Powers {
   _cast(rig, def, charge) { return this._castInto(null, rig, def, charge); }
 
   // An ability made and set going (its slot's cool-down begins at the let-go: a held one's at its end).
-  _start(slot, rig, charge) {
-    const power = this.current, def = power.abilities[slot];
-    const cast = this._cast(rig, def, charge), s = size(def, charge);
+  _start(slot, rig, charge, held = null) {
+    const power = this.current, def = power.abilities[slot], st = this.slots[slot];
+    // (an ability that widens or is lowered while held is cast as its marker showed it: Powers._sizeOf)
+    const cast = this._cast(rig, def, charge), s = held == null ? size(def, charge) : this._sizeOf(def, charge, held, st);
     const Make = this.abilities[`${power.id}.${def.id}`];
     const a = Make ? new Make(this.ctx, s, cast, def, power) : new Placeholder(this.ctx, s, cast, power);
     a.power = power.id; a.slot = slot; a.def = def;
@@ -256,6 +263,9 @@ export class Powers {
     if (!this.app.shotMode) this._buzz(buzzOf(power.id, charge));
     return a;
   }
+
+  // The numbers of a held ability: its charge's, its span grown by the time held, its blade's height as set.
+  _sizeOf(def, charge, held, st) { return sizeHeld(def, charge, held, st?.cut || 0, st?.drag || 0); }
 
   // A held ability's aim of the moment handed to the figure as well (its cast's pose, while it is
   // still this ability's): the arm and the chest follow the stream, not the aim it began with.
@@ -322,10 +332,13 @@ export class Powers {
       const s = this.slots[last], def = this.current.abilities[last];
       const c = this._aimCast = this._castInto(this._aimCast, rig, def, s.charge), m = this._marker;
       m.kind = def.marker; m.hit = c.hit; m.charge = s.charge; m.colour = this.current.colour;
-      const start = def.marker === 'cone' || def.marker === 'strip';      // (from the hand along the aim; the rest round the aim point)
+      const start = (def.marker === 'cone' || def.marker === 'strip') && !def.spanGrow;      // (from the hand along the aim; the rest, and a band, round the aim point)
       const src = start ? c.from : c.at, dir = start ? c.dir : c.heading;
       for (let i = 0; i < 3; i++) { m.at[i] = src[i]; m.from[i] = c.from[i]; m.up[i] = c.up[i]; m.dir[i] = dir[i]; }
-      markerSize(def, size(def, s.charge), m.size);
+      const z = this._sizeOf(def, s.charge, s.held, s);
+      markerSize(def, z, m.size); m.size.cutH = z.cutH;
+      // (the sword's qi: the ribbon it will cut, worked out as the ability will: swordSurface.js)
+      m.outline = this.current.id === 'sword' && def.id === 'qi' ? qiOutline(qiSurface(c, z), 250) : null;
       this.fx.marker(m);
       if (hero) {
         // (one object, filled each frame while an ability charges; null otherwise)
@@ -335,7 +348,7 @@ export class Powers {
         hero.charging = h;
       }
     } else {
-      this.fx.marker(null);
+      this.fx.marker(this._shotMarker || null);
       if (hero && hero.charging) hero.charging = null;
     }
     if (hero) hero.power = this.current.id;       // (the jian in the hand while the sword is chosen)
@@ -376,9 +389,11 @@ export class Powers {
     if (pressed && !s.down) {
       if (this.app.transfer) this.app.stopTransfer?.('You have control');
       if (this._again(k, def, rig)) { s.queued = -1; return; }
-      s.down = true; s.held = 0; s.charge = TAP; s.full = false; s.queued = -1; s.at = this.frame; s.fresh = true;
+      s.down = true; s.held = 0; s.charge = TAP; s.full = false; s.queued = -1; s.at = this.frame; s.fresh = true; s.cut = 0; s.drag = 0;
     }
     if (s.down) {
+      // (the blade's height while charging: the wheel's steps, a finger's drag up or down)
+      if (def.cutAt) { s.cut += input.wheel || 0; s.drag = input.aimY || 0; }
       // (the charge fills only once the ability is ready, from the frame after the press: a tap,
       // down and up within one frame, is the least charge itself)
       if (cool <= 0) {
@@ -391,7 +406,7 @@ export class Powers {
       const over = def.hold && s.live && s.held > (def.maxHold || 6);
       if (!down || over) {
         if (s.live) { s.live.release(this._cast(rig, def, s.charge)); s.live = null; this._cool(k, def.cooldown); }
-        else if (cool <= 0) this._start(k, rig, s.charge);
+        else if (cool <= 0) this._start(k, rig, s.charge, s.held);
         else if (cool <= this.buffer && !def.hold) s.queued = s.charge;          // (cast the moment it is ready)
         s.down = false; s.held = 0; s.full = false;
       }
@@ -446,12 +461,28 @@ export class Powers {
     const f = rig.forward, keep = f.clone?.(), turn = (p.castturn || 0) * Math.PI / 180;
     if (turn && keep) { const r = rig.pos, l = Math.hypot(r.x, r.y, r.z) || 1; f.applyAxisAngle(f.clone().set(r.x / l, r.y / l, r.z / l), -turn); }
     try {
+      if (p.castcharge) { this._shotCharge(pid, n, charge, rig); return; }
       const a = this.cast(pid, n, charge, rig);
       if (!a) return;
       const def = a.def;
       if (def.hold) { for (let t = 0; t < Math.min(age, def.maxHold || 6); t += STEP) { a.hold(STEP, this._cast(rig, def, charge)); this._step(STEP, NO_KEYS, rig, false); } a.release(this._cast(rig, def, charge)); }
       else for (let t = 0; t < age; t += STEP) this._step(STEP, NO_KEYS, rig, false);
     } finally { if (turn && keep) f.copy(keep); }
+  }
+
+  // (castcharge=1: the ability held at that charge, not let go: the marker of what it will strike)
+  _shotCharge(pid, n, charge, rig) {
+    const pi = POWERS.findIndex((p) => p.id === pid), def = POWERS[pi]?.abilities[(+n || 1) - 1];
+    if (!def) return;
+    const was = this.power; this.power = pi;
+    const c = this._castInto(null, rig, def, charge), z = size(def, charge), m = this._shotMarker = { ...this._marker, at: [0, 0, 0], from: [0, 0, 0], up: [0, 0, 1], dir: [1, 0, 0], size: {} };
+    m.kind = def.marker; m.hit = c.hit; m.charge = charge; m.colour = POWERS[pi].colour;
+    const start = def.marker === 'cone' || def.marker === 'strip', src = start ? c.from : c.at, dir = start ? c.dir : c.heading;
+    for (let i = 0; i < 3; i++) { m.at[i] = src[i]; m.from[i] = c.from[i]; m.up[i] = c.up[i]; m.dir[i] = dir[i]; }
+    markerSize(def, z, m.size);
+    m.outline = pid === 'sword' && def.id === 'qi' ? qiOutline(qiSurface(c, z), 250) : null;
+    this.power = was;
+    this.fx.marker(m);
   }
 
   // Drawn after the weather (App.frame): with the terrain's depth, then in the eye's slice.

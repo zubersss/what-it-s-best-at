@@ -104,10 +104,12 @@ export class PowerBar {
     if (full !== this.rFull) { this.rFull = full; this.reticle.classList.toggle('full', full); }
     // what it is aimed at, how far (as a charge begins and ends, and five times a second on the
     // powers' own clock between)
-    if (on !== !!this.txt || p.clock - this.txtAt > 0.2) {
+    if (on !== !!this.txt || p.clock - this.txtAt > 0.1) {
       this.txtAt = p.clock;
       const def = s ? cur.abilities[k] : null;
-      const t = !s ? '' : def.aim === 'self' ? `${def.name}` : `${def.name} · ${p.aim.hit ? (p.aim.water ? 'water ' : '') + fmtDist(p.aim.dist) : 'in the air'}`;
+      // (a band that widens while held: its width now, and the blade's height over the ground)
+      const z = p._marker?.size, band = s && def.spanGrow && z ? ` · ${Math.round(z.width)} m wide${z.cutH != null ? ' · ' + (z.cutH < 1 ? z.cutH.toFixed(2) : z.cutH.toFixed(1)) + ' m up' : ''}` : '';
+      const t = !s ? '' : def.aim === 'self' ? `${def.name}` : `${def.name} · ${p.aim.hit ? (p.aim.water ? 'water ' : '') + fmtDist(p.aim.dist) : 'in the air'}${band}`;
       if (t !== this.txt) { this.txt = t; this.aimTxt.textContent = t; }
     }
   }

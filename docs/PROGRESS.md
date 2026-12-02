@@ -6,7 +6,12 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Steady after many cuts, the world back sooner (2026-12-02, after pull request 56)
+### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
+
+**Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
+cut a wood down now. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
+the shapes, felled trees and the damage map's readers).
 
 **The owner: "When I cut a bunch of things down it all starts slowing down fix that back to 30 fps
 constant even when im using abilities and also render in stuff faster after cutting and the cutting
@@ -36,6 +41,22 @@ it), the powers about 9 (the damage map's tiles 1.5 to 3.6, the abilities, parti
   600 m from the traveller and 20 s old sinks away (`DEBRIS_LIMITS`; the governor's power-debris halves
   the 160). A felled tree is drawn as its near mesh with its shadow wherever it lies.
   `scripts/debris-test.mjs` section 14 (`--break keep`).
+
+**After** (the same twelve casts in the south wood, `lat=22.983&lon=129.507`, the measuring tree with and
+without these changes, one after the other on this machine; `$S/cast/wood-before.log`, `wood-after.log`):
+the frames after a cast, the page's own work, median 26 -> 20 ms, 90th percentile 47 -> 40; the grass in
+them 8.3 -> 1.8 ms; the steady frames 25.4 -> 19.1 ms (the grass 8.5 -> 0.3). What is left in them: the
+powers about 7 to 10 ms (the damage map's tiles 3 to 5 with its spare time, the abilities 2 to 3, fx,
+particles, debris about 1 each), the character's own. Allocation (`cast-cpu.mjs --alloc`): 1.4 MB a frame
+in the steady frames, most of it in the damage map's drawing (its edge noise); a 30-bit hash instead of a
+fraction made no difference that `scripts/damage-draw-bench.mjs` could see, and was not kept.
+(The place had no tree within 150 m of the start in play mode, `cast-cpu` now prints the count: felled
+trees were not part of this measurement; the bound on what lies about is checked in Node.)
+
+Merged with it: the cut helper's branch at 53b6f53 (its report `docs/briefs/sword-cut-report.md`): each
+cut is one surface shown by the marker and cut exactly (`powers/swordSurface.js`), stumps, the canyon's
+look and its water, the clouds' cut closing in pockets in about two minutes, no light left after the
+blade, the Qi's band widening while held with no cap, its height 0.12 to 32 m.
 
 ### The sword alone, a simple screen, Haven from further up (2026-12-02; read this first)
 
