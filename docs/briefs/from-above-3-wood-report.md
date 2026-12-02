@@ -104,3 +104,29 @@ place is now firs and their floor), not a loss of contrast by the light.
   `far-ground-test`, `far-trees-test`, `grass-place-test`, `roof-test`: pass.
 - `npm run smoke -- --no-bench`: passes (every shader within a phone's limits; the ground 15 of 16
   textures as before).
+
+## Cost
+
+Counted, never timed (`scripts/gl-count.mjs` at the `wood300` stop, the south wood from 400 m, a
+frame at rest; build b6dbc50 against this branch, which also holds the main session's merged work,
+the character's mesh among it):
+
+| at rest | before | after |
+|---|---|---|
+| draw calls | 103 | 110 |
+| triangles | 1.25 M | 1.30 M (the character 119 k to 153 k, not this work) |
+| near trees | 2.6 k, 51.1 k triangles | 2.5 k, 59.8 k triangles |
+| far trees | 13.6 k, 136.8 k triangles | 13.3 k, 133.6 k triangles |
+| shadow map draw calls | 13.2 | 16.5 (the trees' 10.5 to 13.5) |
+| uploads at rest, inside a pass | 7 KB, 1 KB | 7 KB, 1 KB |
+
+What this work adds: some 9 k triangles and three shadow draw calls a frame from the near trees'
+solid makes taken from 24 degrees down (firs and palms; they replace cut-out cards, whose layered
+pixels cost more than the solid's opaque ones); in the ground's vertex shader the stands' noise
+(two gradient noises, two more for the groves where a kind flowers, only on raised-canopy vertices
+under 19 km); in its fragment shader a few lines of arithmetic (the canopy's level by the stand's
+share, the far olive by kind, the glade's rim), no texture read added (15 of 16 as before), no new
+varying row, the uniforms at 216 as before; no buffer written during the frame. Nothing here is a
+new kind of cost: the solids belong to the trees' governor steps, the canopy's to the ground's
+(`far-relief`, the crown tones), so no new governor step and no new cost-test row.
+
