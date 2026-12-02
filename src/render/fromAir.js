@@ -34,8 +34,8 @@
 // airRock: a far mountain's colour from the air. tint: the land map's tint (1 at its mean), k:
 // how much. The map's patches (pink heath, ochre, yellow, grey) a few hundred metres across,
 // the same on the lit and the shade side, made a mountain a camouflage cloth from 1 km (the
-// critic's first gap, 2026-12-02): from the air its colour is a third of the map's hue and its
-// brightness two thirds of the way to the mean, warmed a little: one rock colour that the light
+// critic's first gap, 2026-12-02): from the air its colour keeps 0.4 of the map's hue and its
+// brightness 0.6 of the way to the mean, warmed (a third was dull mauve-tan in the morning): one rock colour that the light
 // and the shade divide.
 //
 // airSnow: the land's own snow from the air, by height: the line where the snow lies (own: m
@@ -64,7 +64,7 @@ vec3 waterBands(float depth, vec3 deepC) {
 float airTone(float rel) { return mix(${AIR_TONE[0].toFixed(2)}, ${AIR_TONE[1].toFixed(2)}, smoothstep(-0.05, 0.05, rel)); }
 vec3 airRock(vec3 tint, float k) {
   float l = max(dot(tint, vec3(0.3333)), 1e-3);
-  return mix(tint, mix(vec3(l), tint, 0.3) * (mix(l, 1.0, 0.65) / l) * vec3(1.05, 0.98, 0.95), k);
+  return mix(tint, mix(vec3(l), tint, 0.4) * (mix(l, 1.0, 0.6) / l) * vec3(1.08, 0.98, 0.90), k);
 }
 float airSnow(float height, float own, float rough, float sunny, float slope) {
   return smoothstep(-25.0, 25.0, height + rough * 260.0 + sunny * 220.0 - own) * (1.0 - smoothstep(1.1, 1.7, slope));
