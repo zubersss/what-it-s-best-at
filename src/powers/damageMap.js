@@ -226,7 +226,7 @@ class Window {
 
 // A mark made ready to be drawn on this plane at this moment (one object a mark, kept and reused).
 function prepRecord() {
-  return { kind: 0, ux: 0, uy: 0, uz: 0, Rm: 0, r: 0, rFull: 1, r0: 0, r1: 0, edge: 2, cell: 4, grow: 0, age: 0, kHeal: 1,
+  return { kind: 0, sq: false, ux: 0, uy: 0, uz: 0, Rm: 0, r: 0, rFull: 1, r0: 0, r1: 0, edge: 2, cell: 4, grow: 0, age: 0, kHeal: 1,
     // capsule: the great circle's normal, the way along it at a, its length (rad) now and whole; cone: its way; lattice: its two ways; fire: the wind's way
     nx: 0, ny: 0, nz: 0, tx: 0, ty: 0, tz: 0, len: 0, lenFull: 0, bx: 0, by: 0, bz: 0,
     dx: 0, dy: 0, dz: 0, half: 0, ex: 0, ey: 0, ez: 0, qx: 0, qy: 0, qz: 0, spacing: 1, width: 0,
@@ -707,7 +707,7 @@ export class DamageMap {
     if (kind === undefined) return false;
     const kHeal = m.heal > 0 ? 1 - age / m.heal : 1;
     if (kHeal <= 0) return false;
-    q.kind = kind; q.age = age; q.kHeal = kHeal; q.grow = m.grow > 0 ? m.grow : 0;
+    q.kind = kind; q.age = age; q.kHeal = kHeal; q.grow = m.grow > 0 ? m.grow : 0; q.sq = kind === CAPSULE && !!m.square;
     const g = q.grow > 0 ? Math.min(1, age / q.grow) : 1;
     q.edge = Math.max(0, m.edge ?? 2); q.cell = Math.max(2.5, 2 * q.edge);
     q.burn = clamp01(m.burn || 0); q.gone = clamp01(m.gone || 0); q.heat = clamp01(m.heat || 0); q.cool = Math.max(0.1, m.cool ?? 20);
@@ -793,7 +793,7 @@ export class DamageMap {
     for (let k = 0; k < nc; k++) {
       const q = this.cand[k];
       let dx = ux - q.ux, dy = uy - q.uy, dz = uz - q.uz;
-      let s, tr = 0, oE = dx, oN = dy;
+      let s, tr = 0, oE = dx, oN = dy, cap = Infinity;
       const Rm = q.Rm;
       switch (q.kind) {
         case DISC: {
@@ -824,6 +824,16 @@ export class DamageMap {
           const pn = ux * q.nx + uy * q.ny + uz * q.nz;
           const along = Math.atan2(ux * q.tx + uy * q.ty + uz * q.tz, ux * q.ux + uy * q.uy + uz * q.uz);
           let dist;
+          if (q.sq) {
+            // (square ends, the sword's strips: across the line its edge; along it, its two ends, square
+            // and not wiggled; one of no length marks nothing)
+            if (q.lenFull <= 0) { s = -1e9; break; }
+            dist = Rm * Math.abs(Math.asin(pn < -1 ? -1 : pn > 1 ? 1 : pn));
+            const sg = pn < 0 ? -1 : 1; oE = sg * q.nx; oN = sg * q.ny;
+            cap = Rm * (along < q.len - along ? along : q.len - along);
+            s = q.r - dist; if (q.grow > 0) tr = q.grow * clamp01(along / q.lenFull);
+            break;
+          }
           if (q.lenFull > 0 && along >= 0 && along <= q.len) {
             dist = Rm * Math.abs(Math.asin(pn < -1 ? -1 : pn > 1 ? 1 : pn));
             const sg = pn < 0 ? -1 : 1; oE = sg * q.nx; oN = sg * q.ny;
@@ -850,7 +860,7 @@ export class DamageMap {
         }
         default: s = -1e9;
       }
-      if (s < -(q.edge * 1.6 + step)) continue;
+      if (s < -(q.edge * 1.6 + step) || cap < -step) continue;
       // the ragged edge: a wiggle fixed to the world, as wide as the mark's edge (none deep inside or far out)
       if (q.edge > 0 && s < q.edge * 1.6 + step) {
         if (!planet) {
@@ -860,6 +870,7 @@ export class DamageMap {
         }
         s += q.edge * 1.5 * edgeNoise(Px, Py, Pz, Math.max(q.cell, step));
       }
+      if (cap < s) s = cap;
       let w = s / step + 0.5;
       if (w <= 0) continue;
       if (w > 1) w = 1;

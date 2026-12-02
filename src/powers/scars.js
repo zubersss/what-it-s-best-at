@@ -20,6 +20,7 @@
 //   shape 'disc'    { at, r }
 //   shape 'ring'    { at, r0, r1 }                         an annulus
 //   shape 'capsule' { a, b, r }                             a strip
+//                                                           (square: true, the sword's: cut off square at a and b)
 //   shape 'cone'    { at, dir, reach, half }               a sector on the ground (dir: unit, half: radians)
 //   shape 'lattice' { at, r, spacing, width, angle }       crossing lines inside a disc
 //   shape 'fire'    made by ignite(): a fire that grows downwind (see fireAt)

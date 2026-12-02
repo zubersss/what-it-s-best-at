@@ -30,6 +30,7 @@ export const GROUND_FRAME = 12;         // questions of the height function a fr
 export const TREES_MAX = 120;           // trees thrown by one cast (the debris pool takes 384)
 export const LEAF_BURSTS = 8;          // bursts of leaves torn off the trees thrown, a cast (the leaves' pool has 24)
 export const LOGS_MAX = 80;             // logs of diced trunks thrown by one cast
+export const QI_TREES_REACH = 600;     // m each side of the qi's line: the trees thrown (beyond, cut where they stand: the mark)
 export const QI_STRETCH = 5000;         // m: the qi's swath is cut and marked in stretches this long (at most 6)
 export const SKY_CUT_LIFE = 120;       // s: a sword's cut in the clouds closes over this (the owner: "they should fill back up better")
 
@@ -214,9 +215,15 @@ class Qi extends SwordAbility {
   // away); dust where it shaves the hills, each when the crescent passes
   cutPart(p, a, b, t0, nTrees, first) {
     const s = this.s, ctx = this.ctx, f = norm(sub(b, a)), L = len(sub(b, a)), across = norm(cross(f, p.n));
-    ctx.deform({ kind: 'plane', a, b, span: p.half, n: p.n, d: p.d, shave: s.shave });
-    ctx.mark({ shape: 'capsule', a, b, r: p.half, cutPlane: { n: p.n, d: p.d }, edge: Math.max(2, p.half * 0.02) });
-    const near = this.trees({ a, b: add(a, f, Math.min(L, 1500)), r: p.half }, nTrees);
+    // (square ended, all three: the stretch cuts between its two ends and nothing round them: not behind
+    // the aim point, not behind the hand, not round the flier. A stretch of no length along the ground,
+    // a blade thrown straight up or down, cuts nothing there)
+    if (Math.acos(clamp(dot(norm(a), norm(b)), -1, 1)) * ctx.R < 0.5) return;
+    ctx.deform({ kind: 'plane', a, b, span: p.half, n: p.n, d: p.d, shave: s.shave, square: true });
+    ctx.mark({ shape: 'capsule', a, b, r: p.half, cutPlane: { n: p.n, d: p.d }, edge: Math.max(2, p.half * 0.02), square: true });
+    // (the trees thrown: those within QI_TREES_REACH of the line; the band's width beyond is cut where it
+    // stands by the mark, the stumps drawn by the damage map: the query's work does not grow with the band)
+    const near = this.trees({ a, b: add(a, f, Math.min(L, 1500)), r: Math.min(p.half, QI_TREES_REACH), square: true }, nTrees);
     const r = ctx.random;
     for (const tree of near) {
       const up = tree.up || upOf(tree.at), nu = dot(p.n, up);
@@ -227,7 +234,9 @@ class Qi extends SwordAbility {
       const arrive = t0 + Math.max(0, dot(sub(tree.at, a), f)) / this.speed;
       const v = add(add(scale(f, 6 + 10 * r()), up, 1 + 2 * r()), across, (r() - 0.5) * 3);
       const spin = add(scale(across, -(0.6 + 0.8 * r())), up, (r() - 0.5) * 0.4);
-      if (cut <= 0.5) this.queue.push({ tree, t: arrive, vel: add(v, up, 4), spin, remove: true });
+      // (taken out whole only where the blade passes under its foot: the ground there is shaved away;
+      // a blade lowered to a hand's breadth leaves a stump that low)
+      if (cut <= 0) this.queue.push({ tree, t: arrive, vel: add(v, up, 4), spin, remove: true });
       else this.queue.push({ tree, t: arrive, cut, vel: v, spin });
     }
     const N = p.dive ? 3 : 8;
@@ -473,8 +482,9 @@ class Cleave extends SwordAbility {
     const rec = ctx.deform(this.cutRec());
     // what stands: inside the canyon (to the middle of its walls) it goes with the ground; on its lips
     // (to CL_LIP beyond its edge) it is cut at CL_STUMP, the stumps left standing on the brink
-    ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: hw + CL_LIP, cut: CL_STUMP, edge: 2 });
-    ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: hw * CL_GONE, gone: 1, edge: Math.max(2, hw * 0.1) });
+    // (square ended, as the canyon is: nothing cut behind its start or past its end)
+    ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: hw + CL_LIP, cut: CL_STUMP, edge: 2, square: true });
+    ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: hw * CL_GONE, gone: 1, edge: Math.max(2, hw * 0.1), square: true });
     // the clouds cut only where the sheet stands in them: over the line, under the sword's top (a box
     // from the ground to the top along the line; two where the line is long, so that the box's chord
     // does not sag under the curve of the world)
@@ -522,7 +532,7 @@ class Cleave extends SwordAbility {
   // the trees in a strip along the line (a capsule a..b of radius r, or beside it: off m to the side), queued
   treesAlong(a, b, r, n, off = 0) {
     const s = this.s, rr = this.ctx.random, T2 = CL_RISE + CL_FALL, hw = s.width / 2;
-    const shape = off ? { a: add(a, this.side, off), b: add(b, this.side, off), r } : { a, b, r };
+    const shape = off ? { a: add(a, this.side, off), b: add(b, this.side, off), r, square: true } : { a, b, r, square: true };
     for (const tree of this.trees(shape, n)) {
       const up = tree.up || upOf(tree.at), m = Math.max(0, dot(sub(tree.at, this.a), this.t));
       const across = dot(sub(tree.at, this.a), this.side), sd = across < 0 ? -1 : 1, H = tree.height || 12;
