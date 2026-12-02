@@ -1308,8 +1308,8 @@ void main() {
         if (uWaterQ > 0.5) {
           float wn = flNoise(planetPos / 45.0 + vec3(2.3, 8.1, 0.7)), dn = flNoise(planetPos / 18.0 + vec3(7.7, 1.1, 3.9)), aw = dot(planetPos, wdw);
           float kS1 = 1.0 - smoothstep(20.0 / 7.0, 20.0 / 3.5, mw), kS2 = 1.0 - smoothstep(55.0 / 7.0, 55.0 / 3.5, mw);
-          if (kS1 > 0.0) crestS = kS1 * smoothstep(0.80, 0.95, sin(6.2831853 * aw / 20.0 + 5.0 * wn)) * smoothstep(0.42, 0.58, dn);
-          if (kS2 > 0.0) crestS = max(crestS, kS2 * smoothstep(0.80, 0.95, sin(6.2831853 * aw / 55.0 + 5.0 * wn + 2.1)) * smoothstep(0.42, 0.58, 1.0 - dn));
+          if (kS1 > 0.0) crestS = kS1 * smoothstep(0.86, 0.97, sin(6.2831853 * aw / 20.0 + 2.5 * wn)) * smoothstep(0.42, 0.58, dn);
+          if (kS2 > 0.0) crestS = max(crestS, kS2 * smoothstep(0.86, 0.97, sin(6.2831853 * aw / 55.0 + 2.5 * wn + 2.1)) * smoothstep(0.42, 0.58, 1.0 - dn));
         }
       }
       // (the Sun's glitter: the lace already read for the foam and the ripples' third channel,
