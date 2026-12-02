@@ -48,6 +48,15 @@ export function standLeans(px, py, pz, out = [0, 0]) {
   return out;
 }
 
+// The trees that flower stand in drifts (a noise some 420 m to a cell) and within a drift in
+// groves (130 m), in a closed wood by this noise (life/treeBlock.js; open country keeps its
+// own): the weight their kinds are given against the rest is their weight times this drift.
+// (So that the canopy can carry the groves: from a kilometre up the far forest's thinned trees
+// in flower were a pepper of pink dots, docs/briefs/from-above-3-wood-critic.md, 5.)
+const ss01 = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+export function standGrove(px, py, pz) { return ss01((0.5 + 0.5 * standNoise(px / 130 + 1.7, py / 130 - 4.1, pz / 130 + 2.3) - 0.48) / 0.2); }
+export function standDrift(px, py, pz, grove = standGrove(px, py, pz)) { return 0.05 + 14.0 * ss01((0.5 + 0.5 * standNoise(px / 420 - 5.3, py / 420 + 2.9, pz / 420 + 7.7) - 0.5) / 0.2) * grove; }
+
 // The same in GLSL: vec2 standLeans(vec3 p), p: the place on the datum's sphere, metres from
 // the world's centre. scripts/wood-stands-test.mjs runs this text against standLeans.
 const f = (v) => { const s = String(v); return /[.e]/.test(s) ? s : s + '.0'; };
@@ -76,12 +85,14 @@ vec2 standLeans(vec3 p) {
   vec3 q = p / ${f(STAND.size)};
   return vec2(standNoise(q + vec3(11.3, -7.7, 5.9)), standNoise(q + vec3(-4.1, 13.9, -9.2)));
 }
-// fallShare: k, a height's kinds as life/cover.js standKindsYear hands them over (each its
-// weight, negative for a kind that drops its leaves, nought for none); s: standLeans. -1 where
-// there are no kinds.
-float standFall(vec4 k, vec2 s) {
+float standDrift(vec3 p) {
+  float grove = smoothstep(0.0, 1.0, (0.5 + 0.5 * standNoise(p / 130.0 + vec3(1.7, -4.1, 2.3)) - 0.48) / 0.2);
+  return 0.05 + 14.0 * smoothstep(0.0, 1.0, (0.5 + 0.5 * standNoise(p / 420.0 + vec3(-5.3, 2.9, 7.7)) - 0.5) / 0.2) * grove;
+}
+// the weights of a height's kinds at a place: x all of them, y those that drop their leaves
+// (k: as standFall's; s: standLeans)
+vec2 standSum(vec4 k, vec2 s) {
   float n = dot(step(vec4(1e-6), abs(k)), vec4(1.0));
-  if (n < 0.5) return -1.0;
   float all = 0.0, down = 0.0;
   for (int i = 0; i < 4; i++) {
     float e = k[i];
@@ -89,7 +100,15 @@ float standFall(vec4 k, vec2 s) {
     float a = 0.7 + 6.2831853 * float(i) / n, w = abs(e) * exp(${STAND.lean.toFixed(3)} * (s.x * cos(a) + s.y * sin(a)));
     all += w; if (e < 0.0) down += w;
   }
-  return down / all;
+  return vec2(all, down);
+}
+// fallShare: k, a height's kinds as life/cover.js standKindsYear hands them over (each its
+// weight, negative for a kind that drops its leaves, nought for none); s: standLeans. -1 where
+// there are no kinds.
+float standFall(vec4 k, vec2 s) {
+  if (dot(abs(k), vec4(1.0)) < 1e-6) return -1.0;
+  vec2 w = standSum(k, s);
+  return w.y / w.x;
 }
 `;
 

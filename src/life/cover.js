@@ -324,7 +324,10 @@ export function canopyYear(world, day, lat, lon, year, litter = null, shares = n
 // share alone. out: 8 { x, y, z, w } (or 32 numbers). leaf (optional): 8 { x, y, z } for the
 // mean leaf of the wood's evergreen kinds there, by their weights (the canopy's evergreen is its
 // firs and spruces, darker and cooler than the generic pine leaf it was: (0.045, 0.085, 0.03)).
-export function standKindsYear(world, lat, out, leaf = null) {
+// blossom (optional): 8 numbers, the weight of the forest's flowering kinds at each height (the
+// canopy's groves: life/stand.js standDrift); bloom (optional, with day): { x, y, z, w } their
+// petals' colour on that day by their weights and how far they are open, w how far in flower.
+export function standKindsYear(world, lat, out, leaf = null, blossom = null, bloom = null, day = 0) {
   const flora = world.life?.flora, ld = world.life?.trees?.line;
   const line = Math.max(200, ld ? ld.base - ld.perDeg * Math.max(0, Math.abs(lat) - (ld.from ?? 0)) : treeLine(lat)), step = line / 7;
   for (let i = 0; i < 8; i++) {
@@ -335,12 +338,24 @@ export function standKindsYear(world, lat, out, leaf = null) {
     }
     if (out.length === 32) for (let j = 0; j < 4; j++) out[i * 4 + j] = k[j];
     else out[i].set(k[0], k[1], k[2], k[3]);
+    if (blossom) { let b = 0; if (flora) for (const e of floraFor(flora, CLASS.ENF, i * step / line, false)) if (SPECIES[e[0]].blossom) b += e[1]; blossom[i] = b; }
     if (leaf) {
       const c = [0, 0, 0]; let all = 0;
       if (flora) for (const e of floraFor(flora, CLASS.ENF, i * step / line, false)) { const sp = SPECIES[e[0]]; if (sp.blossom || sp.fall) continue; for (let q = 0; q < 3; q++) c[q] += e[1] * sp.leaf[q]; all += e[1]; }
       const m = all > 0 ? c.map((v) => v / all) : [0.045, 0.085, 0.03];
       if (leaf[i].set) leaf[i].set(m[0], m[1], m[2]); else leaf[i] = m;
     }
+  }
+  if (bloom) {
+    const c = [0, 0, 0]; let all = 0, open = 0;
+    if (flora) for (let i = 0; i < 8; i++) for (const e of floraFor(flora, CLASS.ENF, i * step / line, false)) {
+      const sp = SPECIES[e[0]]; if (!sp.blossom) continue;
+      const o = bloomOf(sp, day, lat).open;
+      for (let q = 0; q < 3; q++) c[q] += e[1] * o * sp.blossom.colour[q];
+      all += e[1]; open += e[1] * o;
+    }
+    const k = Math.max(open, 1e-6);
+    bloom.set(c[0] / k, c[1] / k, c[2] / k, all > 0 ? open / all : 0);
   }
 }
 // ... and the same wood seen from so far that neither a tree nor a patch of trees is a pixel:

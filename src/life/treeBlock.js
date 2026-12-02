@@ -16,7 +16,7 @@ export { GLADE, gladeAt };
 // cell of the noises; lean: how strongly a kind leads in its own stand (e to this, at the
 // noise's full); age: a stand's height, give or take this share.
 // (the stands' own rule, which the ground's canopy asks too: life/stand.js)
-import { STAND, standLeans } from './stand.js';
+import { STAND, standLeans, standGrove, standDrift } from './stand.js';
 export { STAND };
 const leans = [0, 0];
 
@@ -102,8 +102,9 @@ export function treeBlock(hs, bi, bj, spacing = 7, nominal = BLOCK_DEG, salt = 4
     // (and within a drift in groves some 130 m across, with green between: by the broad noise
     // alone a drift was itself an even scatter of pink dots)
     // (by water too: a stream's banks in flower in stretches, not the whole of every bank)
-    const grove = smoothstep01((0.5 + 0.5 * noise3(px / 130 + 1.7, py / 130 - 4.1, pz / 130 + 2.3) - 0.48) / 0.2);
-    const drift = near ? 0.1 + 3.5 * grove : 0.05 + 14.0 * smoothstep01((0.5 + 0.5 * noise3(px / 420 - 5.3, py / 420 + 2.9, pz / 420 + 7.7) - 0.5) / 0.2) * grove;
+    // (in a closed wood by the stands' noise, which the ground's canopy can ask: life/stand.js)
+    const grove = forest ? standGrove(px, py, pz) : smoothstep01((0.5 + 0.5 * noise3(px / 130 + 1.7, py / 130 - 4.1, pz / 130 + 2.3) - 0.48) / 0.2);
+    const drift = near ? 0.1 + 3.5 * grove : forest ? standDrift(px, py, pz, grove) : 0.05 + 14.0 * smoothstep01((0.5 + 0.5 * noise3(px / 420 - 5.3, py / 420 + 2.9, pz / 420 + 7.7) - 0.5) / 0.2) * grove;
     // (and in a closed wood the trees stand in stands of their kind: a grove of aspen, a stand
     // of spruce, one kind leading for a couple of hundred metres with the others scattered
     // through it. Two noises of the place, and each kind leans its own way between them (see
