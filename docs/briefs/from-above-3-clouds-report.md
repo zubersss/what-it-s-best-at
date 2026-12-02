@@ -93,8 +93,8 @@ before; at 0.62 they were thinned to flecks).
   0.17 to 0.26 % and 0.002 to 0.006 %, into a heap up to 1.29 %). Nothing moves with the eye.
 - `npm run smoke -- --no-bench`: passed; 88 shaders, the most textures in one 15 of 16, every
   shader within a phone's limits.
-- `./scripts/all-node-checks.sh`: every check passes but two: heap-hull-test's sheet-slide check
-  (below, "Not done") and `lakes`, which fails reading a corrupt Earth tile in this machine's cache
+- `./scripts/all-node-checks.sh`: every check passes but `lakes` (heap-hull-test's sheet-slide check
+  passes since d8b2cf2, below), which fails reading a corrupt Earth tile in this machine's cache
   (`Z_BUF_ERROR` in `earthTiles.mjs`), nothing of the clouds.
 - `scripts/heap-sketch.mjs --check` from 3 km, 1 km and the spires' view: no line that goes well
   into a heap is missed (on b6dbc50, 30 of 68 from 1 km).
@@ -114,9 +114,15 @@ before; at 0.62 they were thinned to flecks).
 - **The heaps from above at noon** still read as cream shapes: a painter's raking light (the look
   toward the Sun tilted toward the horizon whatever the Sun's height) is the next thing to sketch;
   the Sun at air3k is only some 41 degrees up, so it is form and tone, not the light's angle.
-- **The bent sheets' slide** (heap-hull-test, "a bent sheet's distance moves smoothly"): it passes
-  on b6dbc50 only by its random sample; seeded 1 to 8 it fails on four. The cause: a deck's top falls
-  from its whole depth to nothing within a tenth of its sheet cover (`sstep(0, 0.1, sheet)`), a wall,
-  and a line of sight that grazes the wall slides its laid distance some 100 m for each metre of the
-  eye (smoothly, not a pop: sampled every half metre). True to the rule; the check fails on this
-  branch because its sample moved (any change to the sections before it moves it). Left as it is.
+- **The bent sheets' slide: MENDED** (d8b2cf2, asked by the main session). A far line of sight that
+  grazed a deck's edge slid its laid distance some 100 m for each metre of flight. Causes: through
+  1 - exp(-w) a cover of a tenth hid a look as wholly as a solid deck, and the slab's depth fell to
+  nothing over the first tenth of the cover (a cliff); the slab's edges were ramped over a look's
+  margin while the field's maps move a deck's top some 5 m a metre. Now a deck's share goes with its
+  cover, the slab is its whole depth, its top ramp 0.65 of its depth and its base ramp three margins
+  reaching into the deck (`BENT_TOP`, `BENT_BASE_W`). heap-hull-test runs eight seeded samples of its
+  own: at most 0.158 of a look a 5 m step (the old rule 0.539; `--break jump` 1.0); laid where its
+  cloud begins 5 of 89 two looks too near, 1 a look too far (a fifth and a tenth allowed); the shader
+  within 0.29 m of its twin. From 8 km over the front (`shot=front&alt=8000&pitch=-12`) the picture is
+  the same: `deck8k_sheet_before.png`, `deck8k_sheet_after.png` (0.005 % of the pixels differ by more than
+  8/255, by 12 at most).

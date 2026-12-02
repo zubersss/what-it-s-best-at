@@ -268,9 +268,13 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
   check(worst < 5, `the bent sheet's rule in GLSL is its twin on ${n} stretches (within ${worst.toFixed(2)} m)`);
   // ... and it moves smoothly as the eye does: a sheet whose distance jumped would pop over a ridge.
   // (--break jump: the distance snapped to whole looks, as its first form had it)
+  // (Eight samples of its own, seeded 1..8, after the shared generator's: it once passed by the luck of
+  // the one sample the sections before it left, and failed on four of these eight.)
   {
     let most = 0, steps = 0;
-    for (let i = 0; i < 60; i++) {
+    const keep = seed;
+    for (let i = 0; i < 480; i++) {
+      if (i % 60 === 0) seed = i / 60 + 1;
       const dir = aim(F2, rnd() * 2 * Math.PI, (1 + 24 * rnd()) * D), go = aim(F2, rnd() * 2 * Math.PI, 0);
       const [a, b] = [[900, 3000], [3000, 7500], [7500, REACH]][i % 3], look = (b - a) / BENT_LOOKS;
       let last = null, lastA = 0;
@@ -283,7 +287,8 @@ let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7ffffff
         last = s; lastA = seen.a;
       }
     }
-    check(most < 0.2, `a bent sheet's distance moves smoothly with the eye: over ${steps} steps of 5 m, at most ${most.toFixed(3)} of a look's length a step`);
+    seed = keep;
+    check(most < 0.2, `a bent sheet's distance moves smoothly with the eye: over ${steps} steps of 5 m (eight samples), at most ${most.toFixed(3)} of a look's length a step`);
   }
   // WHICH SLICES A SHEET CAN STAND IN (hullBoundsJS's rings): a slice the rings call empty is neither
   // marched nor laid, so no sheet's cloud may be found in one (--break rings: asked for an eye 6 km off)

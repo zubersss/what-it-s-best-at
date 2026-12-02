@@ -128,7 +128,7 @@ export function makeSkyUniforms() {
 // signed distance, so a cut's face is found exactly), the far shell, the shade atlas, the mid and
 // high shells and the anvils, the fog; and on the CPU the weather at the traveller (powerSky.js).
 export const SKY_DIST = Object.freeze({
-  MAX: 6,                  // entries in the list (holes, then cuts, then lattices, then swirls: 18 vec4; the march is near a phone's 224)
+  MAX: 8,                  // entries in the list (holes, then cuts, then lattices, then swirls: 24 vec4; the march is near a phone's 224)
   VEC4: 3,                 // vec4 an entry
   CUT_EDGE: 0.5, CUT_EDGE_MIN: 20, CUT_EDGE_MAX: 200,   // a cut's soft edge: this share of its half-width, within these (m)
   // A CUT CLOSES UNEVENLY (the owner, 2026-12-02: "it should just displace the clouds but they should
@@ -140,7 +140,11 @@ export const SKY_DIST = Object.freeze({
   // the gap. The signed distance is divided by 1 + U hw CUT_A CUT_SLOPE so that it never overshoots.
   CUT_P1: 1800, CUT_P2: 800, CUT_P3: 900, CUT_W1: 1.0, CUT_W2: 0.7, CUT_W3: 0.4, CUT_A: 0.8, CUT_UMAX: 5,
   CUT_SLOPE: (1.0 / 1800 + 0.7 / 800 + 0.4 / 900) / 2.1,
-  LIP: 0.45, LIP_W: 2.5, LIP_MAX: 300,
+  // (the cloud pushed aside, denser beside a fresh cut: LIP. Off: the march and the heaps' surface cannot
+  // take a density over the cloud's own, so it showed from afar and not near, a thing that moved with the
+  // eye; one rule everywhere is no lip. The code stays for a reader that can take it in every part.)
+  LIP: 0, LIP_W: 2.5, LIP_MAX: 300,
+  CUT_SHUT0: 0.75,         // a cut's gap fades out from this share of CUT_UMAX to all of it (keep 1 when it is shut)
   MARGIN: 320,             // m: a line of sight takes an entry it passes within this of (the march's look toward the Sun is 280 m off it)
   // A SWIRL STRETCHES ITS PATTERN: turned by th (1 - smoothstep(0, r, d)) at d from its axis, a place
   // moved across it is moved round it by th 6 x x (1 - x) for each metre (x = d / r; at most 0.89 th,
@@ -216,8 +220,9 @@ vec2 skyGap(int k, vec3 pl) {
     vec3 d = pl - a.xyz, n = normalize(b.xyz), w = cross(n, c.xyz);
     float U = length(b.xyz) - 1.0, x = dot(d, c.xyz), z = dot(d, w);
     float sx = (abs(dot(d, n)) - skyCutHW(b, x, z)) / (1.0 + U * b.w * ${glf(SKY_DIST.CUT_A * SKY_DIST.CUT_SLOPE)});
-    float sd = max(max(sx, abs(x) - a.w), abs(z) - c.w);
     float e = clamp(${glf(SKY_DIST.CUT_EDGE)} * b.w, ${glf(SKY_DIST.CUT_EDGE_MIN)}, ${glf(SKY_DIST.CUT_EDGE_MAX)}) * (1.0 + min(U, 1.0));
+    // (as it shuts the gap's soft edge goes too: a shut cut keeps all the cloud, before it is dropped)
+    float sd = max(max(sx, abs(x) - a.w), abs(z) - c.w) + e * smoothstep(${glf(SKY_DIST.CUT_SHUT0 * SKY_DIST.CUT_UMAX)}, ${glf(SKY_DIST.CUT_UMAX)}, U);
     float lw = min(${glf(SKY_DIST.LIP_W)} * e, ${glf(SKY_DIST.LIP_MAX)});
     gSkyLip = ${glf(SKY_DIST.LIP)} * max(0.0, 1.0 - U) * smoothstep(-0.5 * e, 0.5 * e, sd) * (1.0 - smoothstep(0.5 * e, 0.5 * e + lw, sd));
     return vec2(sd, e);
@@ -384,8 +389,8 @@ export function skyGapJS(dist, k, pl) {
     const d = [pl[0] - a[0], pl[1] - a[1], pl[2] - a[2]], bl = Math.hypot(b[0], b[1], b[2]), U = bl - 1, n = [b[0] / bl, b[1] / bl, b[2] / bl], w = cross3(n, c);
     const x = dot3(d, c), z = dot3(d, w);
     const sx = (Math.abs(dot3(d, n)) - skyCutHWJS(b, x, z)) / (1 + U * b[3] * SKY_DIST.CUT_A * SKY_DIST.CUT_SLOPE);
-    const sd = Math.max(sx, Math.abs(x) - a[3], Math.abs(z) - c[3]);
     const e = clamp(SKY_DIST.CUT_EDGE * b[3], SKY_DIST.CUT_EDGE_MIN, SKY_DIST.CUT_EDGE_MAX) * (1 + Math.min(U, 1)), lw = Math.min(SKY_DIST.LIP_W * e, SKY_DIST.LIP_MAX);
+    const sd = Math.max(sx, Math.abs(x) - a[3], Math.abs(z) - c[3]) + e * sstep(SKY_DIST.CUT_SHUT0 * SKY_DIST.CUT_UMAX, SKY_DIST.CUT_UMAX, U);
     _lip = SKY_DIST.LIP * Math.max(0, 1 - U) * sstep(-0.5 * e, 0.5 * e, sd) * (1 - sstep(0.5 * e, 0.5 * e + lw, sd));
     return [sd, e];
   }
