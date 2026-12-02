@@ -308,6 +308,7 @@ export class DamageMap {
       // and none on a frame that marked something: the spare is of the frames before, and the cast's own
       // work is in this one)
       const budget = shotMode ? Infinity : this.budget + (this.budget === THIN_MS || dirt.length ? 0 : Math.min(SPARE_MAX, this.spareMs || 0));
+      this.stats.budget = budget;
       if (fine.nFill) this._fillPending(budget, t0);
       if (fine.nDirty + this.wins[1].nDirty > 0) { this._prepare(clock); drawn = this._draw(cam, budget, t0); }
       if (this.stage) {

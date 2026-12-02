@@ -527,15 +527,15 @@ if (haven) {
     const rig = rigAt(0, 0);
     sc.clock = 0;
     sc.mark({ shape: 'disc', at: G(500, 500), r: 6000, burn: 0.6, lean: { mode: 'out', amount: 1 }, edge: 40 });
-    dm.spareMs = brk === 'spare' ? 1e9 : spare; const tm = performance.now(); dm.update(rig, 0.1, false); const markFrame = performance.now() - tm;
+    dm.spareMs = brk === 'spare' ? 1e9 : spare; dm.update(rig, 0.1, false); const markFrame = dm.stats.budget;
     const times = []; let frames = 0;
     for (; frames < 20000 && dm.busy; frames++) { dm.spareMs = brk === 'spare' ? 1e9 : spare; const t = performance.now(); dm.update(rig, 0.1, false); times.push(performance.now() - t); }
     times.sort((a, b) => a - b);
     return { frames, mid: times[Math.floor(0.5 * (times.length - 1))] || 0, markFrame };
   };
-  const plain = run(0), spare = run(4), thin = run(4, true), thin0 = run(0, true);
-  check(spare.frames < 0.6 * plain.frames && spare.mid < DAMAGE_DRAW.BUDGET_MS + 4 + 1 && Math.abs(thin.frames - thin0.frames) <= 0.1 * thin0.frames && spare.markFrame < DAMAGE_DRAW.BUDGET_MS + 1.5, '7b. time to spare draws a cut sooner, within the budget and the spare; none under the governor\'s step, none on the frame that made the mark',
-    `${plain.frames} frames alone, ${spare.frames} with 4 ms to spare (the middle frame ${spare.mid.toFixed(2)} ms); under the step ${thin.frames} with it, ${thin0.frames} without; the mark's own frame ${spare.markFrame.toFixed(2)} ms`);
+  const plain = run(0), spare = run(4), thin = run(4, true);
+  check(spare.frames < 0.6 * plain.frames && spare.mid < DAMAGE_DRAW.BUDGET_MS + 4 + 1 && thin.mid < DAMAGE_DRAW.THIN_MS + 1 && spare.markFrame === DAMAGE_DRAW.BUDGET_MS, '7b. time to spare draws a cut sooner, within the budget and the spare; none under the governor\'s step, none on the frame that made the mark',
+    `${plain.frames} frames alone, ${spare.frames} with 4 ms to spare (the middle frame ${spare.mid.toFixed(2)} ms); under the step with it the middle frame ${thin.mid.toFixed(2)} ms (its budget ${DAMAGE_DRAW.THIN_MS}); the mark's own frame's budget ${spare.markFrame} ms`);
 }
 
 // ---- 9. the ground's shader on a phone ----------------------------------------------------------------
