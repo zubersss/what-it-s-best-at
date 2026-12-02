@@ -1680,6 +1680,8 @@ export class App {
     this._workEase = this._workEase == null ? this.scriptMs : this._workEase + (Math.min(250, this.scriptMs) - this._workEase) * 0.1;
     this.spareMs = Math.max(0, governor.interval - this._workEase - SPARE_MARGIN);
     governor.update(dtMs, settling ? FRAME.IGNORE : this.softFrames > 0 ? FRAME.SOFT : FRAME.NORMAL, prevScript);
+    // (the powers' reserve: the picture a little smaller while a cast's effects are heavy, at once)
+    governor.setReserve(!!this.powers?.heavy, dtMs / 1000);
     this.lastUploads = this.terrain.uploads; this.terrain.uploads = 0;
 
     // 8. HUD

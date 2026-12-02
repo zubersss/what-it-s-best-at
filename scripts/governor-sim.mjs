@@ -689,3 +689,40 @@ run('Desktop 1080p 60 Hz, strong GPU', { vsyncMs: 16.667, mode: 'smooth', native
   console.log(failedR ? `\nReview of 1eb21e3: ${failedR} FAILED` : '\nReview of 1eb21e3: all passed');
   if (failedR) process.exitCode = 1;
 }
+
+// (reserve) The powers' reserve (the owner, 2026-12-02: "when I use abilities the fps does not go down at
+// all"): while the powers' effects are heavy the picture is drawn RESERVE.STEPS steps smaller at once;
+// meanwhile no step up is taken on frames the reserve made short; after the effects end it is held and
+// given back one step at a time; a device that draws everything at full size without late frames keeps
+// its picture; never under the floor
+{
+  const { RESERVE } = GovModule;
+  let bad = 0; const no = (m) => { console.log('  FAIL ' + m); bad++; };
+  const g = new Governor({ renderer: { getContext: () => stubGl } }, 'sharp'); g.setNative(NATIVE);
+  for (let k = 0; k < 30; k++) g.update(1000 / 30, FRAME.NORMAL, 8);
+  // (a device with room: full size, no late frames: the reserve leaves it be)
+  const full = g.scale; g.setReserve(true, 1 / 30);
+  if (g.scale !== full) no(`a device with room (full size, no late frames) lost pixels to the reserve (${full} -> ${g.scale})`);
+  g.setReserve(false, 1 / 30);
+  // (a device at work: two steps down already, now and then a late frame)
+  g.resLevel = 2; g._applyScale(); g.lateEMA = 0.05;
+  const before = g.scale, lv = g.resLevel;
+  g.setReserve(true, 1 / 30);
+  const dipped = g.scale;
+  const want = Math.sqrt(Math.pow(0.88, lv + RESERVE.STEPS));
+  if (Math.abs(dipped - want) > 1e-9) no(`a heavy cast: the picture not ${RESERVE.STEPS} steps smaller at once (${before.toFixed(3)} -> ${dipped.toFixed(3)}, wanted ${want.toFixed(3)})`);
+  // (three seconds of heavy effects on time: no step up taken meanwhile)
+  for (let k = 0; k < 90; k++) { g.update(1000 / 30, FRAME.NORMAL, 8); g.setReserve(true, 1 / 30); }
+  if (g.resLevel < lv) no(`a step up was taken on frames the reserve made short (level ${lv} -> ${g.resLevel})`);
+  // (the effects end: held RESERVE.HOLD s, then a step back every RESERVE.BACK s)
+  const scales = [];
+  for (let k = 0; k < 90; k++) { g.update(1000 / 30, FRAME.NORMAL, 8); g.setReserve(false, 1 / 30); scales.push(g.scale); }
+  const firstBack = scales.findIndex((x) => x > dipped + 1e-9) / 30, whole = scales.findIndex((x) => x >= Math.sqrt(Math.pow(0.88, g.resLevel)) - 1e-9) / 30;
+  if (!(firstBack >= RESERVE.HOLD - 0.05 && firstBack <= RESERVE.HOLD + 0.1)) no(`the reserve was not held ${RESERVE.HOLD} s after the effects ended (first step back at ${firstBack.toFixed(2)} s)`);
+  if (!(whole > firstBack + RESERVE.BACK * (RESERVE.STEPS - 1) - 0.1)) no(`the reserve came back at once, not a step at a time (whole at ${whole.toFixed(2)} s)`);
+  // (at the floor: no further)
+  g.resLevel = g.maxResLevel; g._applyScale(); const floor = g.scale; g.setReserve(true, 1 / 30);
+  if (g.scale < floor - 1e-9) no(`the reserve went under the floor (${floor.toFixed(3)} -> ${g.scale.toFixed(3)})`);
+  console.log(`Reserve: a heavy cast ${before.toFixed(3)} -> ${dipped.toFixed(3)} of the native size at once; back from ${firstBack.toFixed(2)} s after, whole at ${whole.toFixed(2)} s; full size with room kept ${full.toFixed(3)}`);
+  if (bad) { console.log(`Reserve: ${bad} FAILED`); process.exitCode = 1; } else console.log('Reserve: all passed');
+}

@@ -22,7 +22,7 @@ await page.click('#start button.primary', { noWaitAfter: true, timeout: 240000 }
 await page.evaluate(() => {
   const a = window.__app; window.__cc = [];
   let last = a.frameCount;
-  const look = () => { if (a.frameCount !== last) { last = a.frameCount; window.__cc.push({ f: last, ms: a.scriptMs || 0, tot: Array.from(a.profile.total), up: a.lastUploads || 0, built: a.terrain.built }); if (window.__cc.length > 400) window.__cc.shift(); } setTimeout(look, 20); };
+  const look = () => { if (a.frameCount !== last) { last = a.frameCount; window.__cc.push({ f: last, ms: a.scriptMs || 0, tot: Array.from(a.profile.total), up: a.lastUploads || 0, built: a.terrain.built, pw: a.powers?.msLast ? { ...a.powers.msLast } : null }); if (window.__cc.length > 400) window.__cc.shift(); } setTimeout(look, 20); };
   look();
 });
 // (the sampling profiler: self time by function, and for the heaviest the calls that led there)
@@ -79,8 +79,11 @@ for (const spec of casts) {
   // each is a hitch of tens to hundreds of ms)
   const made = await page.evaluate(() => (window.__app.renderer.info.programs || []).length - window.__progs0);
   let worst = null;
-  for (let k = 1; k < post.length; k++) if (!worst || post[k].ms > worst.ms) worst = { ms: post[k].ms, d: names.map((nm, i) => [nm, post[k].tot[i] - post[k - 1].tot[i]]).filter((x) => x[1] >= 1).sort((x, y) => y[1] - x[1]).slice(0, 4), up: post[k].up };
-  console.log(`        shaders made since the cast: ${made}; the heaviest frame after it: ${worst ? `${worst.ms.toFixed(0)} ms (${worst.d.map((x) => `${x[0]} ${x[1].toFixed(0)}`).join(' · ')}; ${worst.up} patches up)` : '-'}`);
+  for (let k = 1; k < post.length; k++) if (!worst || post[k].ms > worst.ms) worst = { ms: post[k].ms, d: names.map((nm, i) => [nm, post[k].tot[i] - post[k - 1].tot[i]]).filter((x) => x[1] >= 1).sort((x, y) => y[1] - x[1]).slice(0, 4), up: post[k].up, pw: post[k].pw };
+  const pws = (pw) => (pw ? Object.entries(pw).filter((e) => e[1] >= 0.5).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ') : '');
+  console.log(`        shaders made since the cast: ${made}; the heaviest frame after it: ${worst ? `${worst.ms.toFixed(0)} ms (${worst.d.map((x) => `${x[0]} ${x[1].toFixed(0)}`).join(' · ')}; ${worst.up} patches up; the powers' parts in it: ${pws(worst.pw)})` : '-'}`);
+  // (and the powers' parts frame by frame after the cast: where their own work spikes)
+  console.log(`        the powers a frame: ${post.map((r) => (r.pw ? Object.values(r.pw).reduce((x, y) => x + y, 0) : 0).toFixed(0)).join(' ')}; the most: ${pws(post.reduce((b, r) => (r.pw && (!b || Object.values(r.pw).reduce((x, y) => x + y, 0) > Object.values(b).reduce((x, y) => x + y, 0)) ? r.pw : b), null))}`);
 }
 // --steady <frames>: after the casts, the profiler over so many frames with nothing new cast (what the
 // effects in flight and the marks left cost a frame, without the hitch of a cast)

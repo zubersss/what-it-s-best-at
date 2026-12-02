@@ -42,6 +42,7 @@ const MAX_DT = 0.1;           // the clock's longest step
 export const BUFFER = 0.35;   // let go this close to the end of a cool-down: cast when it ends (s)
 const SHOWN_STEP = 0.01;      // a held band's width and blade's height are shown (and cast) in steps of this share
 const SHOWN_FRAMES = 3;       // ... at most once in this many frames
+const HEAVY_PARTICLES = 1500; // particles alive past which the powers' effects count as heavy (Powers.heavy)
 const DEG = Math.PI / 180;
 
 // mulberry32: the powers' own seeded numbers (pictures repeat)
@@ -384,7 +385,8 @@ export class Powers {
     // (each part's own work, ms a frame, eased over about a second: the read-out and scripts/cast-cpu.mjs)
     const T = this.ms, now = () => performance.now();
     let t = now(), t1;
-    const took = (k) => { t1 = now(); T[k] += (t1 - t - T[k]) * 0.05; t = t1; };
+    const L = this.msLast || (this.msLast = {});
+    const took = (k) => { t1 = now(); L[k] = t1 - t; T[k] += (t1 - t - T[k]) * 0.05; t = t1; };
     for (let i = this.live.length - 1; i >= 0; i--) {
       const a = this.live[i];
       if (!a.update(dt) || !a.alive) { a.alive = false; this.live.splice(i, 1); }
@@ -404,6 +406,10 @@ export class Powers {
     this.water.update(dt, cam, this.clock); took('water');
     this.shake.amount *= Math.exp(-dt * (this.shake.decay || 3));
   }
+
+  // Whether the powers' effects are heavy now (the governor's reserve, perf/governor.js setReserve): an
+  // ability acting, a charge held (its strike follows), the shapes alive, or the particles many.
+  get heavy() { return this.live.length > 0 || this.charging >= 0 || !!this.fx?.active || (this.particles?.alive || 0) > HEAVY_PARTICLES; }
 
   // One slot's frame: press, hold, let go, a cast waiting for its cool-down, a charge dropped.
   _slot(k, dt, input, rig, canCast) {
