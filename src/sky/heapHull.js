@@ -22,8 +22,11 @@ import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyForm
 
 
 export const HULL = Object.freeze({
-  NEAR: 900,              // m from the eye: nearer than this the cloud is marched (one flies into it)
-  STEPS: 48, STEPS_THIN: 30,   // the most steps a line of sight takes to find its hulls; and under the governor's step 'cloud-steps'
+  NEAR: 300,              // m from the eye: nearer than this the cloud is marched (one flies into it). 900 until 2026-12-02: the base of a heap overhead from 1 km up was the soft grey slab of the march ("an airbrushed ceiling", the critic)
+  // (48 and 30 until 2026-12-02: from 1 km up, looking across the layer, a third of the lines that go
+  // well into a heap ran out of steps before reaching it, scripts/heap-sketch.mjs --alt 2513 --heading 200
+  // --pitch -8 --t 4.1 --check: 30 of 68 lines missed; at 128 none. The mean is 16.5 steps a line there.)
+  STEPS: 128, STEPS_THIN: 64,   // the most steps a line of sight takes to find its hulls; and under the governor's step 'cloud-steps'
   HITS: 3,                // the hulls it may meet (a wisp's rim, then the heap behind it)
   HALVINGS: 5,            // between the last clear step and the first in cloud
   // HOW LONG A STEP MAY BE from a place that is not cloud: as far as the noise would have to change
