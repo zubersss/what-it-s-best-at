@@ -144,7 +144,7 @@ Small (880 x 412 at 0.6), from frozen builds of b6dbc50 (before) and of this bra
 bookmark's hour, `hero=1`.
 - `qi_marker_before_after.png`: Sword Qi charging at 0.6 over the wood (`castcharge=1`, new: a charge's
   marker in a picture). Before: a strip on the ground from under the flier; after: the sweep from the aim
-  point (its edges and middle). `qi_marker_band.png`: the band version.
+  point (its edges and middle). `qi_marker_band_before_after.png` and `qi_marker_band.png`: the band (translucent, the wood seen through it, bright edges, from the aim point up the screen).
 - `qi_side_before_after.png`: a qi at 0.6 aimed 50 degrees to the right, 1.2 s on: the sweep shaves the
   rising wood level, its walls standing. Alike from 400 m; the stumps are too small to see from there.
 - `cleave_400m_before_after.png` and `cleave_close_before_after.png`: the Cleave at 0.6, 6 s on, from about
