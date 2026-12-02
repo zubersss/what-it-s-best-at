@@ -716,7 +716,7 @@ void main() {
   // solid and bright, the line the blade meets the hill; 2 + f the surface itself, a faint band, brighter
   // near its start (f 0) than its end)
   float k;
-  if (vMk.z > 1.5) k = 0.2 * (1.0 - 0.75 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
+  if (vMk.z > 1.5) k = 0.011 * (1.0 - 0.7 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
   else if (vMk.z > 0.5) k = 1.8 * (1.0 - smoothstep(0.4, 1.0, abs(vMk.x)));
   else {
     k = 1.0 - smoothstep(0.3, 1.0, abs(vMk.x));
@@ -724,7 +724,8 @@ void main() {
     k *= 0.75 + 0.25 * uMkCol.w;
   }
 #ifdef MARK_FAINT
-  k *= 0.22;
+  // (seen through what hides it: an outline faintly; a band as it is, a blade under the canopy must still be read)
+  k *= vMk.z > 1.5 ? 1.0 : 0.22;
 #endif
   fragColor = vec4(fxClamp(vCol * k), 0.0);
 }`,
@@ -969,8 +970,9 @@ export class PowerFx {
       geo.setDrawRange(0, 0);
       this.markGeo = geo;
       const mu = { uMkRel: { value: new THREE.Vector3() }, uMkCol: { value: new THREE.Vector4() } };
-      this.markMesh = mesh(geo, material(MARKER, mu), 21, 'marker');
-      this.markFaint = mesh(geo, material(MARKER, mu, { depthTest: false, defines: { MARK_FAINT: 1 } }), 22, 'marker-faint');
+      // (both faces: a band seen from under it, or wound the other way, is still drawn)
+      this.markMesh = mesh(geo, material(MARKER, mu, { side: THREE.DoubleSide }), 21, 'marker');
+      this.markFaint = mesh(geo, material(MARKER, mu, { depthTest: false, side: THREE.DoubleSide, defines: { MARK_FAINT: 1 } }), 22, 'marker-faint');
       this.markU = mu;
       uploadProxy(geo);
       this.markKey = ''; this.markAnchor = [0, 0, 0];
@@ -1417,9 +1419,10 @@ export class PowerFx {
       const up = upAt(p), t = norm(sub(b, a)), across = norm(cross(up, t));
       if (p.pair) {
         // (the band: this point and its partner are the strip's two sides; a zero pair begins it)
+        // (its partner on the first side: the outline's own winding, a band the other way round is culled)
         const e = p.zero ? p : p.pair;
         for (let s = 0; s < 2; s++) {
-          const v = s ? e : p, o = (2 * k + s) * 3;
+          const v = s ? p : e, o = (2 * k + s) * 3;
           P[o] = v[0] - anchor[0]; P[o + 1] = v[1] - anchor[1]; P[o + 2] = v[2] - anchor[2];
           M[o] = s ? 1 : -1; M[o + 1] = k / Math.max(1, n - 1); M[o + 2] = 2 + Math.min(0.99, p.f);
         }

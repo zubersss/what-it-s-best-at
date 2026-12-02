@@ -412,6 +412,8 @@ class Cleave extends SwordAbility {
       if (this.light) this.light.at = add(this.guard, this.giant.dir, this.giant.length * 0.6);
     } else if (t >= T2 && !this._fell) { this._fell = true; this.strike(); }
     // the line of light running along the ground, and the ground splitting behind it
+    // (its water asked on the fourth frame of the rise, away from the cast's and the strike's frames)
+    if (this.frame === 4 && !this._fell) this.cutRec();
     // (the trees on the canyon's lips: one lip a frame after the strike)
     if (this.lips?.length && !this._struckNow) {
       const sd = this.lips.shift(), hw = s.width / 2, w = (hw * (1 - CL_GONE) + CL_LIP) / 2;
@@ -468,7 +470,7 @@ class Cleave extends SwordAbility {
   strike() {
     const s = this.s, ctx = this.ctx, r = ctx.random, T2 = CL_RISE + CL_FALL, hw = s.width / 2;
     this.letGo();
-    const rec = ctx.deform({ kind: 'cut', a: this.a, b: this.b, width: s.width, depth: s.depth });
+    const rec = ctx.deform(this.cutRec());
     // what stands: inside the canyon (to the middle of its walls) it goes with the ground; on its lips
     // (to CL_LIP beyond its edge) it is cut at CL_STUMP, the stumps left standing on the brink
     ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: hw + CL_LIP, cut: CL_STUMP, edge: 2 });
@@ -495,6 +497,11 @@ class Cleave extends SwordAbility {
     this.treesAlong(this.a, this.point(Math.min(this.L, 2500)), hw * CL_GONE, Math.ceil(TREES_MAX / 2));
     this.lips = [-1, 1]; this._struckNow = true;
     if (this.cast.water) ctx.water?.ring?.({ at: this.a, energy: 4 + 10 * s.charge, speed: 25 });
+  }
+  // the canyon's record, its water asked once (on a frame of the rise, not the strike's: resolveDeform)
+  cutRec() {
+    if (!this._rec) { const s = this.s; this._rec = { kind: 'cut', a: this.a, b: this.b, width: s.width, depth: s.depth }; this.ctx.resolve?.(this._rec); }
+    return this._rec;
   }
   fillWater(flood, hw) {
     const ctx = this.ctx;

@@ -603,7 +603,7 @@ export function makeDeform(world) {
 // water, still water, or DRY_TRACE m): the stretch that runs dry. Points 25 m apart, thinned to one in
 // four for the record.
 const DRY_TRACE = 4000, DRY_STEP = 5, DRY_KEEP = 5;       // m traced at most; m a step; one point in DRY_KEEP kept
-const FINE_LEN = 3000, FINE_STEP = 4, FINE_MW = 2;     // m: resolveDeform asks the first FINE_LEN of a line every FINE_STEP at FINE_MW detail
+const FINE_LEN = 1200, FINE_STEP = 8, FINE_MW = 3;     // m: resolveDeform asks the first FINE_LEN of a line every FINE_STEP at FINE_MW detail
 // A river followed down its flow from where a cut crossed it ({ x, y, z } a unit direction there, fe,
 // fn its flow): the points of its bed, from beyond the cut's own width to where the river ends (no
 // water, still water, or DRY_TRACE m): the stretch that runs dry. A stream a few metres wide that
@@ -656,8 +656,8 @@ export function resolveDeform(hs, rec, world) {
     const wide = it.kind === CUT ? it.w : it.span * 2;
     // (the places asked along the line: every FINE_STEP m over its first FINE_LEN m, where a stream a
     // few metres wide is still seen, then coarser; ms[i] m along, asked at the detail mws[i])
-    const coarse = Math.min(250, Math.max(10, wide / 2)), ms = [], mws = [];
-    const fineTo = Math.min(it.len, FINE_LEN);
+    const coarse = Math.min(250, Math.max(10, wide)), ms = [], mws = [];
+    const fineTo = it.kind === CUT ? Math.min(it.len, FINE_LEN) : 0;      // (a plane's water is asked coarsely: its sides stand over water a cut's narrow line would miss)
     for (let m = 0; m < fineTo; m += FINE_STEP) { ms.push(m); mws.push(FINE_MW); }
     const rest = it.len - fineTo, nc = rest > 0 ? Math.max(1, Math.min(4000, Math.ceil(rest / coarse))) : 0;
     for (let k = 0; k <= nc; k++) { ms.push(fineTo + rest * k / Math.max(1, nc)); mws.push(Math.max(1, Math.min(rest / Math.max(1, nc), wide / 3))); }
@@ -697,7 +697,7 @@ export function resolveDeform(hs, rec, world) {
           }
           if (L === was) break;
         }
-        for (let j = lo; j <= hi; j++) if (j !== i && !still[j] && next[j] < L - 0.05 && !(cover[j] >= L)) { cover[j] = L; src[j] = ms[i]; }
+        for (let j = lo; j <= hi; j++) if (next[j] < L - 0.05 && !(cover[j] >= L)) { cover[j] = L; src[j] = ms[i]; }      // (the water's own place too: a river's bed dug there fills; the sea's keeps its own rule)
       }
       // (each stretch: from, to (m along), its level, and where along the line its water comes in from)
       const out = [];
