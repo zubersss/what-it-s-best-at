@@ -354,6 +354,7 @@ export class Terrain {
 
     this.stalled = false;
     this._refreshDeforms();
+    { const st = this.deformStats; if (st && st.landed < 0 && !this.deformBusy) { st.landed = this.now - st.at; st.frames = this.frame - st.frame; } }
     this._dispatch();
     this._refresh();
     this._rebakeShadows();
@@ -647,6 +648,7 @@ export class Terrain {
     else for (const it of its) this.deformLog.push({ serial, it, reach: Math.max(reachAt(it, 0) * 1.2, reachUpTo(it, 64)) + 2 });
     while (this.deformLog.length > DEFORM_LOG) this.deformLost = this.deformLog.shift().serial;
     const sun = this._bakeSun, slots = this.pool.slots;
+    let drawn = 0;
     for (let i = 0; i < slots.length; i++) {
       const n = slots[i].node;
       if (!n || n.dead) continue;
@@ -656,11 +658,14 @@ export class Terrain {
         if (!shade && sun && this._downSun(it, n, sun)) shade = true;
       }
       // (built again: its own shadow comes with it; drawn, it counts as waiting at once)
-      if (touched) { n.deformStale = serial; if (n.drawnAt >= this.frame - 2) this.deformPending++; }
+      if (touched) { n.deformStale = serial; if (n.drawnAt >= this.frame - 2) { this.deformPending++; drawn++; } }
       // (only its shadow: the land between it and the Sun has changed)
       else if (shade) { n.shadowDirty = serial; n.shadowSun = STALE_SUN; }
     }
     this._deepestOf();
+    // (what it took, for the read-out and scripts/cut-ground-time.mjs: from the change to the last drawn
+    // patch it touched built again and landed; ms of the workers' building)
+    this.deformStats = { at: this.now, frame: this.frame, drawn, built: 0, ms: 0, landed: -1, frames: -1 };
   }
 
   // Does a deformation change the ground of this patch (at the patch's own detail)?
@@ -766,6 +771,7 @@ export class Terrain {
     node.shadowSun = (node.shadowDirty || 0) > r.ask ? STALE_SUN : r.sun; node.box = null;
     node.deformBuilt = r.ask; this._deformCheck(node);
     this.buildMs += res.ms; this.built++;
+    const st = this.deformStats; if (st && st.landed < 0) { st.built++; st.ms += res.ms; }
   }
 
   // Does ground built at `node.serial` lie where a later ring changed the heights?

@@ -187,8 +187,12 @@ const breakFlood = (hs) => { if (BREAK === 'flood') hs.setDeforms(hs.deforms.map
     // (across the river: at right angles to its flow)
     const ax = -fn / fl, an = fe / fl, a = off(river, ax * 40, an * 40), b = off(river, -ax * 40, -an * 40);
     const rec = { kind: 'cut', a: pt(a), b: pt(b), width: 20, depth: 15 }; resolveDeform(hs, rec, haven); hs.addDeform(rec);
-    const now = hs.height(...river, 0.5);
-    check('C1 a river cut through goes dry: no water, no flow, the bed dug', hs.waterDepth === 0 && hs.flowE === 0 && hs.flowN === 0 && Math.abs(now - (bed - 15)) < 0.5, `water ${hs.waterDepth}, flow ${hs.flowE},${hs.flowN}, ground ${(now - bed).toFixed(2)} m from the old bed`);
+    const now = hs.height(...river, 0.5), w = hs.waterDepth;
+    // (since 2026-12-02 the river runs into the cut and fills it to where it spills: the water there is
+    // still and stands at the record's level, under the river's surface; with no stretch, dry)
+    const L = Array.isArray(rec.flood) ? Math.max(...rec.flood.map((q) => q[2])) : null;
+    const ok = hs.flowE === 0 && hs.flowN === 0 && Math.abs(now - w - (bed - 15)) < 0.5 && (L == null ? w === 0 : Math.abs(now - L) < 0.5 && L <= h + 0.01);
+    check('C1 a river cut through: its flow stops, the bed dug, the cut filled to where it spills (or dry)', ok, `water ${w.toFixed(2)}, flow ${hs.flowE},${hs.flowN}, the bed ${(now - w - bed).toFixed(2)} m from the old, its surface ${now.toFixed(2)} m against the level ${L?.toFixed(2)} (the river's ${h.toFixed(2)})`);
     void f;
   }
   lap('C1');

@@ -17,7 +17,7 @@
 // 11. the drawn rock touches the ground where it is drawn, and a slab comes to rest on its face;
 // 12. the island's index is filled once (an index goes up at the draw itself, inside the picture);
 // 13. the eye's slice: a body or an island nearer than the terrain's near plane is drawn again there.
-//   node scripts/debris-test.mjs [--break ground|rest|sink|budget|wakeall|point]
+//   node scripts/debris-test.mjs [--break ground|rest|sink|budget|wakeall|point|keep]
 import * as THREE from 'three';
 import { Debris, DEBRIS_N, DEBRIS_KINDS, DEBRIS_LIMITS, STATE, BODY, qrot } from '../src/powers/debris.js';
 
@@ -56,6 +56,9 @@ const terrain = {
   },
 };
 if (brk === 'wakeall') delete terrain.deformedSince;
+// (the rule that keeps what lies about within bounds is checked by itself, in 14: out of the way until then)
+const KEEP = { ...DEBRIS_LIMITS };
+DEBRIS_LIMITS.restKeep = 1e9; DEBRIS_LIMITS.restFar = 1e9;
 const app = { trees: { debris: make }, terrain };
 const deb = new Debris(app, parts);
 deb.setWorld(world, hs);
@@ -277,6 +280,23 @@ deb.clear(); step(0.1);
   check(added[0] === 1 && leastC === 1, `a tree the fire had charred flies charred: handed to the make at ${added[0]}, at least ${leastC} in every frame after`);
   check(added[1] === 1 && leastA === 1 && deb.burn[afire.i] < 0.35, `a tree thrown burning stays charred when its fire is out (its fire at ${deb.burn[afire.i].toFixed(2)}, charred at least ${leastA})`);
   check(make.live.get(ss)?.below === 3 && make.live.get(ss)?.cut === undefined && Math.abs(deb.len[stump.i] - 3) < 1e-6, `a tree the map cut at 3 m flies as its stump (the make draws what stood below ${make.live.get(ss)?.below} m; the body ${deb.len[stump.i]} m long)`);
+}
+
+// ---- 14. what lies about is kept within bounds (the owner: cutting a wood down made the game slow): past
+// restKeep bodies at rest the oldest sink away, and one at rest restFar from the traveller, restFarS old
+{
+  deb.clear(); step(0.1);
+  if (brk !== 'keep') Object.assign(DEBRIS_LIMITS, { restKeep: KEEP.restKeep, restFar: KEEP.restFar, restFarS: KEEP.restFarS });
+  const near = [], far = [];
+  for (let k = 0; k < 200; k++) { const lat = (rnd() - 0.5) * 0.0016, lon = (rnd() - 0.5) * 0.0016; near.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
+  // (some 1.5 km off: 0.006 rad on this world)
+  for (let k = 0; k < 6; k++) { const lat = 0.006 + (rnd() - 0.5) * 1e-4, lon = (rnd() - 0.5) * 1e-4; far.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
+  step(8);
+  const restNear = near.filter((h) => h.alive && deb.state[h.i] === STATE.resting).length, farAt8 = far.filter((h) => h.alive).length;
+  step(DEBRIS_LIMITS.restFarS + 6);
+  const restAll = near.concat(far).filter((h) => h.alive && deb.state[h.i] === STATE.resting).length, farLeft = far.filter((h) => h.alive).length;
+  check(restNear <= KEEP.restKeep + 2 && restAll <= KEEP.restKeep && restNear >= KEEP.restKeep - 40, `past ${KEEP.restKeep} at rest the oldest sink away (${restNear} near at rest after 8 s, ${restAll} in all later; 206 thrown)`);
+  check(farAt8 === 6 && farLeft === 0, `one at rest ${KEEP.restFar} m from the traveller sinks away once ${KEEP.restFarS} s old (${farAt8} of 6 there at 8 s, ${farLeft} at ${KEEP.restFarS + 14} s)`);
 }
 
 deb.clear();

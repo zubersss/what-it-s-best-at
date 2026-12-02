@@ -36,8 +36,8 @@ import { localFrame } from '../core/ephemeris.js';
 import { TREE_SHADE_VERT, TREE_SHADE_UNIFORMS } from './treeShade.js';
 import { fullscreenGeometry } from '../render/fullscreen.js';
 import { NB, NBLOCKS, blockWide, TableSummary, latticePhase, visibleBlocks, flowerCells } from './grassBlocks.js';
-import { AMOUNT, DRY, KINDS, floraAt, flowersAt, flowerTable, FLOWERS_GLSL, GRASS_GLSL, GRASS_GROUND, WAVE_K } from './grassRules.js';
-import { gladeAt } from './treeBlock.js';
+import { KINDS, flowerTable, FLOWERS_GLSL, GRASS_GLSL, WAVE_K } from './grassRules.js';
+import { sampleGrass } from './grassSample.js';
 import { DAMAGE_GLSL, DAMAGE_UNIFORMS } from '../powers/damageMap.js';
 import { GUST_GLSL, GUST_UNIFORMS } from '../powers/gusts.js';
 import { boxOf } from '../powers/scars.js';
@@ -703,6 +703,10 @@ const HEAD_SHARE = KINDS.map((k) => (k ? 1.1 * Math.min(1, (0.036 / k.size) ** 2
 function flowerShare(a) { const x = a + 0.001, kind = Math.floor(x); return kind < 1 ? 0 : (x - kind) * (HEAD_SHARE[Math.min(kind, HEAD_SHARE.length - 1)] || 0); }
 
 // --- the ground tables
+// An entry's maps number while a terrain worker works it out again after a power's deformation
+// (Grass._askWorkers): fill() leaves it as it is until the answer comes.
+const ASKED = -2;
+const ASK_JOB = 2048;            // entries a job at most (a worker answers in some tens of ms; patches are built between jobs)
 class Table {
   constructor(n, cell) {
     this.n = n; this.cell = cell;
@@ -718,8 +722,9 @@ class Table {
     this.flora = new Uint8Array(n * n);                           // each entry's flora (the far ground's flowers are the table's majority)
     // (rows and columns from the camera's outward: the nearest are worked out first)
     const half = n >> 1; this.order = [0]; for (let k = 1; k < half; k++) this.order.push(k, -k); this.order.push(-half);
+    this.ask = [];                                                // entries (ASKED) still to be sent to a worker, nearest first
   }
-  reset() { this.held.fill(0x7fffffff); this.gen.fill(-1); this.pending = this.n * this.n; this.key = ''; }
+  reset() { this.held.fill(0x7fffffff); this.gen.fill(-1); this.pending = this.n * this.n; this.key = ''; this.ask.length = 0; }
   // ci, cj: the camera's place (absolute cells); gen: the maps' number; sample(i, j, o): fill entry o
   fill(ci, cj, gen, budget, sample) {
     const key = `${ci},${cj},${gen}`;
@@ -732,7 +737,7 @@ class Table {
       for (const di of ord) {
         const i = ci + di, a = ((i % N) + N) % N, q = b * N + a;
         const here = H[q * 2] === i && H[q * 2 + 1] === j;
-        if (here && G[q] === gen) continue;
+        if (here && (G[q] === gen || G[q] === ASKED)) continue;
         if (budget <= 0) {
           // (an entry that still holds another place says "no grass" until it is worked
           // out: nothing stands on ground a table's width away)
@@ -765,7 +770,7 @@ export class Grass {
     // of it read) and the governor's step (powersThin: the far rings not bent by the powers).
     this.damage = null; this.powersOff = false; this.powersThin = false; this._fireClock = 0;
     this._powBox = []; this._powSer = -1; this._powW = null; this._powAt = new THREE.Vector3(Infinity, 0, 0); this._powA = 0; this._powB = 0; this._powUntil = Infinity;
-    this._defSeen = null; this._defWait = 0; this._defPending = false; this._defAt = [0, 0, 0]; this.restaled = 0;
+    this._defSeen = null; this._defWait = 0; this._defPending = false; this._defAt = [0, 0, 0]; this.restaled = 0; this.asking = 0; this.answered = 0;
     // The land's own shadow on the ground round the traveller (a mountain between a place
     // and the Sun), for the far grass: SHADE_N x SHADE_N places SHADE_CELL apart, asked of the
     // shadow baker in one worker job when the traveller has gone SHADE_MOVE from its middle,
@@ -877,7 +882,7 @@ export class Grass {
   // True while the ground tables round the traveller are still being filled in (pictures wait for them).
   get busy() {
     if (!this.mesh.visible) return false;
-    const T = this.tables; return this._defPending || (this.keepBlades > 0 && T.near.pending > 0) || ((this.keepClumps > 0 || !this._tone) && T.mid.pending > 0) || (this.keepClumps > 0 && (T.far.pending > 0 || !this._shade));
+    const T = this.tables; return this._defPending || this.asking > 0 || T.near.ask.length > 0 || T.mid.ask.length > 0 || T.far.ask.length > 0 || (this.keepBlades > 0 && T.near.pending > 0) || ((this.keepClumps > 0 || !this._tone) && T.mid.pending > 0) || (this.keepClumps > 0 && (T.far.pending > 0 || !this._shade));
   }
   // True while anything the powers have done can be read here (the governor's step is live then).
   get powersLive() {
@@ -957,6 +962,7 @@ export class Grass {
     // (the whole table: a sphere round the traveller's ground as wide as the table's corners, and the ground's rise in it)
     const span = N * cell, h0 = this.anchorR - R, cam = this.shared.uGrassCam.value;
     if (!t.deformedSince(since, put(cam.x, cam.y, h0), 0.75 * span + 600)) return 0;
+    const toWorker = !this.eager && !this.debugKinds && !!t.workers;
     let marked = 0;
     for (let bj = 0; bj < m; bj++) for (let bi = 0; bi < m; bi++) {
       let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity, lo = Infinity, hi = -Infinity;
@@ -971,41 +977,79 @@ export class Grass {
       const cx = (i0 + i1) * 0.5 * cell - this.origin[0], cy = (j0 + j1) * 0.5 * cell - this.origin[1];
       const r = 0.5 * Math.hypot(i1 - i0 + 1, j1 - j0 + 1) * cell + 0.5 * (hi - lo) + cell + 2;
       if (!t.deformedSince(since, put(cx, cy, 0.5 * (lo + hi)), r)) continue;
-      for (let b = bj * q; b < bj * q + q; b++) for (let a = bi * q; a < bi * q + q; a++) { const s = b * N + a; if (H[s * 2] !== 0x7fffffff && G[s] !== -1) { G[s] = -1; marked++; } }
+      for (let b = bj * q; b < bj * q + q; b++) for (let a = bi * q; a < bi * q + q; a++) {
+        const s = b * N + a;
+        if (H[s * 2] === 0x7fffffff || G[s] === -1 || G[s] === ASKED) continue;
+        // (a terrain worker works it out, off the page's frame: _askWorkers; on the page only for a
+        // picture, or where there are no workers)
+        if (toWorker) { G[s] = ASKED; T.ask.push(s); } else G[s] = -1;
+        marked++;
+      }
     }
-    if (marked) T.key = '';          // (fill() looks at every entry again)
+    if (!marked) return 0;
+    if (toWorker) {
+      // (nearest the traveller first: the order the page's own fill keeps)
+      const ci = (cam.x + this.origin[0]) / cell, cj = (cam.y + this.origin[1]) / cell, d2 = (s) => { const x = H[s * 2] - ci, y = H[s * 2 + 1] - cj; return x * x + y * y; };
+      T.ask.sort((a, b) => d2(a) - d2(b));
+    } else T.key = '';          // (fill() looks at every entry again)
     return marked;
   }
 
-  // What the ground is like at place (i, j) (absolute cells of `cell` metres) into entry o of a table.
+  // The entries a deformation reached (ASKED), worked out again in the terrain workers by the one rule
+  // (life/grassSample.js; terrain/chunkWorker.js, job 'grass'): after a cut the page sampled them
+  // itself, 300 a frame, and the grass was a third of the frame's own work for seconds (cast-cpu.mjs).
+  // A job of the nearest ASK_JOB of one table whenever a worker is idle (the ground's patches take
+  // the workers first: their jobs are asked before this in the frame). An answer is written only
+  // where its entry still holds that place and waits for it; one asked of other maps is left to fill().
+  _askWorkers() {
+    const t = this.terrain, W = t.workers;
+    if (!W || !(W.idle > 0)) return;
+    for (const k of ['near', 'mid', 'far']) {
+      const T = this.tables[k];
+      if (!T.ask.length) continue;
+      const take = T.ask.splice(0, Math.min(ASK_JOB, T.ask.length)), N = T.n, H = T.held, G = T.gen;
+      const idx = [], ij = [];
+      for (const s of take) if (G[s] === ASKED) { idx.push(s); ij.push(H[s * 2], H[s * 2 + 1]); }
+      if (!idx.length) continue;
+      const f = this._frameNow(), places = new Int32Array(ij), key = this._anchorKey, gen = this.gen, epoch = t.epoch;
+      const job = W.run({ type: 'grass', ij: places, cell: T.cell, turf: T === this.tables.near, A: f.A.slice(), e: f.e.slice(), n: f.n.slice(), ox: f.ox, oy: f.oy, sea: f.sea }, [places.buffer]);
+      if (!job) { T.ask.unshift(...take); return; }
+      this.asking++;
+      const giveBack = () => { for (const s of idx) if (G[s] === ASKED) { G[s] = -1; T.key = ''; } };
+      job.then((r) => {
+        this.asking--;
+        // (another world, or the anchor made afresh: the tables were reset, nothing of this is theirs)
+        if (key !== this._anchorKey || epoch !== t.epoch || !r.data) { if (key === this._anchorKey) giveBack(); return; }
+        const D = T.data, R = new Float32Array(r.data), F = new Uint8Array(r.flora);
+        for (let m = 0; m < idx.length; m++) {
+          const s = idx[m];
+          if (G[s] !== ASKED || H[s * 2] !== ij[2 * m] || H[s * 2 + 1] !== ij[2 * m + 1]) continue;
+          if (gen !== this.gen) { G[s] = -1; T.key = ''; continue; }
+          D[s * 4] = R[m * 4]; D[s * 4 + 1] = R[m * 4 + 1]; D[s * 4 + 2] = R[m * 4 + 2]; D[s * 4 + 3] = R[m * 4 + 3];
+          T.flora[s] = F[m]; G[s] = gen; T.sum.touch(s % N, (s / N) | 0); T.changed = true;
+        }
+        this.answered += idx.length;
+      }, () => { this.asking--; giveBack(); });
+      if (!(W.idle > 0)) return;
+    }
+  }
+
+  // What the ground is like at place (i, j) (absolute cells of `cell` metres) into entry o of a table:
+  // the one rule the workers ask too (life/grassSample.js).
   _sample(T, i, j, o, cell) {
-    const hs = this.terrain.hs, A = this.anchor, e = this._e, n = this._n, d = this._d;
-    const x = i * cell - this.origin[0], y = j * cell - this.origin[1];
-    d[0] = A.x + e[0] * x + n[0] * y; d[1] = A.y + e[1] * x + n[1] * y; d[2] = A.z + e[2] * x + n[2] * y;
-    const l = Math.hypot(d[0], d[1], d[2]); d[0] /= l; d[1] /= l; d[2] /= l;
-    // (wet: in water, or no higher than the sea's level, as the rocks ask: radar elevation has
-    // the sea at exactly zero near land, with no depth to tell it by, and tufts and flowers
-    // stood on the water off every low shore)
-    const h = hs.height(d[0], d[1], d[2], Math.max(2.5, cell * 0.5)), wet = hs.waterDepth > 0 || (this.seaLevel != null && h <= this.seaLevel + 0.3), slope = hs.baseSlope, cover = hs.coverAt ? hs.coverAt(d[0], d[1], d[2]) : -1;
-    let cls = cover < 0 ? 0 : cover & 255, closed = cover < 0 ? 0 : (cover >> 16) / 255;
-    // (a glade in a closed wood is a small meadow: the grass and the flowers of the wood's edge
-    // country, under the open sky. The trees' own rule says where the glades are, treeBlock.js.)
-    if (cls >= 1 && cls <= 5) { const glade = gladeAt(d[0], d[1], d[2], hs.radius); if (glade > 0.5) cls = 8; closed *= 1 - glade; }
-    // (none in water; on slopes by the one rule the ground's grass colour goes by too
-    // (GRASS_GROUND.slope in grassRules.js; terrainMaterial.js reads the same numbers): by
-    // two rules, clumps stood on unpainted ground on every steeper hillside; thin under a
-    // closed canopy)
-    const amount = wet ? 0 : (AMOUNT[cls] || 0) * (1 - smoothstep(GRASS_GROUND.slope[0], GRASS_GROUND.slope[1], slope)) * (1 - 0.4 * closed);
     const D = T.data;
-    D[o] = h; D[o + 1] = amount; D[o + 2] = DRY[cls] ?? 0.5;
-    // the flowers: the kinds of this land, in drifts (grassRules.js: the far ground has the same)
-    // (the low kinds of the turf only where single flowers are drawn: the near table)
-    const R = hs.radius + h, flora = floraAt(cls, Math.abs(Math.asin(d[2])) * 57.29578, h, amount, this.flowerTable);
-    D[o + 3] = flora ? flowersAt(d[0] * R, d[1] * R, d[2] * R, flora, slope, T === this.tables.near) : 0;
-    T.flora[o >> 2] = flora;
+    T.flora[o >> 2] = sampleGrass(this.terrain.hs, this._frameNow(), i, j, cell, T === this.tables.near, D, o);
     // (?debug=flowers: every kind there is, each in its own slice of the compass round where the
     // grass began, thick: scripts/flower-preview.mjs takes pictures of them side by side)
-    if (this.debugKinds && amount > 0.1) D[o + 3] = 1 + Math.min(KINDS.length - 2, Math.floor(((Math.atan2(i * cell, j * cell) / (2 * Math.PI) + 1) % 1) * (KINDS.length - 1))) + 0.9;
+    if (this.debugKinds && D[o + 1] > 0.1) D[o + 3] = 1 + Math.min(KINDS.length - 2, Math.floor(((Math.atan2(i * cell, j * cell) / (2 * Math.PI) + 1) % 1) * (KINDS.length - 1))) + 0.9;
+  }
+  // The anchor's plane as the rule asks it (the page's and a worker's job: plain numbers).
+  _frameNow() {
+    const f = this._frame || (this._frame = { A: [0, 0, 0], e: null, n: null, ox: 0, oy: 0, sea: null, flowers: null });
+    const A = this.anchor;
+    f.A[0] = A.x; f.A[1] = A.y; f.A[2] = A.z; f.e = this._e; f.n = this._n; f.ox = this.origin[0]; f.oy = this.origin[1];
+    f.sea = this.seaLevel; f.flowers = this.flowerTable;
+    return f;
   }
 
   // The land's shadow for the clumps (see the constructor). ce, cn: the traveller on the plane.
@@ -1182,6 +1226,7 @@ export class Grass {
     const read = !this.powersOff && (this._powA || this._powB || this._gustNear(agl));
     this.shared.uGrassPow.value.set(read ? 1 : 0, this.powersThin ? 0 : 1, this.eager ? 0 : (this._fireClock = (this._fireClock + (dt || 0)) % (2 * Math.PI)), read && this._powB ? 1 : 0);
     this._deformWatch(dt || 0);
+    this._askWorkers();
     if (!show) { this.mesh.visible = false; tone.w = 0; this._toneK = 0; return; }
     const p = rig.pos, w = t.shared.uWind.value;
     // The anchor: afresh the first time, or far from the old one; else moved by whole steps.
