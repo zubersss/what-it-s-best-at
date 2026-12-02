@@ -963,6 +963,10 @@ export class Grass {
     const span = N * cell, h0 = this.anchorR - R, cam = this.shared.uGrassCam.value;
     if (!t.deformedSince(since, put(cam.x, cam.y, h0), 0.75 * span + 600)) return 0;
     const toWorker = !this.eager && !this.debugKinds && !!t.workers;
+    // (the blocks reached, with their distance from the traveller: handed to the workers nearest first,
+    // block by block. Every entry sorted by its own distance was 12 ms in one frame after a Domain)
+    const blocks = toWorker ? (this._askBlocks || (this._askBlocks = [])) : null;
+    if (blocks) blocks.length = 0;
     let marked = 0;
     for (let bj = 0; bj < m; bj++) for (let bi = 0; bi < m; bi++) {
       let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity, lo = Infinity, hi = -Infinity;
@@ -977,21 +981,30 @@ export class Grass {
       const cx = (i0 + i1) * 0.5 * cell - this.origin[0], cy = (j0 + j1) * 0.5 * cell - this.origin[1];
       const r = 0.5 * Math.hypot(i1 - i0 + 1, j1 - j0 + 1) * cell + 0.5 * (hi - lo) + cell + 2;
       if (!t.deformedSince(since, put(cx, cy, 0.5 * (lo + hi)), r)) continue;
+      // (a terrain worker works it out, off the page's frame: _askWorkers; on the page only for a
+      // picture, or where there are no workers)
+      if (blocks) { blocks.push((cx - cam.x) ** 2 + (cy - cam.y) ** 2, bj * m + bi); continue; }
       for (let b = bj * q; b < bj * q + q; b++) for (let a = bi * q; a < bi * q + q; a++) {
         const s = b * N + a;
         if (H[s * 2] === 0x7fffffff || G[s] === -1 || G[s] === ASKED) continue;
-        // (a terrain worker works it out, off the page's frame: _askWorkers; on the page only for a
-        // picture, or where there are no workers)
-        if (toWorker) { G[s] = ASKED; T.ask.push(s); } else G[s] = -1;
-        marked++;
+        G[s] = -1; marked++;
       }
     }
-    if (!marked) return 0;
-    if (toWorker) {
-      // (nearest the traveller first: the order the page's own fill keeps)
-      const ci = (cam.x + this.origin[0]) / cell, cj = (cam.y + this.origin[1]) / cell, d2 = (s) => { const x = H[s * 2] - ci, y = H[s * 2 + 1] - cj; return x * x + y * y; };
-      T.ask.sort((a, b) => d2(a) - d2(b));
-    } else T.key = '';          // (fill() looks at every entry again)
+    if (blocks) {
+      // (nearest the traveller first, as the page's own fill goes)
+      const order = this._askOrder || (this._askOrder = []);
+      order.length = 0;
+      for (let k = 0; k < blocks.length; k += 2) order.push(k);
+      order.sort((x, y) => blocks[x] - blocks[y]);
+      for (const k of order) {
+        const c = blocks[k + 1], bj = Math.floor(c / m), bi = c - bj * m;
+        for (let b = bj * q; b < bj * q + q; b++) for (let a = bi * q; a < bi * q + q; a++) {
+          const s = b * N + a;
+          if (H[s * 2] === 0x7fffffff || G[s] === -1 || G[s] === ASKED) continue;
+          G[s] = ASKED; T.ask.push(s); marked++;
+        }
+      }
+    } else if (marked) T.key = '';          // (fill() looks at every entry again)
     return marked;
   }
 
