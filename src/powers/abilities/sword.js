@@ -536,14 +536,19 @@ class Cleave extends SwordAbility {
       }
     }
   }
-  // the clouds cut along the line, from the ground to `top` m over it, running from the start
+  // the clouds cut along the line, from the ground to `top` m over it, running from the start at the
+  // line of light's own speed (it runs the length in CL_RUN). A long line is two boxes, each carried past
+  // the joint by as much as the two chords part there over its height, so that no wedge stays uncut
+  // between them (review B4); the second begins when the light reaches it.
   skyCut(top) {
-    const s = this.s, pieces = this.L > CL_SKY_PIECE ? 2 : 1;
+    const s = this.s, R = this.ctx.R, pieces = this.L > CL_SKY_PIECE ? 2 : 1, speed = this.L / CL_RUN;
     for (let i = 0; i < pieces; i++) {
       const m0 = this.L * i / pieces, m1 = this.L * (i + 1) / pieces, l = m1 - m0;
-      const sag = l * l / (8 * this.ctx.R);          // (the chord under the curve of the world, at its middle)
+      const sag = l * l / (8 * R);          // (the chord under the curve of the world, at its middle)
+      const ext = pieces > 1 ? (top + sag) * l / (2 * R) + Math.max(60, s.width / 2) : 0;
+      const a0 = i > 0 ? m0 - ext : m0, b1 = i < pieces - 1 ? m1 + ext : m1;
       const h = top / 2 + sag / 2;
-      this.ctx.sky?.cut?.({ a: this.point(m0, h), b: this.point(m1, h), n: this.side, halfWidth: Math.max(60, s.width / 2), span: top / 2 + sag / 2, speed: 6000, life: SKY_CUT_LIFE, delay: m0 / 6000 });
+      this.ctx.sky?.cut?.({ a: this.point(a0, h), b: this.point(b1, h), n: this.side, halfWidth: Math.max(60, s.width / 2), span: top / 2 + sag / 2, speed, life: SKY_CUT_LIFE, delay: Math.max(0, a0) / speed });
     }
   }
   endFx() { this.giant?.end?.(); if (this.light) this.light.life = 0; this.letGo(); }

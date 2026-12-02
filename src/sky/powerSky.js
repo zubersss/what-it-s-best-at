@@ -41,7 +41,8 @@ export const POWER_SKY = Object.freeze({
   GLOWS: 2,            // glows drawn at once (SKY_UNIFORMS.uSkyGlow) ...
   GLOW_POOL: 8,        // ... of so many alive
   THIN: 3,             // gaps on the GPU under the governor's step 'power-sky' (the nearest; no lattice, no swirl)
-  CLOSE_FAST: 6,       // s: the oldest mark closes over this when the list is nearly full
+  CLOSE_FAST: 6,       // s: a mark ended by an ability without a time closes over this
+  CLOSE_ROOM: 15,      // s: the oldest mark closes over this when the list is nearly full (a cut through its pockets, not in a few frames)
   // a hole: its life, how long it takes to open, its soft edge (a share of its radius, within EDGE_MIN..EDGE_MAX m)
   HOLE_LIFE: 90, HOLE_GROW: 2.5, EDGE: 0.12, EDGE_MIN: 60, EDGE_MAX: 900,
   HOLD: 0.3,           // the share of its life a mark stays whole before it begins to close
@@ -209,7 +210,7 @@ export class PowerSky {
     const m = this._handle(o, life, grow);
     m.kind = kind;
     // (it stays whole for HOLD of its life, then closes over the rest)
-    m.closeFrom = Math.max(m.grow, P.HOLD * m.life); m.closeLen = Math.max(0.05, m.life - m.closeFrom);
+    m.closeFrom = Math.max(m.grow, P.HOLD * m.life); m.closeLen = Math.max(0.05, m.life - m.closeFrom); m.life0 = m.life;
     return m;
   }
   _add(m) {
@@ -225,7 +226,7 @@ export class PowerSky {
     if (list.length >= SKY_DIST.MAX - 1) {
       let o = null;
       for (const x of list) if (x !== m && (x.closeFrom == null || x.age < x.closeFrom) && (!o || x.age > o.age)) o = x;
-      o?.end(P.CLOSE_FAST);
+      o?.end(P.CLOSE_ROOM);
     }
     return m;
   }
@@ -270,7 +271,7 @@ export class PowerSky {
         z.L = m.speed > 0 ? Math.min(m.length, m.speed * Math.max(0, m.age - (m.delay || 0))) : m.length;
         // (it does not narrow as a whole: it closes in pockets, the cloud flowing back in from its edges;
         // U how far, SKY_DIST's waves: whole while it holds, shut at the end of its life)
-        z.hw = m.halfWidth * open * (1 + P.CUT_SPREAD * sstep(0, 0.5 * m.life, m.age));
+        z.hw = m.halfWidth * open * (1 + P.CUT_SPREAD * sstep(0, 0.5 * (m.life0 || m.life), m.age));      // (on the life first asked: an end() that shortens it must not bring the spread on at once)
         z.U = SKY_DIST.CUT_UMAX * Math.pow(1 - k, 2.3);
         break;
       case 'lattice': z.hw = m.halfWidth * open * shut; z.edge = m.edge * (1 + (1 - k)); break;
@@ -297,7 +298,8 @@ export class PowerSky {
     const packed = this.packed;
     packed.length = 0;
     N.fill(0);
-    for (let kind = 0; kind < 4; kind++) for (const m of list) if (KIND[m.kind] === kind && packed.length < SKY_DIST.MAX) { packed.push(m); N[kind]++; }
+    // (a cut that has not begun to run yet, its delay not over, is no gap: it takes no slot)
+    for (let kind = 0; kind < 4; kind++) for (const m of list) if (KIND[m.kind] === kind && packed.length < SKY_DIST.MAX && !(m.kind === 'cut' && m.speed > 0 && m.age <= (m.delay || 0))) { packed.push(m); N[kind]++; }
     D.fill(0);
     const sig = this._sigNow, was = this._sig;
     sig.length = 0;

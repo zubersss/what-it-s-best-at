@@ -150,12 +150,13 @@ let G1 = null;
     check(wSd < 0.25 && wKeep < 0.01, `each mark's signed distance in the GLSL is its twin's within ${wSd.toFixed(3)} m at ${np} places, what a place keeps within ${wKeep.toFixed(4)}`);
     check(wQ < 2e-4 && wSt < 1e-4 && wNear < 0.5, `the swirl turns the pattern as its twin does: within ${wQ.toExponential(1)} noise units, its stretch within ${wSt.toExponential(1)}, the distance to its edge within ${wNear.toFixed(2)} m`);
     check(masks <= 2 && wShare < 0.005, `a line of sight's choice of marks is its twin's on ${200 - masks} of 200 lines, and the share of a stretch in the gaps within ${wShare.toFixed(4)}`);
-    // a sword's cut pushes the cloud aside: just outside its gap the cloud is denser (keep over 1)
+    // review B3: one rule near and far: no reader takes the cloud as denser beside a cut (the march and the
+    // heaps' surface cannot, so none does: keep never over 1)
     {
       const k = DIST1.uSkyDistN[0], D0 = DIST1.uSkyDist, o = k * 12, mid = [D0[o], D0[o + 1], D0[o + 2]], bl = Math.hypot(D0[o + 4], D0[o + 5], D0[o + 6]);
       const n = [D0[o + 4] / bl, D0[o + 5] / bl, D0[o + 6] / bl], hw = D0[o + 7];
-      let lip = 0; for (let x = hw; x < hw + 400; x += 10) lip = Math.max(lip, skyKeepJS(DIST1, add(mid, n, x)));
-      check(lip > 1.2 && lip <= 1 + SKY_DIST.LIP + 1e-6, `a fresh cut pushes the cloud aside: beside its gap it keeps up to ${lip.toFixed(2)} of the cloud (at most ${1 + SKY_DIST.LIP})`);
+      let lip = 0; for (let x = 0; x < hw + 600; x += 10) lip = Math.max(lip, skyKeepJS(DIST1, add(mid, n, x)), G1 ? G1.fn.keepL(add(mid, n, x)) : 0);
+      check(lip <= 1 + 1e-6, `beside a fresh cut no reader keeps more than the cloud (at most ${lip.toFixed(3)}, GLSL and JS)`);
     }
     // the field's rule with every kind of mark in: its cloud and its shade, GLSL against JS
     let wD = 0, wS = 0, cut = 0, n2 = 0, wet = 0, changed = 0;
@@ -247,6 +248,34 @@ let G1 = null;
     if (best < Infinity && sd > best + 5) over++;
   }
   check(over === 0, `... and its signed distance never overshoots the nearest gap (${over} places that do)`);
+}
+
+// ---- 2c. review B1, B2: cuts made one after another near the cool-down; a cut's end -------------------
+{
+  // B1: a cut every 3.5 s for a minute (a Qi's or a Cleave's), the list full: no cut's gap jumps wider in a
+  // step, and none is dropped while it is still open (its U short of shut)
+  const ps4 = new PowerSky(null); ps4.setWorld(haven);
+  const prev = new Map(); let jump = 0, snapped = 0, steps = 0;
+  for (let t = 0, c = 0; t < 70; t += 0.25) {
+    if (t >= c * 3.5 && c < 18) { const e0 = place(F, -3000 + 400 * c, 2000, 1500); ps4.cut({ a: e0, b: add(e0, aim(F, 0, 0), 20000), halfWidth: 200, life: 120, grow: 0.5 }); c++; }
+    const before = new Map(ps4.marks.map((m) => [m, ps4._shape(m).U]));
+    ps4.update(0.25, t, { R }); steps++;
+    for (const [m, U] of before) if (!m.alive && U < 0.95 * SKY_DIST.CUT_UMAX && m.k > 0) snapped++;
+    for (const m of ps4.marks) { const z = ps4._shape(m), was = prev.get(m); if (was != null && m.age > 2 && z.hw > was * 1.05) jump++; prev.set(m, z.hw); }
+  }
+  check(jump === 0 && snapped === 0, `cuts every 3.5 s with the list full: no gap jumps wider in a step (${jump}), none dropped while still open (${snapped})`);
+  // B2: a cut stepped to its end: just before it is dropped it keeps all the cloud on its own middle plane
+  const ps5 = new PowerSky(null); ps5.setWorld(haven);
+  const A5 = place(F, -10000, 0, 1500), h5 = ps5.cut({ a: A5, b: add(A5, aim(F, 0, 0), 20000), halfWidth: 300, life: 100, grow: 0.5 });
+  let last = 0;
+  for (let t = 0; t < 110 && h5.alive; t += 0.25) {
+    ps5.update(0.25, t, { R });
+    if (!h5.alive) break;
+    const d = { uSkyDist: SKY_UNIFORMS.uSkyDist.value, uSkyDistN: SKY_UNIFORMS.uSkyDistN.value }, mid = [d.uSkyDist[0], d.uSkyDist[1], d.uSkyDist[2]];
+    let k = 1; for (let x = -9000; x <= 9000; x += 300) k = Math.min(k, skyKeepJS(d, add(mid, [d.uSkyDist[8], d.uSkyDist[9], d.uSkyDist[10]], x)));
+    last = k;
+  }
+  check(last >= 0.98, `a cut's last frame before it is dropped keeps the cloud along its middle (the least ${last.toFixed(3)}): it ends shut, not with a band half there`);
 }
 
 // ---- 3. a hole takes the cloud out of the one rule, every reader alike --------------------------------
