@@ -367,6 +367,7 @@ export class Powers {
     const cam = rig.pos;
     setGusts(this.gustList, cam);
     this.scars.update(this.clock); took('scars');
+    this.damage.spareMs = this.app.spareMs || 0;
     this.damage.update(rig, this.clock, this.app.shotMode); took('damage');
     this.lights.update(dt, cam, this.clock, this.app.shotMode); took('lights');
     this.particles.update(dt, rig, this.clock); took('particles');

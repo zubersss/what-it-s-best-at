@@ -1,5 +1,5 @@
 // The damage map and the powers' water (docs/briefs/powers.md, part D), without a browser (a minute):
-//   node scripts/damage-map-test.mjs [--break shape|fire|heal|ground|shift|reader|budget|upload|fill|stage|fast|limits|rings|part|canopy]
+//   node scripts/damage-map-test.mjs [--break shape|fire|heal|ground|shift|reader|budget|upload|fill|stage|fast|limits|rings|part|canopy|spare]
 // 1. Every shape and value of scars.js is drawn where it should be: disc, ring, a strip along a
 //    great circle, a cone, a lattice, a fire; burn, gone, heat (cooling), cut (a height and a
 //    plane), the lean and the press each way; nothing outside.
@@ -517,6 +517,25 @@ if (haven) {
   dm3.update(rig, sc3.clock, true);
   const heldOk = stepsDrawn === 0 && busySteps && !dm3.busy && dm3.drawnAny;
   check(worst < DAMAGE_DRAW.BUDGET_MS + 1 && frames > 20 && !dm2.busy && heldOk, '7. a frame\'s drawing stays within its budget; screenshot mode draws all at once', `${frames} frames to draw a mark 12 km wide, the middle one ${worst.toFixed(2)} ms (budget ${DAMAGE_DRAW.BUDGET_MS} ms); at once: busy after ${dm2.busy}; a cast's steps drew ${stepsDrawn} tiles, busy through them ${busySteps}, drawn once held ${!dm3.busy && dm3.drawnAny}`);
+}
+// 7b. with the frame's own time to spare (app.js spareMs) the same mark is drawn in fewer frames, each
+// within the budget and the spare taken (at most SPARE_MAX); none taken under the governor's step
+{
+  const run = (spare, thin) => {
+    const sc = new Scars(); sc.setWorld('test');
+    const dm = new DamageMap(null, sc, flatHs); dm.setWorld(world, flatHs); if (thin) dm.thin(true);
+    const rig = rigAt(0, 0);
+    sc.clock = 0;
+    sc.mark({ shape: 'disc', at: G(500, 500), r: 6000, burn: 0.6, lean: { mode: 'out', amount: 1 }, edge: 40 });
+    dm.update(rig, 0.1, false);
+    const times = []; let frames = 0;
+    for (; frames < 20000 && dm.busy; frames++) { dm.spareMs = brk === 'spare' ? 1e9 : spare; const t = performance.now(); dm.update(rig, 0.1, false); times.push(performance.now() - t); }
+    times.sort((a, b) => a - b);
+    return { frames, mid: times[Math.floor(0.5 * (times.length - 1))] || 0 };
+  };
+  const plain = run(0), spare = run(4), thin = run(4, true), thin0 = run(0, true);
+  check(spare.frames < 0.6 * plain.frames && spare.mid < DAMAGE_DRAW.BUDGET_MS + 4 + 1 && Math.abs(thin.frames - thin0.frames) <= 0.1 * thin0.frames, '7b. time to spare draws a cut sooner, within the budget and the spare; none under the governor\'s step',
+    `${plain.frames} frames alone, ${spare.frames} with 4 ms to spare (the middle frame ${spare.mid.toFixed(2)} ms); under the step ${thin.frames} with it, ${thin0.frames} without`);
 }
 
 // ---- 9. the ground's shader on a phone ----------------------------------------------------------------
