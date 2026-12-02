@@ -422,7 +422,7 @@ class Cleave extends SwordAbility {
     } else if (t >= T2 && !this._fell) { this._fell = true; this.strike(); }
     // the line of light running along the ground, and the ground splitting behind it
     // (its water asked on the fourth frame of the rise, away from the cast's and the strike's frames)
-    if (this.frame === 4 && !this._fell) this.cutRec();
+    if (this.frame >= 4 && !this._fell && !this._asked) this._asked = this.ctx.resolveAsync ? this.ctx.resolveAsync(this.recOf()) : (this.cutRec(), true);
     // (the trees on the canyon's lips: one lip a frame after the strike)
     if (this.lips?.length && !this._struckNow) {
       const sd = this.lips.shift(), hw = s.width / 2, w = (hw * (1 - CL_GONE) + CL_LIP) / 2;
@@ -509,9 +509,16 @@ class Cleave extends SwordAbility {
     if (this.cast.water) ctx.water?.ring?.({ at: this.a, energy: 4 + 10 * s.charge, speed: 25 });
   }
   // the canyon's record, its water asked once (on a frame of the rise, not the strike's: resolveDeform)
-  cutRec() {
-    if (!this._rec) { const s = this.s; this._rec = { kind: 'cut', a: this.a, b: this.b, width: s.width, depth: s.depth }; this.ctx.resolve?.(this._rec); }
+  recOf() {
+    if (!this._rec) { const s = this.s; this._rec = { kind: 'cut', a: this.a, b: this.b, width: s.width, depth: s.depth }; }
     return this._rec;
+  }
+  // (asked of a worker on the rise, recOf and ctx.resolveAsync; on the page here only if its answer has not
+  // come by the strike)
+  cutRec() {
+    const rec = this.recOf();
+    if (rec.flood === undefined || rec.low === undefined) this.ctx.resolve?.(rec);
+    return rec;
   }
   fillWater(flood, hw) {
     const ctx = this.ctx;

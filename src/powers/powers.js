@@ -172,6 +172,8 @@ export class Powers {
       },
       // (where water lets into a deformation, asked ahead on a quiet frame: deform then takes it as it is)
       resolve(rec) { if (app.terrain?.hs && app.world) resolveDeform(app.terrain.hs, rec, app.world); return rec; },
+      // (the same in a terrain worker, off the frame: true once asked (or done); the answer lands on rec)
+      resolveAsync(rec) { return app.terrain?.resolveAsync ? app.terrain.resolveAsync(rec) : (this.resolve(rec), true); },
       mark(rec) { return p.scars.mark(rec); },
       ignite(rec) { return p.scars.ignite({ wind: p.windDir(rec.at), ...rec }); },
       gust(g) { if (p.gustList.length < GUSTS) p.gustList.push(g); },

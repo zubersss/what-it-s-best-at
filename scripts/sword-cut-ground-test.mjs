@@ -11,10 +11,12 @@
 //             finer water arrives (refineDeform, as the page does at a ring's arrival)
 //   7 sea     a cleave out to sea carries a few flood stretches, not one a sample
 //   8 qi      ground the Qi's plane shaves level is not darkened as a canyon's floor (hs.dug)
-//   node scripts/sword-cut-ground-test.mjs [--only 1,3] [--break hole|bed|lip|ridge|shore|rings|sea|qi]
+//   9 worker  a cut's water worked out in a terrain worker (a plain copy sent, its answer copied back by
+//             RESOLVED, Terrain.resolveAsync) is the record the page would have worked out itself
+//   node scripts/sword-cut-ground-test.mjs [--only 1,3] [--break hole|bed|lip|ridge|shore|rings|sea|qi|worker]
 import { ringsAt, havenSource, dirOf, haven } from './lib/havenWater.mjs';
 import { setMadeCover } from './lib/madeCover.mjs';
-import { resolveDeform, refineDeform, makeDeform, dryRecords, DEFORM_FAULT } from '../src/terrain/height/deform.js';
+import { resolveDeform, refineDeform, makeDeform, dryRecords, plainDeform, RESOLVED, DEFORM_FAULT } from '../src/terrain/height/deform.js';
 import { treeBlock, blockDeg, blockLon, TREE_FLOATS } from '../src/life/treeBlock.js';
 
 const arg = (k) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null);
@@ -188,6 +190,28 @@ if (want(8)) {
   const clean = havenSource(ringsAt(la, lo));
   for (let x = -2400; x <= 2400; x += 40) for (let y = -480; y <= 480; y += 40) { const u = go(go(aim.u, E, x), N, y); const h0 = clean.height(u[0], u[1], u[2], 4), h1 = hs.height(u[0], u[1], u[2], 4); if (h0 - h1 > 2 && hs.baseSlope < 0.05) shaved++; }
   check(shaved > 1000 && deep.length === 0, `8 qi: ${shaved} places shaved level by the plane, ${deep.length} of them darkened as a canyon's floor (hs.dug over 2 m)`);
+}
+
+// ---- 9. the worker's answer: the river crossing of 1 (a flood, dry records), resolved on the page and the worker's way
+if (want(9)) {
+  const rings = ringsAt(-52.6732, 11.3272), page = havenSource(rings), worker = havenSource(rings);
+  const u0 = dirOf(-52.6802, 11.2492), g0 = G(page, u0, 2), flow = heading(u0, g0.fe, g0.fn), t = norm(cross(u0, flow));
+  const a = go(u0, t, -600), b = go(a, t, 1200);
+  const mk = () => ({ kind: 'cut', a: at(a, G(page, a).h), b: at(b, G(page, b).h), width: 40, depth: 120 });
+  const own = resolveDeform(page, mk(), haven);
+  // (the worker's way: a plain copy through the structured clone a message makes, resolved there, its answer
+  // sent back the same way and copied onto the page's record by the one list)
+  const rec = mk(), sent = structuredClone(plainDeform(rec));
+  resolveDeform(worker, sent, haven);
+  const back = structuredClone(Object.fromEntries(RESOLVED.map((k) => [k, sent[k]])));
+  if (BREAK === 'worker') delete back.dryPts;
+  for (const k of RESOLVED) if (back[k] !== undefined) rec[k] = back[k];
+  const keys = (r) => Object.keys(r).filter((k) => r[k] !== undefined).sort().join(',');
+  const same = keys(own) === keys(rec) && Object.keys(own).every((k) => JSON.stringify(own[k]) === JSON.stringify(rec[k]));
+  check(same && Array.isArray(own.flood) && (own.dryPts || []).length > 0,
+    `9 worker: the cut resolved in a worker is the page's own record (fields ${keys(rec)}; flood ${(own.flood || []).length} stretch(es), ${(own.dryPts || []).length} dry run(s))`);
+  // (and the dry records made from it are the same)
+  check(JSON.stringify(dryRecords(own).map(plainDeform)) === JSON.stringify(dryRecords(rec).map(plainDeform)), '9 worker: its dry records are the same');
 }
 
 console.log(failed ? `sword-cut-ground-test: ${failed} failed` : 'sword-cut-ground-test: all passed');

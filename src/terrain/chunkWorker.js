@@ -7,8 +7,9 @@ import { landShadow, tileGrid } from '../life/treeLandShade.js';
 import { rockBlock, rockVis } from '../rocks/rockBlock.js';
 import { grassJob } from '../life/grassSample.js';
 import { flowerTable } from '../life/grassRules.js';
+import { resolveDeform, RESOLVED } from './height/deform.js';
 
-let hs = null, builder = null, baker = null, flowers = null;
+let hs = null, builder = null, baker = null, flowers = null, worldDef = null;
 
 self.onmessage = (ev) => {
   const m = ev.data;
@@ -19,6 +20,7 @@ self.onmessage = (ev) => {
       baker = new ShadowBaker(hs, m.cfg, m.world);
       builder = new ChunkBuilder(hs, m.cfg, baker);
       flowers = flowerTable(m.world.life?.flowers, m.world.life?.trees?.line || null);
+      worldDef = m.world;
       self.postMessage({ type: 'ready' });
     } else if (m.type === 'ring') {
       // (no reply: jobs sent after this message are built with the new ring)
@@ -63,6 +65,12 @@ self.onmessage = (ev) => {
     } else if (m.type === 'air') {
       const map = baker.bakeAir(m.center, m.east, m.north, m.extent, m.n, m.sun);
       self.postMessage({ type: 'air', id: m.id, map }, [map.buffer]);
+    } else if (m.type === 'resolve') {
+      // A deformation's water worked out here, off the page's frame (Terrain.resolveAsync; height/deform.js
+      // resolveDeform, the page's own rule on the same list and rings): what it writes on the record.
+      const t0 = performance.now(), rec = m.rec;
+      resolveDeform(hs, rec, worldDef);
+      self.postMessage({ type: 'resolve', id: m.id, ms: performance.now() - t0, res: Object.fromEntries(RESOLVED.map((k) => [k, rec[k]])) });
     } else if (m.type === 'grass') {
       // Places of the grass's tables a power's deformation reached, by the page's own rule (life/grass.js,
       // _askWorkers): four numbers and a flora a place.

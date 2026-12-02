@@ -10,7 +10,7 @@ import { makeDetailTexture, makeStrataTexture } from './surfaceTextures.js';
 import { FACES, dirToFace } from './cubeSphere.js';
 import { RIVER_STRIDE } from './height/dem.js';
 import { TileRings, mosaicBox } from './tiles/tileRings.js';
-import { compileDeform, distanceTo, reachAt, reachUpTo, resolveDeform, refineDeform, plainDeform, floorOf } from './height/deform.js';
+import { compileDeform, distanceTo, reachAt, reachUpTo, resolveDeform, refineDeform, plainDeform, floorOf, RESOLVED } from './height/deform.js';
 
 const _focus = new THREE.Vector3(), _vel = new THREE.Vector3();
 const _rel = new THREE.Vector3(), _sphere = new THREE.Sphere(), _m = new THREE.Matrix4(), _p = new THREE.Matrix4();
@@ -593,6 +593,24 @@ export class Terrain {
     this.workers.tell(() => [msg]);
     this._deformChanged(gone ? [rec, gone] : [rec]);
     return rec;
+  }
+
+  // A deformation's water worked out in a worker (the Cleave asks it on its rise, a second before it
+  // strikes: worked out on the page it was 5 to 16 ms in one frame for a long cut). False when no worker
+  // was free (ask again next frame); the answer is written on the record when it comes, unless the record
+  // was resolved meanwhile (deform() resolves on the page whatever is not resolved by then).
+  resolveAsync(rec) {
+    if (!rec || (rec.flood !== undefined && rec.low !== undefined)) return true;
+    if (!this.workers || !(this.workers.idle > 0) || rec._asking) return !!rec._asking;
+    const epoch = this.epoch, job = this.workers.run({ type: 'resolve', rec: plainDeform(rec) });
+    if (!job) return false;
+    rec._asking = true;
+    job.then((r) => {
+      rec._asking = false;
+      if (epoch !== this.epoch || !r.res || (rec.flood !== undefined && rec.low !== undefined)) return;
+      for (const k of RESOLVED) if (r.res[k] !== undefined) rec[k] = r.res[k];
+    }, () => { rec._asking = false; });
+    return true;
   }
 
   // The whole list at once (a world's record handed back after a hand-over, or cleared): every

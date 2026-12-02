@@ -91,6 +91,8 @@ const lodW = (w, minWL) => (w * 2 <= minWL ? 0 : Math.min(1, w * 2 / minWL - 1))
 const dss = (a, b, x) => { if (x <= a || x >= b) return 0; const u = (x - a) / (b - a); return 6 * u * (1 - u) / (b - a); };   // d smoothstep / dx
 
 // A record as a worker gets it: plain numbers and arrays only (positions as arrays).
+// (what resolveDeform writes on a record: a terrain worker's answer copies these back, Terrain.resolveAsync)
+export const RESOLVED = ['flood', 'low', 'mean', 'dryPts', 'dryW', '_probe'];
 const FIELDS = ['kind', 'radius', 'depth', 'rim', 'width', 'floor', 'span', 'd', 'shave', 'spacing', 'angle', 'pond', 'low', 'mean', 'id'];
 const p3 = (p) => [num(p[0] ?? p.x), num(p[1] ?? p.y), num(p[2] ?? p.z)];
 export function plainDeform(rec) {
