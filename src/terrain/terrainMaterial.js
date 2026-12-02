@@ -1011,6 +1011,16 @@ void main() {
     float gl = 0.0;
     if (uCrownTones > 0.5 && downW > 0.0 && dist > 120.0 && dist < 6000.0) gl = gladeAt(up * uPlanetRadius);
     float kGap = uCrownTones * closedW * (1.0 - gl) * downW * smoothstep(120.0, 150.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
+    // (and nearer than that from the air, where the near shadow map draws the trees' own shadows:
+    // there the darker of the two, never both. From 100 m over a wood the floor between the
+    // crowns within 150 m was a pale khaki, "a tablecloth", where the map had no shadow to give:
+    // docs/briefs/from-above-3-wood-critic.md, 3. On foot nothing changes, uAloft being nought.)
+    float kNear = uCrownTones * closedW * (1.0 - gl) * downW * (1.0 - smoothstep(120.0, 150.0, dist)) * uAloft;
+    if (kNear > 0.0) {
+      float leftN = farGapShade(closedW, canopyTall, dot(up, uSunDir));
+      shadow = mix(shadow, min(shadow, leftN), kNear);
+      ao *= mix(1.0, 0.75, kNear * (1.0 - leftN));
+    }
     if (kGap > 0.0) {
       float su = dot(up, uSunDir), left = farGapShade(closedW, canopyTall, su);
       // THE ROOF: the crowns of the far trees that are not drawn here (gone: their share),
