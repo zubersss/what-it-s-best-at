@@ -37,10 +37,13 @@ it), the powers about 9 (the damage map's tiles 1.5 to 3.6, the abilities, parti
   interval less the page's own work eased and 12 ms; at most 6 ms; none under the governor's step
   power-ground): a mark 12 km wide is drawn in 18 frames instead of 59 (`damage-map-test` 7b), so cut
   trees, grass and flowers go with the blade instead of over seconds.
-- What lies about is bounded: past 160 bodies at rest the oldest sink away (was 336), and one at rest
-  600 m from the traveller and 20 s old sinks away (`DEBRIS_LIMITS`; the governor's power-debris halves
-  the 160). A felled tree is drawn as its near mesh with its shadow wherever it lies.
-  `scripts/debris-test.mjs` section 14 (`--break keep`).
+- What lies about is bounded: past 160 bodies at rest the farthest from the traveller sink away first
+  (was: the oldest past 336), and one at rest 600 m from the traveller along the ground and 20 s old sinks
+  away (`DEBRIS_LIMITS`; a flier high over its felled wood keeps it; the governor's power-debris halves
+  what is thrown, never what lies about). A felled tree is drawn as its near mesh with its shadow wherever
+  it lies. `scripts/debris-test.mjs` section 14 (`--break keep`). (Its first form measured straight-line
+  distance and sank the oldest wherever they lay: the cold review's findings, fixed before it shipped
+  further.) The damage map takes no spare time on a frame that made a mark (the cast's own frame).
 
 **After** (the same twelve casts in the south wood, `lat=22.983&lon=129.507`, the measuring tree with and
 without these changes, one after the other on this machine; `$S/cast/wood-before.log`, `wood-after.log`):

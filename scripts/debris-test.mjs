@@ -283,20 +283,42 @@ deb.clear(); step(0.1);
 }
 
 // ---- 14. what lies about is kept within bounds (the owner: cutting a wood down made the game slow): past
-// restKeep bodies at rest the oldest sink away, and one at rest restFar from the traveller, restFarS old
+// restKeep bodies at rest the farthest from the traveller sink away first; one at rest restFar from the
+// traveller ALONG THE GROUND, restFarS old, sinks away (a flier high over its felled wood keeps it); the
+// governor's share never sinks what lies about (the cold review of 2026-12-02, its findings 3 and 5)
 {
-  deb.clear(); step(0.1);
   if (brk !== 'keep') Object.assign(DEBRIS_LIMITS, { restKeep: KEEP.restKeep, restFar: KEEP.restFar, restFarS: KEEP.restFarS });
-  const near = [], far = [];
-  for (let k = 0; k < 200; k++) { const lat = (rnd() - 0.5) * 0.0016, lon = (rnd() - 0.5) * 0.0016; near.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
-  // (some 1.5 km off: 0.006 rad on this world)
-  for (let k = 0; k < 6; k++) { const lat = 0.006 + (rnd() - 0.5) * 1e-4, lon = (rnd() - 0.5) * 1e-4; far.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
+  const alive = (hs) => hs.filter((h) => h.alive && deb.state[h.i] === STATE.resting).length;
+  // (a) 150 at the traveller's feet, 50 some 1 km off (0.004 rad on this world): the far ones go first
+  deb.clear(); step(0.1);
+  const near = [], mid = [];
+  for (let k = 0; k < 150; k++) { const lat = (rnd() - 0.5) * 0.0012, lon = (rnd() - 0.5) * 0.0012; near.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
+  for (let k = 0; k < 50; k++) { const lat = 0.004 + (rnd() - 0.5) * 2e-4, lon = (rnd() - 0.5) * 2e-4; mid.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
   step(8);
-  const restNear = near.filter((h) => h.alive && deb.state[h.i] === STATE.resting).length, farAt8 = far.filter((h) => h.alive).length;
+  const nearA = alive(near), midA = mid.filter((h) => h.alive && deb.state[h.i] === STATE.resting).length, allA = nearA + midA;
+  check(allA <= KEEP.restKeep && nearA >= 145 && midA <= 12, `past ${KEEP.restKeep} at rest the farthest sink away first (after 8 s: ${nearA} of 150 at the traveller's feet at rest, ${midA} of 50 a kilometre off; ${allA} in all)`);
+  // (b) the far rule, by the distance along the ground: 6 pieces 1.5 km off go after restFarS; 40 straight
+  // under a flier 700 m up stay
+  deb.clear(); step(0.1);
+  const far = [], under = [];
+  for (let k = 0; k < 6; k++) { const lat = 0.006 + (rnd() - 0.5) * 1e-4, lon = (rnd() - 0.5) * 1e-4; far.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
+  for (let k = 0; k < 40; k++) { const lat = 0.001 + (rnd() - 0.5) * 6e-4, lon = 0.001 + (rnd() - 0.5) * 6e-4; under.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
+  const pos0 = rig.pos.clone(); rig.pos.set(...onGround(0.001, 0.001, 700));
+  step(8);
+  const farAt8 = far.filter((h) => h.alive).length;
   step(DEBRIS_LIMITS.restFarS + 6);
-  const restAll = near.concat(far).filter((h) => h.alive && deb.state[h.i] === STATE.resting).length, farLeft = far.filter((h) => h.alive).length;
-  check(restNear <= KEEP.restKeep + 2 && restAll <= KEEP.restKeep && restNear >= KEEP.restKeep - 40, `past ${KEEP.restKeep} at rest the oldest sink away (${restNear} near at rest after 8 s, ${restAll} in all later; 206 thrown)`);
-  check(farAt8 === 6 && farLeft === 0, `one at rest ${KEEP.restFar} m from the traveller sinks away once ${KEEP.restFarS} s old (${farAt8} of 6 there at 8 s, ${farLeft} at ${KEEP.restFarS + 14} s)`);
+  const farLeft = far.filter((h) => h.alive).length, underLeft = alive(under);
+  rig.pos.copy(pos0);
+  check(farAt8 === 6 && farLeft === 0 && underLeft === 40, `one at rest ${KEEP.restFar} m off along the ground sinks once ${KEEP.restFarS} s old (${farAt8} of 6 there at 8 s, ${farLeft} at ${KEEP.restFarS + 14} s), and the 40 under a flier 700 m up stay (${underLeft})`);
+  // (c) the governor's share on for 4 s and put back: nothing that lay about sinks for it
+  deb.clear(); step(0.1);
+  const lying = [];
+  for (let k = 0; k < 150; k++) { const lat = (rnd() - 0.5) * 0.0012, lon = (rnd() - 0.5) * 0.0012; lying.push(deb.rock({ at: onGround(lat, lon, 1), size: 0.4, kind: 'clod' })); }
+  step(8);
+  const before = alive(lying);
+  deb.setShare(0.5); step(4); deb.setShare(1); step(4);
+  const after = alive(lying);
+  check(before >= 145 && after === before, `the governor's share on for 4 s and put back sinks nothing that lies about (${before} at rest before, ${after} after)`);
 }
 
 deb.clear();

@@ -57,3 +57,75 @@ water-marker, marker-ground, trees-in-cost, twice)
    span/2 over every far tile in its ball: 15 tiles at 900 m wide, 65 at 5 km, 121 of 122 at 10 km;
    some 10 to 15 ms in Node at the widest). Limit the query to some 600 m round the line; the damage
    map cuts the rest. `trees-in-cost.mjs`.
+
+## B. The cut in the clouds (reviewer 3; replays cut-close, cut-end-jump, cleave-joint, cleave-delay)
+
+1. **Casting near the cool-down, earlier cuts close in about 6 s, jump first to nearly twice their
+   width, and one vanishes in a frame.** `powerSky.js:215-229` (`_add`), `:88-96` (`Handle.end`), `:273`:
+   the list holds 6 marks (a Cleave adds 2, a Qi 1 or 2); at 5 the oldest is ended with `end(6)`; at the
+   7th the most closed is spliced out in one frame; `end()` shortens `m.life` and `z.hw` uses
+   `sstep(0, 0.5 * m.life, age)`, so the gap's whole spread arrives in one frame. Keep the spread on the
+   life first asked (`life0`); make room by closing over tens of seconds through U; drop only a mark
+   whose U has reached `CUT_UMAX`. `cut-close.mjs` (part 3), `cut-end-jump.mjs`.
+2. **A cut that looks shut still halves the far clouds in a band some 300 m wide for its last 30 s, then
+   snaps full in one frame.** `skyGlsl.js:220-223`, `:243` (JS twin `:388-389`): the soft edge `e` is from
+   `b.w`, which no longer shrinks as the cut closes, doubled by `(1 + min(U, 1))`; at half-width 0 the
+   keep is 0.5 on the middle plane for the far shell, the shade and the sheets (the march already shows
+   it closed). Shrink `e` with the closed half-width, or fade keep to 1 as U nears `CUT_UMAX`, so the cut
+   ends at keep 1 before it is dropped. `cut-close.mjs` (part 1).
+3. **The "pushed aside" lip (keep over 1) shows from afar and not near**: the march's density
+   (`cloudVolume.js:488`) and the heaps' surface (`heapHull.js:417, 428`) do not take the lip; the far
+   shell, the shade, the sheets, the march's look toward the Sun and `twinHere` (rain and storm x1.45 beside
+   a cut) do. The boundary is the volume's reach round the traveller (a thing that moves with the eye), and
+   near by decks beside the cut turn to their shade tone at a 320 m margin. One rule everywhere: either the
+   march and the hull take (1 + lip) too, or the far readers, the look toward the Sun and `twinHere` drop
+   it. `cut-close.mjs` (part 2).
+4. **The Cleave's two boxes leave an uncut, denser wedge of cloud at the line's middle** (each box's end
+   square to its own chord, the chords 7.3 degrees apart at 32 km pieces; the second box of length 0 until
+   its delay ends; the cut's 6000 m/s behind or ahead of the line of light). `sword.js:540-548`
+   (`skyCut`, `CL_SKY_PIECE`). Extend each box past the joint by about (top + sag) l / (2R); pack no box of
+   length 0; run the cut at the line's own speed. `cleave-joint.mjs`, `cleave-delay.mjs`.
+
+## C. The ground and the water (reviewer 2; replays river-hole2, river-wide, spill-pass, spill-pass1,
+bed-trees, wide-dry, lip, lip2, shore-wall, ring-dep2, sea-cost, qi-dug, resolve-time)
+
+1. **A flooded canyon has a hole 150 m deep in its water where it crosses a river wider than about 8 m,
+   and its two sides stand at different levels.** `deform.js:672`, `689-706`, `360`: every river sample is
+   its own source, the merge at `:706` needs the same `src`, and `bedAfter` (`:360`) takes the highest
+   level even inside a fading ramp (6 mm higher at weight 0.26 beats a whole neighbour). One source for a
+   run of the same water (walk from both ends), merge stretches of equal level whatever their `src`, and in
+   `bedAfter` the stretch whose weighted water stands highest. `river-hole2.mjs` (water 388 m, then 241 m
+   over a floor of 238), `river-wide.mjs -52.6732,11.3272`, `spill-pass.mjs`.
+2. **A line of trees springs up in the dried river bed** (`deform.js:268-273`, the 'dry' record, and
+   `treeBlock.js:87-89`: the place is still "near water", and every place near water gets at least half
+   density; `rockBlock.js:166` and `grassSample.js:23` ask the same). 462 of 3519 trees in the old bed.
+   Tell the placers where the bed has dried (e.g. `hs.dried`) and keep it bare; size and centre the dry
+   band to the river's own width (a strip stays wet down a 25 m river). `bed-trees.mjs`, `wide-dry.mjs`.
+3. **Water stands 5 to 35 m over the ground just outside the canyon's lower lip** (`deform.js:695`: the
+   spill level from the ground on the middle line only). Read the original ground at both lips too and
+   spill at the lowest of the three. `lip2.mjs`, `lip.mjs`.
+4. **A pit behind a ridge in the cut floods though no water reaches it** (`deform.js:689-700`: `lo`, `hi`
+   keep the reach of an earlier pass at a higher level). Reset them at each pass. `spill-pass1.mjs`.
+5. **A cut along a coast stays dry beside a wall of sea** (`deform.js:666-672`: only the middle line is
+   probed). Probe at both lips as well. `shore-wall.mjs`.
+6. **Whether a cut fills depends on where the player stood when it was cast** (resolveDeform reads the
+   page's water, which beyond the fine ring, some 12 km, has no streams under 3 m3/s). Resolve the
+   record's stretch again and send it again when a finer ring with water arrives over it, or resolve
+   against the finest water along the whole line. `ring-dep2.mjs 4.6`.
+7. **One flood stretch per sample of sea makes the height function some 60 % slower inside a cut** (330
+   stretches for a Cleave out to sea; 3.1 against 1.9 us a sample; some 47 against 29 ms a patch). The
+   merge of finding 1 cures it. `sea-cost.mjs 64000`.
+8. **Ground the Qi shaves level is darkened as a canyon's floor** (`deform.js:513`, `chunkBuilder.js:218`:
+   `c.dug` for every kind). Write `dug` only where walls stand (cut, pit, lattice, crater), or measure the
+   ground's depth under the ground beside it. `qi-dug.mjs`.
+
+Smaller (the reviewer's): tracing the river adds some 6 ms to the Cleave's resolve frame (on the sword's
+rise); a 'dry' record changes no height yet sends the shadows down-Sun of it to be baked again; when the
+512-record limit drops a cut its dry records stay.
+
+## Done already on the main branch (do not redo)
+
+Reviewer 3's findings on the speed work: felled things far off measured along the ground, the farthest
+sink first, the governor's share never sinks what lies about (`debris-test` 14); no spare time on a frame
+that made a mark (`damage-map-test` 7b); a grass job overtaken by a newer cut asks again
+(`scripts/grass-race-test.mjs`).
