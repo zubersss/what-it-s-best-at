@@ -213,8 +213,9 @@ export class SiteSet {
 }
 
 // ---- shapes on the ground (trees.treesIn) --------------------------------------------------------
-// A shape: a disc { at, r }, a ring { at, r0, r1 }, a strip { a, b, r } (along the great circle from
-// a to b, as the sword's and the blade's cuts are) or a sector { at, dir, reach, half } (from at, along
+// A shape: a disc { at, r }, a ring { at, r0, r1 }, a strip { a, b, r, square? } (along the great circle
+// from a to b, as the sword's and the blade's cuts are; round at its ends, or with square: true (the
+// sword's) cut off square at a and b) or a sector { at, dir, reach, half } (from at, along
 // the ground the way dir points, half radians each side). Places are planet-fixed metres; distances
 // are along the ground (on the sphere through the place), whatever the height.
 // Returns { test(x, y, z) -> distance from the shape's middle (m) or -1 when outside, at, r (a ball

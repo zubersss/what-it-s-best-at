@@ -102,7 +102,8 @@ const castFrom = (from, at, hit = true) => { const d = norm(sub(at, from)); retu
   const r = run(SWORD.qi, QI, cast, s, WOOD);
   const past = [[50, 0], [150, 0], [150, 150]];
   let dug = 0, dugCoarse = 0;
-  for (const [e, n] of past) { dug = Math.max(dug, G - groundAfter(r.deforms, placeAt(e, n), 1)); dugCoarse = Math.max(dugCoarse, G - groundAfter(r.deforms, placeAt(e, n), 64)); }
+  // (and in the fade past the dive's end that a coarse patch has: 32 m on a patch of 64 m)
+  for (const [e, n] of [...past, [5, 0], [15, 0], [25, 0], [15, 100]]) { dug = Math.max(dug, G - groundAfter(r.deforms, placeAt(e, n), 1)); dugCoarse = Math.max(dugCoarse, G - groundAfter(r.deforms, placeAt(e, n), 64)); }
   check(dug < 0.01 && dugCoarse < 0.01, '1. a qi from the air digs nothing past the aim point (the marker: the blade 2 m over level ground)', `${dug.toFixed(2)} m at full detail, ${dugCoarse.toFixed(2)} m on a patch of 64 m`);
   const st = past.map(([e, n]) => damageOf(r.marks, placeAt(e, n)).cut);
   check(st.every((c) => Math.abs(c - s.cutH) < 0.15), '1. ... and the trees there are cut at the blade, 2 m (not to nothing)', st.map((c) => c.toFixed(2)).join(', '));
@@ -110,6 +111,10 @@ const castFrom = (from, at, hit = true) => { const d = norm(sub(at, from)); retu
   const dB = behind.map(([e, n]) => damageOf(r.marks, placeAt(e, n)));
   check(dB.every(uncut) && behind.every(([e, n]) => groundAfter(r.deforms, placeAt(e, n), 1) === G), '3. ... and nothing behind the aim point or under the flier is cut or dug', dB.map((d) => d.cut.toFixed(1)).join(', '));
   check(r.deforms.every((d) => d.square) && r.marks.every((m) => m.square) && r.shapes.every((q) => q.square), '3. ... every record of the qi square ended: the plane, the mark, the trees asked for');
+  // (each strip of trees asked for, by the trees' own rule: nothing a few metres behind its start or past its end, on its line)
+  const leaky = r.shapes.filter((q) => { const S = shapeOf(q), a = norm(q.a), b = norm(q.b), ab = norm(sub(b, a)), L = Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * R;
+    const at = (m) => norm(add(a, ab, m / R)).map((x) => x * (R + G)); return S.test(...at(-5)) >= 0 || S.test(...at(L + 5)) >= 0 || !(S.test(...at(L / 2)) >= 0); });
+  check(r.shapes.length > 0 && !leaky.length, '3. ... the trees asked for lie between the strip\'s two ends, none round them', `${leaky.length} of ${r.shapes.length} reach round an end`);
   const tooFar = r.shapes.filter((q) => !(q.r <= QI_TREES_REACH + 1e-9));
   check(!tooFar.length, `8. the trees asked for lie within ${QI_TREES_REACH} m of the line (the band ${s.span.toFixed(0)} m wide)`, tooFar.map((q) => q.r.toFixed(0)).join(', '));
   const wrongTree = r.thrown.filter((t) => { const u = norm(t.tree.at), e = u[1] * R; return e < -1; });
