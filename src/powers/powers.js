@@ -160,7 +160,12 @@ export class Powers {
       get leaves() { return app.kicked || null; }, get rocks() { return app.rocks; }, get farRocks() { return app.farRocks; }, get audio() { return app.audio; },
       get hero() { return app.hero; }, get rig() { return app.rig; },
       // the record, and the terrain told of the ground's new shape
-      deform(rec) { const r = p.scars.deform(rec); app.terrain?.deform?.(r); return r; },
+      deform(rec) {
+        const r = p.scars.deform(rec); app.terrain?.deform?.(r);
+        // (a cut that took a river's water: the river's bed below it runs dry, a record of its own: height/deform.js)
+        for (const pts of r.dryPts || []) { const d = p.scars.deform({ kind: 'dry', pts, width: Math.max(20, 0.4 * (rec.width || rec.span || 50)) }); app.terrain?.deform?.(d); }
+        return r;
+      },
       mark(rec) { return p.scars.mark(rec); },
       ignite(rec) { return p.scars.ignite({ wind: p.windDir(rec.at), ...rec }); },
       gust(g) { if (p.gustList.length < GUSTS) p.gustList.push(g); },
@@ -339,7 +344,7 @@ export class Powers {
         hero.charging = h;
       }
     } else {
-      this.fx.marker(null);
+      this.fx.marker(this._shotMarker || null);
       if (hero && hero.charging) hero.charging = null;
     }
     if (hero) hero.power = this.current.id;       // (the jian in the hand while the sword is chosen)
@@ -449,12 +454,28 @@ export class Powers {
     const f = rig.forward, keep = f.clone?.(), turn = (p.castturn || 0) * Math.PI / 180;
     if (turn && keep) { const r = rig.pos, l = Math.hypot(r.x, r.y, r.z) || 1; f.applyAxisAngle(f.clone().set(r.x / l, r.y / l, r.z / l), -turn); }
     try {
+      if (p.castcharge) { this._shotCharge(pid, n, charge, rig); return; }
       const a = this.cast(pid, n, charge, rig);
       if (!a) return;
       const def = a.def;
       if (def.hold) { for (let t = 0; t < Math.min(age, def.maxHold || 6); t += STEP) { a.hold(STEP, this._cast(rig, def, charge)); this._step(STEP, NO_KEYS, rig, false); } a.release(this._cast(rig, def, charge)); }
       else for (let t = 0; t < age; t += STEP) this._step(STEP, NO_KEYS, rig, false);
     } finally { if (turn && keep) f.copy(keep); }
+  }
+
+  // (castcharge=1: the ability held at that charge, not let go: the marker of what it will strike)
+  _shotCharge(pid, n, charge, rig) {
+    const pi = POWERS.findIndex((p) => p.id === pid), def = POWERS[pi]?.abilities[(+n || 1) - 1];
+    if (!def) return;
+    const was = this.power; this.power = pi;
+    const c = this._castInto(null, rig, def, charge), z = size(def, charge), m = this._shotMarker = { ...this._marker, at: [0, 0, 0], from: [0, 0, 0], up: [0, 0, 1], dir: [1, 0, 0], size: {} };
+    m.kind = def.marker; m.hit = c.hit; m.charge = charge; m.colour = POWERS[pi].colour;
+    const start = def.marker === 'cone' || def.marker === 'strip', src = start ? c.from : c.at, dir = start ? c.dir : c.heading;
+    for (let i = 0; i < 3; i++) { m.at[i] = src[i]; m.from[i] = c.from[i]; m.up[i] = c.up[i]; m.dir[i] = dir[i]; }
+    markerSize(def, z, m.size);
+    m.outline = pid === 'sword' && def.id === 'qi' ? qiOutline(qiSurface(c, z), 150) : null;
+    this.power = was;
+    this.fx.marker(m);
   }
 
   // Drawn after the weather (App.frame): with the terrain's depth, then in the eye's slice.

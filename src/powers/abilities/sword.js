@@ -356,6 +356,8 @@ const CL_GONE = 0.85;         // share of the half-width inside which what stand
 const CL_LIP = 8;             // m beyond the canyon's edge where what stands is cut at ...
 const CL_STUMP = 1.2;         // ... this height (m): stumps on the brink
 const CL_SKY_PIECE = 20000;   // m: a line longer than this is cut in the clouds as two boxes
+const CL_FILL = 40;           // m/s: the water coming into a cut joined to it runs along it at least this fast ...
+const CL_FILL_MAX = 25;       // ... and fills the longest reach within this many seconds
 class Cleave extends SwordAbility {
   constructor(ctx, s, cast, def, power) {
     super(ctx, s, cast, def, power);
@@ -454,7 +456,7 @@ class Cleave extends SwordAbility {
   strike() {
     const s = this.s, ctx = this.ctx, r = ctx.random, T2 = CL_RISE + CL_FALL, hw = s.width / 2;
     this.letGo();
-    ctx.deform({ kind: 'cut', a: this.a, b: this.b, width: s.width, depth: s.depth });
+    const rec = ctx.deform({ kind: 'cut', a: this.a, b: this.b, width: s.width, depth: s.depth });
     // what stands: inside the canyon (to the middle of its walls) it goes with the ground; on its lips
     // (to CL_LIP beyond its edge) it is cut at CL_STUMP, the stumps left standing on the brink
     ctx.mark({ shape: 'capsule', a: this.a, b: this.b, r: hw + CL_LIP, cut: CL_STUMP, edge: 2 });
@@ -466,7 +468,10 @@ class Cleave extends SwordAbility {
     // (no line of light is left in the sky over the cut: the owner, 2026-12-02, "there's a giant light
     // left behind after a cut I don't like that, it should just displace the clouds". The clouds are
     // cut along the line above; the line along the ground goes with the sword.)
-    ctx.water?.part?.({ a: this.a, b: this.b, halfWidth: hw, life: 10 });
+    // the water: where the cut is joined to the sea, a lake or a river it fills to that water's level
+    // (height/deform.js resolveDeform: rec.flood, each stretch with where its water comes in), the water
+    // coming in along it from there over seconds; with none, the water it crossed parted for a while
+    this.fillWater(rec?.flood, hw);
     ctx.lights?.flash?.({ colour: [1, 0.96, 0.88], power: 2 + 3 * s.charge, life: 0.5, at: this.a, reach: Math.min(this.L, 8000) });
     ctx.fx?.flash?.({ colour: [1, 0.97, 0.92], power: 0.6 + 0.8 * s.charge, life: 0.45 });
     ctx.shake?.(0.04 + 0.02 * s.charge, 1.5);
@@ -478,6 +483,22 @@ class Cleave extends SwordAbility {
     this.treesAlong(this.a, this.point(Math.min(this.L, 2500)), hw * CL_GONE, Math.ceil(TREES_MAX / 2));
     this.lips = [-1, 1]; this._struckNow = true;
     if (this.cast.water) ctx.water?.ring?.({ at: this.a, energy: 4 + 10 * s.charge, speed: 25 });
+  }
+  fillWater(flood, hw) {
+    const ctx = this.ctx;
+    if (!Array.isArray(flood) || !flood.length) { ctx.water?.part?.({ a: this.a, b: this.b, halfWidth: hw, life: 10 }); return; }
+    // (the two longest reaches from where the water comes in: a stretch's water spreads both ways from it)
+    const reaches = [];
+    for (const [m0, m1, , src] of flood) {
+      const at = Math.min(m1, Math.max(m0, src ?? m0));
+      if (m1 - at > 1) reaches.push([at, m1]);
+      if (at - m0 > 1) reaches.push([at, m0]);
+    }
+    reaches.sort((p, q) => Math.abs(q[1] - q[0]) - Math.abs(p[1] - p[0]));
+    for (const [from, to] of reaches.slice(0, 2)) {
+      const L = Math.abs(to - from);
+      ctx.water?.part?.({ a: this.point(from), b: this.point(to), halfWidth: hw, fill: Math.max(CL_FILL, L / CL_FILL_MAX) });
+    }
   }
   // the trees in a strip along the line (a capsule a..b of radius r, or beside it: off m to the side), queued
   treesAlong(a, b, r, n, off = 0) {

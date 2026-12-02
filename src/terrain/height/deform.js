@@ -28,6 +28,9 @@
 //   lattice { at, radius, spacing, width, depth, angle }   two families of gashes `spacing` apart
 //                                                 crossing at right angles (turned by `angle` radians
 //                                                 from east), inside a disc
+//   dry     { pts: [[x,y,z], ...], width }       a river's bed run dry along a line (below where a cut took
+//                                                 its water: resolveDeform traces it as rec.dryPts; the
+//                                                 powers hand it on as a record of its own); the ground unchanged
 //   any:    pond (m): water stands in it at this level (a crater lake); otherwise resolveDeform decides
 //
 // Rules this keeps:
@@ -42,7 +45,11 @@
 //   cut through goes dry over the first 2 m of digging; the sea and a lake keep their surface and
 //   deepen (a raise above the surface leaves dry ground); land stays dry (a pit inland, even under
 //   the sea's level, is a dry pit) unless the deformation touches still water, when it floods to that
-//   water's level where it was dug (rec.flood, from resolveDeform: once, on the page).
+//   water's level where it was dug (rec.flood, from resolveDeform: once, on the page). A cut or a
+//   plane that crosses a river is joined to it as to still water: it fills to the river's surface
+//   where it crossed, as far along as its banks hold that level (the river runs into it and fills it
+//   to where it would spill), and the river's bed below the crossing runs dry for as far as it can be
+//   traced (rec.dryPts, a 'dry' record: its water now goes into the cut).
 // - c.slope stays continuous (the larger of the old and the profile's own, eased to 0 under water).
 // - Floors never below floorOf(world): the air's tables end 300 m under the world's lowest ground
 //   (atmosphere.js), the floor stays 150 m above that (FLOOR_MIN on Haven and Earth), so the air needs
@@ -54,13 +61,13 @@ import { noise3, hash3, smoothstep } from './noise.js';
 import { FLOOR_MIN } from '../../powers/powerDefs.js';
 import { POOL } from '../../powers/scars.js';
 
-export const KINDS = ['crater', 'bowl', 'pit', 'cut', 'plane', 'lattice'];
-const CRATER = 0, BOWL = 1, PIT = 2, CUT = 3, PLANE = 4, LATTICE = 5;
+export const KINDS = ['crater', 'bowl', 'pit', 'cut', 'plane', 'lattice', 'dry'];
+const CRATER = 0, BOWL = 1, PIT = 2, CUT = 3, PLANE = 4, LATTICE = 5, DRY = 6;
 const INFL_C = 2.2, INFL_B = 1.5;          // where a crater's and a bowl's rims have fallen to nothing (radii)
 export const WIDEN = 8;                    // a feature is widened at most this many times on coarse patches, then fades out
 export const EPS = 0.05;                   // m: a feature made shallower than this by the widening fades out
 const WALL = 0.3;                          // a cut's and a gash's walls: this share of the half-width each side
-const DRY = 2;                             // m of digging over which a river goes dry, and a flooded hollow fills
+const DRY_M = 2;                           // m of digging over which a river goes dry, and a flooded hollow fills
 const PREP_MAX = 24;                       // a patch's prepared list longer than this: the hash instead
 const LEVEL_MW = [16, 256];                // m: the details up to which the fine and the middle hash answer
 
@@ -82,11 +89,13 @@ const dss = (a, b, x) => { if (x <= a || x >= b) return 0; const u = (x - a) / (
 
 // A record as a worker gets it: plain numbers and arrays only (positions as arrays).
 const FIELDS = ['kind', 'radius', 'depth', 'rim', 'width', 'floor', 'span', 'd', 'shave', 'spacing', 'angle', 'pond', 'low', 'mean', 'id'];
+const p3 = (p) => [num(p[0] ?? p.x), num(p[1] ?? p.y), num(p[2] ?? p.z)];
 export function plainDeform(rec) {
   const o = {};
   for (const k of FIELDS) if (rec[k] !== undefined) o[k] = rec[k];
   for (const k of ['at', 'a', 'b', 'n']) if (rec[k] != null) { const p = rec[k]; o[k] = [num(p[0] ?? p.x), num(p[1] ?? p.y), num(p[2] ?? p.z)]; }
   if (rec.flood !== undefined) o.flood = Array.isArray(rec.flood) ? rec.flood.map((s) => s.slice()) : rec.flood;
+  if (Array.isArray(rec.pts)) o.pts = rec.pts.map(p3);
   return o;
 }
 
@@ -96,8 +105,18 @@ const finite = (p) => p != null && [p[0] ?? p.x, p[1] ?? p.y, p[2] ?? p.z].every
 export function compileDeform(rec, R, floor) {
   const kind = KINDS.indexOf(rec?.kind);
   if (kind < 0) return null;
-  if (kind === CUT || kind === PLANE ? !finite(rec.a) || (rec.b != null && !finite(rec.b)) : !finite(rec.at)) return null;
+  if (kind === DRY ? !Array.isArray(rec.pts) || rec.pts.length < 2 || !rec.pts.every(finite) : kind === CUT || kind === PLANE ? !finite(rec.a) || (rec.b != null && !finite(rec.b)) : !finite(rec.at)) return null;
   const it = { rec, kind, R: R, floor, seq: 0, keys: null, reach: null, bb: null, bx: 0, by: 0, bz: 0, raise: 0, flood: null, stretches: null };
+  if (kind === DRY) {
+    // the line's points on the datum sphere, and a ball round all of them
+    const P = rec.pts.map((p) => { const u = unit(p); return [u[0] * R, u[1] * R, u[2] * R]; });
+    let mx = 0, my = 0, mz = 0; for (const p of P) { mx += p[0]; my += p[1]; mz += p[2]; }
+    mx /= P.length; my /= P.length; mz /= P.length;
+    let half = 0; for (const p of P) half = Math.max(half, Math.hypot(p[0] - mx, p[1] - my, p[2] - mz));
+    Object.assign(it, { P, mx, my, mz, half, w: Math.max(2, num(rec.width, 20)), dz: 0 });
+    it.rmax = it.w;
+    return it;
+  }
   if (kind === CUT || kind === PLANE) {
     const a = unit(rec.a), b = unit(rec.b ?? rec.a);
     let nx = a[1] * b[2] - a[2] * b[1], ny = a[2] * b[0] - a[0] * b[2], nz = a[0] * b[1] - a[1] * b[0];
@@ -192,6 +211,7 @@ function gash(X, sp, hw, wall, seed) {
 // plane's line), along the datum sphere (chords for the round kinds).
 export function distanceTo(it, x, y, z) {
   const R = it.R;
+  if (it.kind === DRY) return dryDist(it, x * R, y * R, z * R);
   if (it.kind === CUT || it.kind === PLANE) {
     const sn = x * it.nx + y * it.ny + z * it.nz;
     const across = Math.asin(sn > 1 ? 1 : sn < -1 ? -1 : sn) * R;
@@ -201,6 +221,18 @@ export function distanceTo(it, x, y, z) {
   }
   const dx = x * R - it.qx, dy = y * R - it.qy, dz = z * R - it.qz;
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// m from a datum point to a dry record's line
+function dryDist(it, px, py, pz) {
+  const P = it.P; let best = Infinity;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const a = P[i], b = P[i + 1], bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], ax = px - a[0], ay = py - a[1], az = pz - a[2];
+    const t = Math.min(1, Math.max(0, (ax * bx + ay * by + az * bz) / Math.max(1e-9, bx * bx + by * by + bz * bz)));
+    const d = Math.hypot(ax - bx * t, ay - by * t, az - bz * t);
+    if (d < best) best = d;
+  }
+  return best;
 }
 
 // How far from its core a deformation changes the ground at any detail up to mw (m): its reach at
@@ -218,6 +250,7 @@ export function reachAt(it, minWL) {
     }
     case CUT: { const hw = Math.max(it.w, 0.75 * minWL) / 2; return hw * 2 / it.w >= it.smax ? 0 : hw; }
     case PLANE: return it.span;
+    case DRY: return it.w;
     default: return it.Rr;
   }
 }
@@ -229,8 +262,16 @@ export function reachAt(it, minWL) {
 // out.fl: the level water floods it to here (-Infinity: none); out.fw: how much of that holds.
 const NOFL = -Infinity;
 export function bedAfter(it, x, y, z, px, py, pz, bed, mw, out) {
-  out.hit = false; out.dv = 0; out.k = 0; out.fl = NOFL; out.fw = 0;
+  out.hit = false; out.dv = 0; out.k = 0; out.fl = NOFL; out.fw = 0; out.dry = 0;
   switch (it.kind) {
+    case DRY: {
+      const ex = px - it.mx, ey = py - it.my, ez = pz - it.mz, lim = it.half + it.w;
+      if (ex * ex + ey * ey + ez * ez >= lim * lim) return bed;
+      const d = dryDist(it, px, py, pz);
+      if (d >= it.w) return bed;
+      out.hit = true; out.dry = 1 - smoothstep(0.6 * it.w, it.w, d);
+      return bed;
+    }
     case CRATER: case BOWL: case PIT: {
       const dx = px - it.qx, dy = py - it.qy, dz = pz - it.qz, d2 = dx * dx + dy * dy + dz * dz;
       const Re = it.Rr > 0.6 * mw ? it.Rr : 0.6 * mw, s = Re / it.Rr;
@@ -391,7 +432,13 @@ export function makeDeform(world) {
     }
   };
   const cover = (it, rad, M, S, keys) => {
-    if (it.kind === CUT || it.kind === PLANE) {
+    if (it.kind === DRY) {
+      // (balls along the line, at most S / 2 apart)
+      for (let i = 0; i + 1 < it.P.length; i++) {
+        const a = it.P[i], b = it.P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (S / 2)));
+        for (let k = 0; k <= n; k++) ball(it, a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, a[2] + (b[2] - a[2]) * k / n, rad + S / 4 + 1, M, S, keys);
+      }
+    } else if (it.kind === CUT || it.kind === PLANE) {
       // (balls along the arc, S / 2 apart, wide enough to cover between them)
       const steps = Math.max(1, Math.ceil(it.len / (S / 2)));
       for (let i = 0; i <= steps; i++) {
@@ -403,7 +450,7 @@ export function makeDeform(world) {
   const insert = (it) => {
     // (how far it reaches at any detail up to each level's: the reach grows with the widening
     // until the feature fades out, then it is nothing there)
-    const seg = it.kind === CUT || it.kind === PLANE;
+    const seg = it.kind === CUT || it.kind === PLANE || it.kind === DRY;
     it.reach = [reachUpTo(it, LEVEL_MW[0]), reachUpTo(it, LEVEL_MW[1]), it.rmax];
     // (a bounding sphere for each level, tried before anything else at a place)
     it.bx = seg ? it.mx : it.qx; it.by = seg ? it.my : it.qy; it.bz = seg ? it.mz : it.qz;
@@ -446,13 +493,14 @@ export function makeDeform(world) {
     if (list === undefined) { lv = levelOf(c.minWL); list = listAt(c.px, c.py, c.pz, lv); cnt = list ? list.length : 0; }
     if (!cnt) return;
     const bed0 = c.h - c.water, mw = c.minWL, px = c.px, py = c.py, pz = c.pz;
-    let bed = bed0, sl = c.slope, hit = false, fl = NOFL, fw = 0;
+    let bed = bed0, sl = c.slope, hit = false, fl = NOFL, fw = 0, dried = 0;
     for (let i = 0; i < cnt; i++) {
       const it = list[i], dx = px - it.bx, dy = py - it.by, dz = pz - it.bz;
       if (dx * dx + dy * dy + dz * dz >= it.bb[lv]) continue;
       bed = bedAfter(it, c.x, c.y, c.z, px, py, pz, bed, mw, o);
       if (!o.hit) continue;
       hit = true;
+      if (o.dry > dried) dried = o.dry;
       if (o.dv > sl) sl = o.dv;
       if (o.k > 0) sl += (o.tilt - sl) * o.k;
       if (o.fl > fl || (o.fl === fl && o.fw > fw)) { fl = o.fl; fw = o.fw; }
@@ -466,8 +514,11 @@ export function makeDeform(world) {
       const s = c.h;
       const river = c.flowE !== 0 || c.flowN !== 0 || (c.dem != null && c.dem.rivS < c.dem.rivA);
       if (river) {
-        // (a river cut through: its bed dug away, the water runs off down the cut)
-        const dry = smoothstep(0, DRY, dug), w = Math.max(0, s - bed) * (1 - dry);
+        // (a river cut through: its bed dug away, the water runs off down the cut, and the cut fills to
+        // the river's level where it holds it (fl); below the crossing its bed runs dry (dried))
+        const dry = Math.max(smoothstep(0, DRY_M, dug), dried);
+        let w = Math.max(0, s - bed) * (1 - dry);
+        if (fl > bed) w = Math.max(w, (fl - bed) * smoothstep(0, DRY_M, dug) * fw);
         c.water = w; c.h = bed + w;
         if (dry > 0) { c.flowE *= 1 - dry; c.flowN *= 1 - dry; }
       } else { c.water = s > bed ? s - bed : 0; c.h = s > bed ? s : bed; }
@@ -475,7 +526,7 @@ export function makeDeform(world) {
       c.h = bed;
       if (fl > bed) {
         // (dug next to still water: it floods to that water's level where it was dug)
-        const w = (fl - bed) * smoothstep(0, DRY, dug) * fw;
+        const w = (fl - bed) * smoothstep(0, DRY_M, dug) * fw;
         if (w > 0) { c.water = w; c.h = bed + w; }
       }
     }
@@ -546,6 +597,42 @@ export function makeDeform(world) {
   return fn;
 }
 
+// A river followed down its flow from where a cut crossed it ({ x, y, z } a unit direction there, fe,
+// fn its flow): the points of its bed, from beyond the cut's own width to where the river ends (no
+// water, still water, or DRY_TRACE m): the stretch that runs dry. Points 25 m apart, thinned to one in
+// four for the record.
+const DRY_TRACE = 4000, DRY_STEP = 5, DRY_KEEP = 5;       // m traced at most; m a step; one point in DRY_KEEP kept
+const FINE_LEN = 3000, FINE_STEP = 4, FINE_MW = 2;     // m: resolveDeform asks the first FINE_LEN of a line every FINE_STEP at FINE_MW detail
+// A river followed down its flow from where a cut crossed it ({ x, y, z } a unit direction there, fe,
+// fn its flow): the points of its bed, from beyond the cut's own width to where the river ends (no
+// water, still water, or DRY_TRACE m): the stretch that runs dry. A stream a few metres wide that
+// bends away from a step is found again a few metres to either side.
+function traceDown(hs, R, r, wide) {
+  let x = r.x, y = r.y, z = r.z, fe = r.fe, fn = r.fn;
+  const pts = [], SIDE = [0, 3, -3, 6, -6, 10, -10];
+  const frame = (x, y, z) => { let ex = -y, ey = x; const el = Math.hypot(ex, ey) || 1; ex /= el; ey /= el; return [ex, ey, -z * ey, z * ex, x * ey - y * ex]; };
+  for (let m = 0, k = 0; m < DRY_TRACE; m += DRY_STEP, k++) {
+    const f = Math.hypot(fe, fn);
+    if (!(f > 0)) break;
+    const [ex, ey, nx, ny, nz] = frame(x, y, z), ue = fe / f, un = fn / f;
+    // (ahead along the flow, and across it if the stream has bent away)
+    let found = null;
+    for (const sd of SIDE) {
+      const ae = ue * DRY_STEP - un * sd, an = un * DRY_STEP + ue * sd;
+      let qx = x + (ex * ae + nx * an) / R, qy = y + (ey * ae + ny * an) / R, qz = z + (nz * an) / R;
+      const l = Math.hypot(qx, qy, qz); qx /= l; qy /= l; qz /= l;
+      const h = hs.height(qx, qy, qz, FINE_MW);
+      if (hs.waterDepth > 0 && (hs.flowE !== 0 || hs.flowN !== 0)) { found = [qx, qy, qz, h, hs.flowE, hs.flowN]; break; }
+      if (hs.waterDepth > 0) { found = null; break; }               // (still water: the river ends in it)
+    }
+    if (!found) break;
+    [x, y, z] = found; fe = found[4]; fn = found[5];
+    const h = found[3];
+    if (m > wide * 0.6 && (pts.length === 0 || k % DRY_KEEP === 0)) pts.push([x * (R + h), y * (R + h), z * (R + h)]);
+  }
+  return pts;
+}
+
 // --- once, on the page, before a record is handed on --------------------------------------------
 // Where the deformation lets still water in (rec.flood: for a round kind the level of the sea or
 // lake it reaches, or null; for a cut or a plane the stretches along it, [from m, to m, level],
@@ -557,45 +644,67 @@ export function resolveDeform(hs, rec, world) {
   if (rec.flood !== undefined && rec.low !== undefined) return rec;
   const R = hs.radius, floor = floorOf(world || { terrain: { minAltitude: -100 } });
   const it = compileDeform(rec, R, floor);
-  if (!it) { rec.flood = null; rec.low = Infinity; return rec; }
+  if (!it || it.kind === DRY) { rec.flood = null; rec.low = Infinity; return rec; }
   const o = { hit: false, dv: 0, k: 0, tilt: 0, fl: NOFL, fw: 0 };
   const probe = (x, y, z, mw) => {
     const h = hs.height(x, y, z, mw), w = hs.waterDepth;
-    return { h, w, still: w > 0 && hs.flowE === 0 && hs.flowN === 0, bed: h - w };
+    return { h, w, still: w > 0 && hs.flowE === 0 && hs.flowN === 0, river: w > 0 && (hs.flowE !== 0 || hs.flowN !== 0), fe: hs.flowE, fn: hs.flowN, bed: h - w };
   };
   let low = Infinity;
   if (it.kind === CUT || it.kind === PLANE) {
     const wide = it.kind === CUT ? it.w : it.span * 2;
-    const steps = Math.max(2, Math.min(4000, Math.ceil(it.len / Math.min(250, Math.max(10, wide / 2))) + 1));
+    // (the places asked along the line: every FINE_STEP m over its first FINE_LEN m, where a stream a
+    // few metres wide is still seen, then coarser; ms[i] m along, asked at the detail mws[i])
+    const coarse = Math.min(250, Math.max(10, wide / 2)), ms = [], mws = [];
+    const fineTo = Math.min(it.len, FINE_LEN);
+    for (let m = 0; m < fineTo; m += FINE_STEP) { ms.push(m); mws.push(FINE_MW); }
+    const rest = it.len - fineTo, nc = rest > 0 ? Math.max(1, Math.min(4000, Math.ceil(rest / coarse))) : 0;
+    for (let k = 0; k <= nc; k++) { ms.push(fineTo + rest * k / Math.max(1, nc)); mws.push(Math.max(1, Math.min(rest / Math.max(1, nc), wide / 3))); }
+    const steps = ms.length;
     const bed0 = new Float64Array(steps), next = new Float64Array(steps), lvl = new Float64Array(steps).fill(NaN), still = new Uint8Array(steps);
-    const ds = it.len / (steps - 1), mw = Math.max(1, Math.min(ds, wide / 3));
+    const rivers = [];
     for (let i = 0; i < steps; i++) {
-      const t = (i * ds) / R, cs = Math.cos(t), sn = Math.sin(t);
+      const t = ms[i] / R, cs = Math.cos(t), sn = Math.sin(t), mw = mws[i];
       const x = it.ax * cs + it.tx * sn, y = it.ay * cs + it.ty * sn, z = it.az * cs + it.tz * sn;
       const p = probe(x, y, z, mw);
-      bed0[i] = p.bed; still[i] = p.still ? 1 : 0;
-      if (p.still) lvl[i] = p.h;
+      // (a river crossed is water joined to the cut as still water is: its surface the level)
+      bed0[i] = p.bed; still[i] = p.still || p.river ? 1 : 0;
+      if (still[i]) lvl[i] = p.h;
+      if (p.river && !(i > 0 && rivers.length && rivers[rivers.length - 1].i === i - 1)) rivers.push({ i, x, y, z, fe: p.fe, fn: p.fn });
+      else if (p.river) rivers[rivers.length - 1].i = i;
       next[i] = bedAfter(it, x, y, z, x * R, y * R, z * R, p.bed, mw, o);
       if (next[i] < low) low = next[i];
     }
+    // a river crossed: its bed below the crossing runs dry, traced down its flow (rec.dryPts)
+    if (rivers.length && rec.dryPts === undefined) rec.dryPts = rivers.slice(0, 2).map((r) => traceDown(hs, R, r, wide)).filter((pts) => pts.length > 1);
     if (typeof rec.pond !== 'number') {
       // from every place of still water along the line, outward while the dug ground lies under
       // its level and the ground beside the line holds it (as high as the level, or water itself)
-      const cover = new Float64Array(steps).fill(NaN);
+      const cover = new Float64Array(steps).fill(NaN), src = new Float64Array(steps);
       for (let i = 0; i < steps; i++) {
         if (!still[i]) continue;
-        const L = lvl[i];
-        for (const dir of [-1, 1]) for (let j = i + dir; j >= 0 && j < steps; j += dir) {
-          if (still[j] && Math.abs(lvl[j] - L) < 0.5) break;          // (the same water: it goes on from there)
-          if (!(next[j] < L) || !(bed0[j] >= L - 0.5)) break;
-          if (!(cover[j] >= L)) cover[j] = L;
+        // (it fills to where it spills: where the ground beside the cut is lower than the water, the water
+        // runs out over it, and the level is that ground's; walked both ways until the level holds)
+        let L = lvl[i], lo = i, hi = i;
+        for (let pass = 0; pass < 4; pass++) {
+          const was = L;
+          for (const dir of [-1, 1]) for (let j = i + dir; j >= 0 && j < steps; j += dir) {
+            if (still[j] && Math.abs(lvl[j] - lvl[i]) < 0.5) break;      // (the same water: it goes on from there)
+            if (!(next[j] < L)) break;
+            if (bed0[j] < L - 0.5) L = Math.max(next[j], bed0[j]);
+            if (dir < 0) lo = Math.min(lo, j); else hi = Math.max(hi, j);
+          }
+          if (L === was) break;
         }
+        for (let j = lo; j <= hi; j++) if (j !== i && !still[j] && next[j] < L - 0.05 && !(cover[j] >= L)) { cover[j] = L; src[j] = ms[i]; }
       }
+      // (each stretch: from, to (m along), its level, and where along the line its water comes in from)
       const out = [];
       for (let i = 0; i < steps; i++) {
         if (Number.isNaN(cover[i])) continue;
-        let j = i; while (j + 1 < steps && cover[j + 1] === cover[i]) j++;
-        out.push([Math.max(0, (i - 0.5) * ds), Math.min(it.len, (j + 0.5) * ds), cover[i]]);
+        let j = i; while (j + 1 < steps && cover[j + 1] === cover[i] && src[j + 1] === src[i]) j++;
+        const lo = i > 0 ? 0.5 * (ms[i - 1] + ms[i]) : 0, hi = j + 1 < steps ? 0.5 * (ms[j] + ms[j + 1]) : it.len;
+        out.push([Math.max(0, lo), Math.min(it.len, hi), cover[i], src[i]]);
         i = j;
       }
       rec.flood = out.length ? out : null;
