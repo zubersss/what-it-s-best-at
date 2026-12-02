@@ -18,13 +18,13 @@
     "visited": 414,
     "wanted": 0,
     "lodScale": 1,
-    "avgBuildMs": 37,
+    "avgBuildMs": 39.8,
     "exposure": 9.808,
     "surface": [
       1,
       0.215
     ],
-    "frame": 202,
+    "frame": 203,
     "wait": "",
     "sky": "low wind 4.5 m/s toward 91 deg; field (model): base 2240 m, top 2240 m, rain 0.0 mm/h, storm 0.00, overcast 0.03, wind 5.4 m/s, cell -1, 2 cells in reach"
   }
