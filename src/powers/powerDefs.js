@@ -66,7 +66,13 @@ export const POWERS = [
     id: 'sword', name: 'Sword Dao', colour: [1.0, 0.92, 0.7], glyph: '⚔️', chargeTime: 1.8,
     abilities: [
       { id: 'qi', name: 'Sword Qi', aim: 'dir', marker: 'strip', cooldown: 3.5,
-        span: [40, 900], range: [1000, 30000], speed: 1500, shave: [50, 300] },
+        span: [40, 900], range: [1000, 30000], speed: 1500, shave: [50, 300],
+        // (the owner, 2026-12-02: "a bar that expands in width till I choose to stop no limit": the span
+        // grows for as long as it is held, quickly at first then steadily, with no cap: spanHeld)
+        spanGrow: { from: 40, quick: 500, tau: 0.7, rate: 300 },
+        // ("it should cut even trunks down further if I want": the blade's height over the aim point,
+        // lowered or raised while charging; cutHeld)
+        cutAt: { normal: 2, least: 0.12, most: 32 } },
       { id: 'myriad', name: 'Myriad Swords', aim: 'point', marker: 'ring', cooldown: 3.5,
         r: [60, 600], count: [60, 1000], waves: 4, over: 3, gash: [4, 14], gashDepth: [8, 40], spacing: [12, 30] },
       { id: 'cleave', name: 'Heaven-Splitting Cleave', aim: 'line', marker: 'line', cooldown: 3.5,
@@ -96,6 +102,27 @@ export function size(def, charge) {
     out[key] = Array.isArray(v) && v.length === 2 && typeof v[0] === 'number' ? v[0] + (v[1] - v[0]) * k : v;
   }
   return out;
+}
+
+// The span of an ability that widens while held (spanGrow): metres after `held` seconds, no cap.
+export function spanHeld(g, held) {
+  const t = Math.max(0, held);
+  return g.from + g.quick * (1 - Math.exp(-t / g.tau)) + g.rate * t;
+}
+// The blade's height (cutAt) from the wheel's steps (each a factor CUT_STEP; positive lowers) and a
+// finger's drag (-1..1, up raises: a factor CUT_DRAG either way), within least..most.
+export const CUT_STEP = 1.35, CUT_DRAG = 16;
+export function cutHeld(c, steps, drag) {
+  const h = c.normal * Math.pow(CUT_STEP, -steps) * Math.pow(CUT_DRAG, Math.max(-1, Math.min(1, drag || 0)));
+  return Math.max(c.least, Math.min(c.most, h));
+}
+// The numbers of an ability as held: size(def, charge), with the span grown by the time held and the
+// blade's height as set (the marker and the cast take the same: Powers._sizeOf).
+export function sizeHeld(def, charge, held, cutSteps = 0, drag = 0) {
+  const z = size(def, charge);
+  if (def.spanGrow) z.span = spanHeld(def.spanGrow, held);
+  if (def.cutAt) z.cutH = cutHeld(def.cutAt, cutSteps, drag);
+  return z;
 }
 
 // The charge reached after holding for `held` seconds.
