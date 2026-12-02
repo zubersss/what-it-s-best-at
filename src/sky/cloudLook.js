@@ -3,7 +3,7 @@
 // volume's reach shows no step. No three, no DOM.
 export const CLOUD_LOOK = Object.freeze({
   SUN_LOOK: 280,            // m toward the Sun: the look that splits a heap into its two tones
-  SHADE: 0.42, LIT: 1.0,     // the two tones of a heap, with a clean line between them: the share of the Sun's light its shade side keeps ...
+  SHADE: 0.34, LIT: 1.0,     // the two tones of a heap, with a clean line between them: the share of the Sun's light its shade side keeps ... (0.42 until 2026-12-02: from above at noon the shade side, lit by the sky as well, was hardly paler than the lit one: "one flat cream", the critic)
   SHADE_TINT: [0.8, 0.8, 1.12],   // ... and the lilac that light is turned to on the way through the cloud (the sky's own light is added to both)
   UNDER: 0.72,              // a heap's flat underside is this much darker again than its shade side
   SHADE_COOL: 0.8,          // how much of the Sun's own colour a heap's shade side gives up for its grey before the lilac: under a low Sun the shade is the cool of the pair, not the Sun's orange dulled to brown (at noon the Sun is white and nothing changes)
