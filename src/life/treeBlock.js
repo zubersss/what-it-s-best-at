@@ -15,7 +15,10 @@ export { GLADE, gladeAt };
 // A closed wood's stands (see treeBlock; its glades: life/glade.js). size, ageSize: metres to a
 // cell of the noises; lean: how strongly a kind leads in its own stand (e to this, at the
 // noise's full); age: a stand's height, give or take this share.
-export const STAND = { size: 230, lean: 5.0, ageSize: 310, age: 0.3 };
+// (the stands' own rule, which the ground's canopy asks too: life/stand.js)
+import { STAND, standLeans, standGrove, standDrift } from './stand.js';
+export { STAND };
+const leans = [0, 0];
 
 export const BLOCK_DEG = 0.001;
 // A block is 111 m on any world: its height in degrees on one of radius R (BLOCK_DEG is
@@ -99,14 +102,16 @@ export function treeBlock(hs, bi, bj, spacing = 7, nominal = BLOCK_DEG, salt = 4
     // (and within a drift in groves some 130 m across, with green between: by the broad noise
     // alone a drift was itself an even scatter of pink dots)
     // (by water too: a stream's banks in flower in stretches, not the whole of every bank)
-    const grove = smoothstep01((0.5 + 0.5 * noise3(px / 130 + 1.7, py / 130 - 4.1, pz / 130 + 2.3) - 0.48) / 0.2);
-    const drift = near ? 0.1 + 3.5 * grove : 0.05 + 14.0 * smoothstep01((0.5 + 0.5 * noise3(px / 420 - 5.3, py / 420 + 2.9, pz / 420 + 7.7) - 0.5) / 0.2) * grove;
+    // (in a closed wood by the stands' noise, which the ground's canopy can ask: life/stand.js)
+    const grove = forest ? standGrove(px, py, pz) : smoothstep01((0.5 + 0.5 * noise3(px / 130 + 1.7, py / 130 - 4.1, pz / 130 + 2.3) - 0.48) / 0.2);
+    const drift = near ? 0.1 + 3.5 * grove : forest ? standDrift(px, py, pz, grove) : 0.05 + 14.0 * smoothstep01((0.5 + 0.5 * noise3(px / 420 - 5.3, py / 420 + 2.9, pz / 420 + 7.7) - 0.5) / 0.2) * grove;
     // (and in a closed wood the trees stand in stands of their kind: a grove of aspen, a stand
     // of spruce, one kind leading for a couple of hundred metres with the others scattered
     // through it. Two noises of the place, and each kind leans its own way between them (see
     // pickDrift). In open country the kinds are mixed tree by tree, as they were. And a stand
     // is of an age: taller here, lower there, so a wood's roof has a relief.)
-    const sa = forest ? noise3(px / STAND.size + 11.3, py / STAND.size - 7.7, pz / STAND.size + 5.9) : 0, sb = forest ? noise3(px / STAND.size - 4.1, py / STAND.size + 13.9, pz / STAND.size - 9.2) : 0;
+    if (forest) standLeans(px, py, pz, leans);
+    const sa = forest ? leans[0] : 0, sb = forest ? leans[1] : 0;
     const age = forest ? 1 + STAND.age * noise3(px / STAND.ageSize + 6.6, py / STAND.ageSize + 1.2, pz / STAND.ageSize - 8.4) : 1;
     const sp = pickDrift(flora ? floraFor(flora, cls, h / Math.max(1, line), near) : speciesFor(cls, lat, ((lon + 540) % 360) - 180, h, near), u4, drift, sa, sb), S = SPECIES[sp];
     // height: the measured canopy's, more or less, and stunted toward the tree line

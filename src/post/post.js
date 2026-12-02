@@ -169,6 +169,7 @@ uniform vec3 uGradeShade;   // tint of the dark half of the picture
 uniform vec3 uGradeLight;   // tint of the light half
 uniform sampler2D tShaft;   // the Sun's beams, on a small picture of their own
 uniform vec4 uShaft;        // xy: the Sun on screen (0..1), z: strength of its beams (0: none), w: the picture's width over its height
+uniform vec2 uShaftPx;      // three quarters of the beams' small picture's texel (uv)
 uniform vec4 uLens;         // the powers' singularity (POST_FX): xy its middle on screen (0..1), z its black core's radius (a share of the picture's height), w how strongly it bends the light round it (0: none)
 uniform vec4 uShimmer;      // heat over a fire: xy its middle on screen, z its radius (a share of the picture's height), w how far it shakes the picture (a share of the height; 0: none)
 uniform vec4 uFlashFx;      // rgb a white flash over the whole picture (the picture's own units, after the exposure; 0: none), w the effects' clock (s)
@@ -207,8 +208,14 @@ void main() {
   vec3 c = mix(scene, bloom, uBloom);
   // (a blinding flash: white light over everything, before the tone map)
   if (uFlashFx.r + uFlashFx.g + uFlashFx.b > 0.0) c += uFlashFx.rgb;
-  // (the Sun's beams, worked out on a small picture of their own: SHAFT_FRAG)
-  if (uShaft.z > 0.0) c += texture(tShaft, vUv).rgb;
+  // (the Sun's beams, worked out on a small picture of their own: SHAFT_FRAG. Read in four looks three
+  // quarters of its texel apart, each between texel middles: its pixels smoothed over their neighbours.
+  // Read once, every pixel of that small picture showed as a block of its own jitter on a smooth sky:
+  // a coarse checker round the Sun from 8 km up)
+  if (uShaft.z > 0.0) {
+    vec2 px = uShaftPx;
+    c += 0.25 * (texture(tShaft, vUv + px).rgb + texture(tShaft, vUv - px).rgb + texture(tShaft, vUv + vec2(px.x, -px.y)).rgb + texture(tShaft, vUv + vec2(-px.x, px.y)).rgb);
+  }
   c = agx(c);
   // The grade of a painted look (render/look.js): the darks lean one way and the lights
   // the other (blue shade under a warm Sun, violet under a red one), colours stronger,
@@ -286,7 +293,7 @@ export class PostPipeline {
       tScene: { value: null }, tBloom: { value: null }, tBlueNoise: { value: noise },
       uUvScale: { value: new THREE.Vector2(1, 1) }, uUvMax: { value: new THREE.Vector2(1, 1) },
       uBloom: { value: CONFIG.BLOOM_STRENGTH }, uBloomNorm: { value: 0.2 }, uNoiseSize: { value: BLUE_NOISE_SIZE },
-      tShaft: { value: null }, uShaft: { value: new THREE.Vector4(0.5, 0.5, 0, 1) },
+      tShaft: { value: null }, uShaft: { value: new THREE.Vector4(0.5, 0.5, 0, 1) }, uShaftPx: { value: new THREE.Vector2(0, 0) },
       uGrade: { value: new THREE.Vector4(1, 1, 0, 0) }, uGradeShade: { value: new THREE.Vector3(1, 1, 1) }, uGradeLight: { value: new THREE.Vector3(1, 1, 1) },
       uLens: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uShimmer: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uFlashFx: { value: new THREE.Vector4(0, 0, 0, 0) },
     });
@@ -406,7 +413,7 @@ export class PostPipeline {
       sm.tShaft.value = this.bloomDown[0].texture; sm.uShaft.value.set(this.sunUv[0], this.sunUv[1], beams, this.viewW / this.viewH);
       renderPass(r, this.shaftMat, this.shaftTarget);
     }
-    cm.tShaft.value = this.shaftTarget.texture;
+    cm.tShaft.value = this.shaftTarget.texture; cm.uShaftPx.value.set(0.75 / this.shaftTarget.width, 0.75 / this.shaftTarget.height);
     cm.uShaft.value.set(this.sunUv[0], this.sunUv[1], beams, this.viewW / this.viewH);
     this._powerFx(cm, dt);
     renderPass(r, this.compositeMat, null);

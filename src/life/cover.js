@@ -315,6 +315,59 @@ export function canopyYear(world, day, lat, lon, year, litter = null, shares = n
   }
   return { alt0: 0, step, perDeg: TREE_YEAR.LAT_DAYS / TREE_YEAR.ALT_DAYS * 1000, lat: Math.abs(lat) };
 }
+// A closed wood's kinds by height, for the canopy's stands (life/stand.js; the ground's shader
+// works out which kind leads where from them, terrain/terrainMaterial.js uStandKinds): for the
+// same eight heights as canopyYear, the closed forest's kinds that do not flower (the flowering
+// ones stand in groves of their own), in their order, up to four: each its weight, negative for
+// a kind that drops its leaves. All nought where there is nothing to ask (a real world: its
+// regions' species; more than four kinds): the canopy then keeps its patches by the season's
+// share alone. out: 8 { x, y, z, w } (or 32 numbers). leaf (optional): 8 { x, y, z } for the
+// mean leaf of the wood's evergreen kinds there, by their weights (the canopy's evergreen is its
+// firs and spruces, darker and cooler than the generic pine leaf it was: (0.045, 0.085, 0.03)).
+// blossom (optional): 8 numbers, the weight of the forest's flowering kinds at each height (the
+// canopy's groves: life/stand.js standDrift); bloom (optional, with day): { x, y, z, w } their
+// petals' colour on that day by their weights and how far they are open, w how far in flower.
+export function standKindsYear(world, lat, out, leaf = null, blossom = null, bloom = null, day = 0) {
+  const flora = world.life?.flora, ld = world.life?.trees?.line;
+  const line = Math.max(200, ld ? ld.base - ld.perDeg * Math.max(0, Math.abs(lat) - (ld.from ?? 0)) : treeLine(lat)), step = line / 7;
+  for (let i = 0; i < 8; i++) {
+    const k = [0, 0, 0, 0];
+    if (flora) {
+      const kinds = floraFor(flora, CLASS.ENF, i * step / line, false).filter((e) => !SPECIES[e[0]].blossom);
+      if (kinds.length <= 4) kinds.forEach((e, j) => { k[j] = (SPECIES[e[0]].fall ? -1 : 1) * Math.max(1e-3, e[1]); });
+    }
+    if (out.length === 32) for (let j = 0; j < 4; j++) out[i * 4 + j] = k[j];
+    else out[i].set(k[0], k[1], k[2], k[3]);
+    if (blossom) { let b = 0; if (flora) for (const e of floraFor(flora, CLASS.ENF, i * step / line, false)) if (SPECIES[e[0]].blossom) b += e[1]; blossom[i] = b; }
+    if (leaf) {
+      const c = [0, 0, 0]; let all = 0;
+      if (flora) for (const e of floraFor(flora, CLASS.ENF, i * step / line, false)) { const sp = SPECIES[e[0]]; if (sp.blossom || sp.fall) continue; for (let q = 0; q < 3; q++) c[q] += e[1] * sp.leaf[q]; all += e[1]; }
+      const m = all > 0 ? c.map((v) => v / all) : [0.045, 0.085, 0.03];
+      if (leaf[i]?.set) leaf[i].set(m[0], m[1], m[2]); else leaf[i] = m;
+    }
+  }
+  if (bloom) {
+    const c = [0, 0, 0]; let all = 0, open = 0;
+    if (flora) for (let i = 0; i < 8; i++) for (const e of floraFor(flora, CLASS.ENF, i * step / line, false)) {
+      const sp = SPECIES[e[0]]; if (!sp.blossom) continue;
+      const o = bloomOf(sp, day, lat).open;
+      for (let q = 0; q < 3; q++) c[q] += e[1] * o * sp.blossom.colour[q];
+      all += e[1]; open += e[1] * o;
+    }
+    const k = Math.max(open, 1e-6);
+    const b = [c[0] / k, c[1] / k, c[2] / k, all > 0 ? open / all : 0];
+    if (bloom.set) bloom.set(b[0], b[1], b[2], b[3]); else for (let q = 0; q < 4; q++) bloom[q] = b[q];
+  }
+}
+// The same packed into one vector for the ground's fragment stage (terrain/terrainMaterial.js
+// uStandLook, which decodes it): leaf, 8 { x, y, z } (standKindsYear's); bloom { x, y, z, w };
+// out: { set(x, y, z, w) }. In each of x, y, z: the leaf of the low wood (its first height) and
+// of the high (its last) in thousandths, as low x 128 + high, and the petals' colour (0 .. 0.999)
+// as the fraction; w how far in flower.
+export function standLook(leaf, bloom, out) {
+  const ch = (k) => { const lo = Math.min(127, Math.round(1000 * leaf[0][k])), hi = Math.min(127, Math.round(1000 * leaf[7][k])); return lo * 128 + hi + Math.min(0.999, Math.max(0, bloom[k])); };
+  out.set(ch(0), ch(1), ch(2), bloom[3]);
+}
 // ... and the same wood seen from so far that neither a tree nor a patch of trees is a pixel:
 // what the season does to its colour as a whole (the ground's shader, uCanopyFar: beyond some
 // 19 km a wood is the land's colour map, which is painted for high summer and knows no season).

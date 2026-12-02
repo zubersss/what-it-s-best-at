@@ -34,8 +34,8 @@ export const FOG_LOOK = Object.freeze({
   VEIL_IN: 4,        // m of mist over the eye at which that veil is all there
   SHADE: 0.4,        // the share of the Sun's light it keeps in the land's shadow (cooler there, never the sky's blue alone)
   EXT: 55,           // m of mist along the line of sight that takes 63 % of what is behind it (thin at its edge: the water and the far shore show through)
-  RAG: 0.55,         // how far the lumps thin and thicken its depth (its edge broken into tongues) ...
-  WISP: 16,          // ... and m of depth the finer wisps take from it
+  RAG: 0.75,         // how far the lumps thin and thicken its depth (its edge broken into tongues, and banks with the water showing between them: at 0.55 it was one white plate from the air, the critic said, 2026-12-02) ...
+  WISP: 22,          // ... and m of depth the finer wisps take from it
   TOP: 0.35,         // the share of its depth by which its top rises and falls (at most TOP_MAX m): not a plane
   TOP_MAX: 28,
   LAND_WL: 240,      // m: the wavelength the ground under it is asked at
@@ -131,8 +131,13 @@ void main() {
   // drift with the ground wind and by finer wisps, so its edge is feathered over the few hundred
   // metres the ground takes to rise through it and broken into tongues.
   vec3 qn = skyToLow(uCloudSteer, vPlanet) * (uSkyLow.y * uSkyLow.x * ${glf(4200 / F.LUMP)});
+  // (the lumps from two readings at scales with no common period: one reading's repeat stood
+  // as rows of holes across the whole bank from the air, 2026-12-02)
   float n = skyTex3(tCloudNoise, qn).r, n2 = skyTex3(tCloudNoise, qn * 3.1 + 0.37).g;
-  float d = vDepth * (${glf(1 - F.RAG)} + ${glf(2.6 * F.RAG)} * n) - ${glf(F.WISP)} * (1.0 - n2);
+  n = clamp(0.5 + 1.35 * (0.55 * n + 0.45 * skyTex3(tCloudNoise, qn * 0.413 + vec3(0.21, 0.57, 0.11)).r - 0.5), 0.0, 1.0);
+  // (the wisps gnaw only where a lump is thin: everywhere, their fine noise's repeat drew rows of
+  // holes over the whole bank from the air, 2026-12-02)
+  float d = vDepth * (${glf(1 - F.RAG)} + ${glf(2.6 * F.RAG)} * n) - ${glf(F.WISP)} * (1.0 - n2) * smoothstep(0.75, 0.3, n);
   if (d <= 0.0) discard;
   vec3 planetPos = uCamPlanetPos + vRel, up = normalize(planetPos), rd = normalize(vRel);
   float sinE = dot(rd, up);

@@ -1,6 +1,6 @@
 // A closed wood's glades, stands and groves of blossom (life/treeBlock.js: GLADE, STAND; the
 // flora of worlds/haven.js), on Haven's own land round the wood of the views from the air,
-// without a browser (10 s):   node scripts/wood-stands-test.mjs [--break park|noglade|mixed|noblossom]
+// without a browser (10 s):   node scripts/wood-stands-test.mjs [--break park|noglade|mixed|noblossom|canopy|groves]
 //
 // From the air an unbroken wood with its kinds mixed tree by tree was "an even lawn-green rug"
 // (the critic of 2026-11-29). The promises:
@@ -20,7 +20,9 @@ import { loadWorld } from './lib/loadWorld.mjs';
 import { setMadeCover } from './lib/madeCover.mjs';
 import { treeBlock, blockDeg, blockLon, TREE_FLOATS, GLADE, STAND, gladeAt } from '../src/life/treeBlock.js';
 import { gladeGlsl } from '../src/life/glade.js';
-import { SPECIES } from '../src/life/cover.js';
+import { SPECIES, standKindsYear } from '../src/life/cover.js';
+import { standGlsl, standLeans, fallShare, standDrift } from '../src/life/stand.js';
+import { runGlsl } from './lib/glslRun.mjs';
 
 const BREAK = (() => { const i = process.argv.indexOf('--break'); return i > 0 ? process.argv[i + 1] : null; })();
 // (two squares: the wood of the views from the air, all forest proper; and the opening place,
@@ -46,7 +48,7 @@ function wood() {
       for (let k = 0, q = 0; k < r.count; k++, q += TREE_FLOATS) {
         const X = r.origin[0] + r.trees[q], Y = r.origin[1] + r.trees[q + 1], Z = r.origin[2] + r.trees[q + 2], l = Math.hypot(X, Y, Z);
         const cls = hs.coverAt(X / l, Y / l, Z / l) & 255, tl = Math.asin(Z / l) / rad, to = ((Math.atan2(Y, X) / rad) + 360) % 360;
-        out.set(`${bi}:${bj}:${r.trees[q + 8].toFixed(7)}:${r.trees[q + 7].toFixed(7)}`, { x: (to - lon) * mLon + pi * 1e5, y: (tl - lat) * mLat, sp: r.trees[q + 6], tall: r.trees[q + 3], wide: r.trees[q + 4], forest: cls >= 1 && cls <= 5, d: [X / l, Y / l, Z / l] });
+        out.set(`${bi}:${bj}:${r.trees[q + 8].toFixed(7)}:${r.trees[q + 7].toFixed(7)}`, { x: (to - lon) * mLon + pi * 1e5, y: (tl - lat) * mLat, sp: r.trees[q + 6], tall: r.trees[q + 3], wide: r.trees[q + 4], forest: cls >= 1 && cls <= 5, d: [X / l, Y / l, Z / l], h: l - R, lat: tl });
       }
     }
   }
@@ -60,6 +62,7 @@ set(true);
 if (BREAK === 'park') { GLADE.everywhere = true; STAND.everywhere = true; }
 if (BREAK === 'noglade') { GLADE.few = 9; GLADE.many = 9; }
 if (BREAK === 'mixed') STAND.lean = 0;
+// (canopy: the ground's canopy asks its stands one cell off the trees')
 const now = wood();
 
 // 1. open country as it was
@@ -95,10 +98,7 @@ const now = wood();
 // (and the rule as a shader works it out, made into JavaScript from its own text: the ground's
 // raised canopy opens where the trees stand back)
 {
-  const text = gladeGlsl(), m = text.match(/float gladeAt\(vec3 p\) \{([\s\S]*?)\n\}/);
-  if (!m) throw new Error('gladeGlsl() has no gladeAt this test can read: teach the test');
-  const body = m[1].replace(/dot\(p, vec3\(([^)]+)\)\)/g, (x, v) => { const [a, b, c] = v.split(',').map((t) => t.trim()); return `(p[0] * ${a} + p[1] * ${b} + p[2] * ${c})`; }).replace(/\bfloat /g, 'const ').replace(/\bsin\(/g, 'Math.sin(');
-  const glsl = new Function('p', `const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; ${body}`);
+  const gg = runGlsl(gladeGlsl()), glsl = (p) => gg.fn.gladeAt(p);
   let worst = 0, n = 0, open = 0; const f32 = Math.fround;
   for (const [, a] of plain) { if (!a.forest || (n++ % 7)) continue; const p = a.d.map((v) => f32(v * R)), want = gladeAt(a.d[0], a.d[1], a.d[2], R), got = glsl(p); worst = Math.max(worst, Math.abs(got - want)); if (want > 0.5) open++; }
   check(BREAK === 'noglade' || (open > 20 && worst < 0.02), `the rule as a shader works it out (its own text, the place rounded to a float) is the trees' rule: ${open} places in a glade among those asked, the largest difference ${worst.toFixed(4)} (under 0.02)`);
@@ -122,6 +122,60 @@ const leading = (trees) => {
   let grove = 0; for (const a of fl) if (fl.some((b) => b !== a && Math.hypot(b.x - a.x, b.y - a.y) < 20)) grove++;
   check(share > 0.01 && share < 0.05 && grove / Math.max(1, fl.length) > 0.75,
     `blossom inside the wood: ${(100 * share).toFixed(1)} in a hundred of the forest's trees flower (1 to 5), ${(100 * grove / Math.max(1, fl.length)).toFixed(0)} in a hundred of them with another within 20 m`);
+}
+// 5. the canopy's stands are the trees' (life/stand.js): the ground beyond the trees drawn one by
+// one colours a wood by the share of its trees that drop their leaves in the stand there, worked
+// out by the shader's own text from the kinds the page hands it (life/cover.js standKindsYear).
+{
+  const g = runGlsl(standGlsl());
+  const kinds = new Float32Array(32); let worst = 0, n = 0;
+  const shift = BREAK === 'canopy' ? 230 : 0;
+  const sq = new Map();
+  for (const a of now.values()) {
+    if (!a.forest || SPECIES[a.sp].blossom) continue;
+    standKindsYear(world, a.lat, kinds);
+    const ld = world.life.trees.line, line = Math.max(200, ld.base - ld.perDeg * Math.max(0, Math.abs(a.lat) - (ld.from ?? 0)));
+    const x = Math.min(6.999, Math.max(0, a.h / (line / 7))), i = Math.floor(x);
+    const p = a.d.map((v) => Math.fround(v * R + shift)), sl = g.fn.standLeans(p);
+    const kv = (j) => [...kinds.slice(j * 4, j * 4 + 4)];
+    const fa = g.fn.standFall(kv(i), sl), fb = g.fn.standFall(kv(i + 1), sl), got = fa < 0 || fb < 0 ? Math.max(fa, fb) : fa + (fb - fa) * (x - i);
+    if (n++ % 5 === 0) {
+      const js = standLeans(a.d[0] * R, a.d[1] * R, a.d[2] * R), list = kv(i).filter((e) => e).map((e, j) => [j, Math.abs(e), e < 0]);
+      const want = fallShare(list, (j) => list[j][2], js[0], js[1]), gj = g.fn.standFall(kv(i), g.fn.standLeans(a.d.map((v) => Math.fround(v * R))));
+      worst = Math.max(worst, Math.abs(gj - want), Math.abs(g.fn.standLeans(a.d.map((v) => Math.fround(v * R)))[0] - js[0]));
+    }
+    const c = `${Math.floor(a.x / 60)}:${Math.floor(a.y / 60)}`, m = sq.get(c) || sq.set(c, { k: 0, fall: 0, pred: 0 }).get(c);
+    m.k++; m.fall += SPECIES[a.sp].fall ? 1 : 0; m.pred += got;
+  }
+  let err = 0, cells = 0, lo = 0, hi = 0;
+  for (const m of sq.values()) { if (m.k < 20) continue; cells++; const act = m.fall / m.k, pr = m.pred / m.k; err += Math.abs(act - pr); if (act < 0.05) lo++; if (act > 0.25) hi++; }
+  err /= Math.max(1, cells);
+  check(worst < 0.01, `the stands as the shader works them out (its own text, the place rounded to a float) are the trees': the largest difference ${worst.toFixed(4)} (under 0.01)`);
+  check(cells > 200 && err < 0.12 && lo > 0.05 * cells && hi > 0.05 * cells,
+    `the canopy's share of trees that drop their leaves is the trees' own: in ${cells} squares of 60 m it is off by ${err.toFixed(3)} on average (under 0.12), ${lo} squares nearly all evergreen and ${hi} a quarter and more leaf-dropping (each over 5 in a hundred)`);
+}
+// 6. ... and so are its groves of blossom: the share of a wood's trees in flower as the vertex
+// shader works it out (the flowering kinds' weight by height times standDrift, against the rest)
+{
+  const g = runGlsl(standGlsl()), kinds = new Float32Array(32), bl = new Float32Array(8);
+  let worst = 0, n = 0; const sq = new Map(), shift = BREAK === 'groves' ? 400 : 0;
+  for (const a of now.values()) {
+    if (!a.forest) continue;
+    standKindsYear(world, a.lat, kinds, null, bl);
+    const ld = world.life.trees.line, line = Math.max(200, ld.base - ld.perDeg * Math.max(0, Math.abs(a.lat) - (ld.from ?? 0)));
+    const i = Math.min(6, Math.floor(Math.min(6.999, Math.max(0, a.h / (line / 7))))), x = Math.min(6.999, Math.max(0, a.h / (line / 7))) - i;
+    const p = a.d.map((v) => Math.fround(v * R + shift)), sl = g.fn.standLeans(p);
+    const kv = (j) => [...kinds.slice(j * 4, j * 4 + 4)], wa = g.fn.standSum(kv(i), sl), wb = g.fn.standSum(kv(i + 1), sl);
+    const wAll = wa[0] + (wb[0] - wa[0]) * x, bw = (bl[i] + (bl[i + 1] - bl[i]) * x) * g.fn.standDrift(p), share = bw / Math.max(1e-6, wAll + bw);
+    if (n++ % 9 === 0) worst = Math.max(worst, Math.abs(g.fn.standDrift(a.d.map((v) => Math.fround(v * R))) - standDrift(a.d[0] * R, a.d[1] * R, a.d[2] * R)));
+    const c = `${Math.floor(a.x / 60)}:${Math.floor(a.y / 60)}`, m = sq.get(c) || sq.set(c, { k: 0, fl: 0, pred: 0 }).get(c);
+    m.k++; m.fl += SPECIES[a.sp].blossom ? 1 : 0; m.pred += share;
+  }
+  let inP = 0, inN = 0, outP = 0, outN = 0;
+  for (const m of sq.values()) { if (m.k < 20) continue; const pr = m.pred / m.k; if (pr > 0.04) { inP += m.fl; inN += m.k; } else if (pr < 0.01) { outP += m.fl; outN += m.k; } }
+  const inS = inP / Math.max(1, inN), outS = outP / Math.max(1, outN);
+  check(worst < 0.02, `the groves as the shader works them out are the trees': the largest difference in the drift ${worst.toFixed(4)} (under 0.02)`);
+  check(inN > 200 && inS > 4 * outS && inS > 0.03, `the canopy's groves of blossom are where the trees flower: ${(100 * inS).toFixed(1)} in a hundred of the trees flower in the squares the canopy calls groves, ${(100 * outS).toFixed(2)} in those it calls none (four times and more)`);
 }
 console.log(failed ? `wood-stands-test: ${failed} FAILED` : 'wood-stands-test: all passed');
 process.exit(failed ? 1 : 0);

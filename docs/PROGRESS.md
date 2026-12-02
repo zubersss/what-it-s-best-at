@@ -34,7 +34,23 @@ a cut to sea one stretch, the dry bed centred and sized to the river and kept ba
 spilling at the lowest lip, no flood behind a ridge, a coastal cut fills, a cut resolved again when finer
 water arrives, a shaved level not darkened; `scripts/sword-cut-ground-test.mjs`), and the clouds helper's
 sheet fix (`d8b2cf2`: a far deck's laid distance no longer slides with the eye; heap-hull-test passes).
-Asked of the clouds helper: whether the coarse checker round the Sun at 8 km is its march at a sixth. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+Asked of the clouds helper: whether the coarse checker round the Sun at 8 km is its march at a sixth.
+It is not (CHECKER-DONE 1df6cd3, `docs/shots/above-clouds/checker_*.png`): it was there on b6dbc50, and it
+goes with the post pass's glow and Sun beams (`post/post.js` SHAFT_FRAG: twelve steps jittered by blue
+noise per pixel of a quarter-size picture, upsampled in blocks): next here.
+
+**Sent: pull request 58 (main 06e0677, deployed 07:01 UTC)**: all of the above. Asked of the owner as
+before: the big benchmark and how cutting feels.
+
+**After it** (08:00 to 09:00 UTC): the land helper (ABOVE-DONE land, 6632328: rock from the air one warm
+colour in three tones, the snow line by height, crisp; wave crests near, glitter kept; far rocks thinned
+from above; mist in banks) and the wood helper (ABOVE-DONE wood, 34aae54: stands and blossom groves carried
+into the far canopy by one rule, glades warped, varied and paler instead of yellow ovals all one size,
+each kind's hue kept far off, firs solid cones from 24 degrees) merged; the checker round the Sun high up
+cured (the Sun beams' small picture read in four looks: `docs/shots/post/sun_checker_before_after.png`).
+What the helpers left: the glades still flat tan shapes from 1 km, no warm light at a low Sun on the wood,
+crowns that do not clump, the rock's planes in the phone's lens at 1 km, a band at the horizon, the anvil a
+flat plate, decks the march's wool at dawn (their reports, "What is left"). **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
 as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
 the shapes, felled trees and the damage map's readers).
 

@@ -25,11 +25,30 @@
 // snowEdge: the land's own snow (0..1, the colour map's paleness times its zone) cut at a
 // level; cut 0..1: how much of the cut (0: the map's soft edge, as on foot).
 //
+// airTone: a far slope's light in the light, in two steps with a clean edge: faces tipped toward
+// the Sun (their light more than level ground's) a step lighter, faces tipped away a step darker.
+// rel: dot(N, L) - dot(up, L). With airCut's shade that is three tones, each a plane between a
+// ridge and a gully; airCut alone made the lit side one flat tone at noon, where nearly every
+// face is "toward the Sun's side", and the mountain had no form at all.
+//
+// airRock: a far mountain's colour from the air. tint: the land map's tint (1 at its mean), k:
+// how much. The map's patches (pink heath, ochre, yellow, grey) a few hundred metres across,
+// the same on the lit and the shade side, made a mountain a camouflage cloth from 1 km (the
+// critic's first gap, 2026-12-02): from the air its colour keeps 0.4 of the map's hue and its
+// brightness 0.6 of the way to the mean, warmed (a third was dull mauve-tan in the morning): one rock colour that the light
+// and the shade divide.
+//
+// airSnow: the land's own snow from the air, by height: the line where the snow lies (own: m
+// over the sea), broken by the place's noise (rough, -0.5..0.5) at two scales and moved down
+// on slopes turned from the Sun (sunny: how far the slope leans to the Sun's side of the sky),
+// and off the cliffs (slope, m per m). The map's pale patches cut at a level were white
+// smears at no height.
+//
 // airPale (AIR_PALE_GLSL, in the lighting text: it needs uAirPale): what the air's own light
 // is multiplied by, seen from up in the air. T: how much of what lies behind the air comes
 // through it. uAirPale.rgb: the colour (a look's aloft.pale), .w: how far up in the air (0 on
 // foot). 1 where the air hides nothing, all of the colour where it hides two fifths and more.
-export const AIR_SHADE = 0.42, AIR_LIGHT = 1.10;
+export const AIR_SHADE = 0.42, AIR_LIGHT = 1.10, AIR_TONE = [0.8, 1.2];
 export const FROM_AIR_GLSL = /* glsl */`
 float airFace(vec3 N, vec3 up, vec3 L) {
   vec3 Nh = N - up * dot(N, up), Lh = L - up * dot(L, up);
@@ -41,6 +60,14 @@ float airCut(float face, float shadow) { return ${AIR_SHADE.toFixed(2)} + ${(AIR
 vec3 waterBands(float depth, vec3 deepC) {
   float b1 = smoothstep(1.0, 1.8, depth), b2 = smoothstep(4.5, 6.5, depth), b3 = smoothstep(14.0, 20.0, depth);
   return mix(mix(mix(vec3(0.11, 0.23, 0.20), vec3(0.055, 0.15, 0.165), b1), mix(deepC, vec3(0.03, 0.10, 0.14), 0.5), b2), deepC, b3);
+}
+float airTone(float rel) { return mix(${AIR_TONE[0].toFixed(2)}, ${AIR_TONE[1].toFixed(2)}, smoothstep(-0.05, 0.05, rel)); }
+vec3 airRock(vec3 tint, float k) {
+  float l = max(dot(tint, vec3(0.3333)), 1e-3);
+  return mix(tint, mix(vec3(l), tint, 0.4) * (mix(l, 1.0, 0.6) / l) * vec3(1.08, 0.98, 0.90), k);
+}
+float airSnow(float height, float own, float rough, float sunny, float slope) {
+  return smoothstep(-25.0, 25.0, height + rough * 260.0 + sunny * 220.0 - own) * (1.0 - smoothstep(1.1, 1.7, slope));
 }
 float snowEdge(float snowOwn, float cut) { return mix(snowOwn, smoothstep(0.34, 0.44, snowOwn), cut); }
 `;
