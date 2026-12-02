@@ -184,6 +184,21 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   check('the character is told of the cast (power, ability, the way it goes)', app.hero.cast?.power === 'wind' && app.hero.cast?.ability === 'gale' && Math.abs(Math.hypot(...app.hero.cast.dir) - 1) < 1e-9);
   waitCool();
 }
+// the sword's qi: its band widens for as long as it is held, no cap; the wheel lowers it; let go, it cuts what the marker showed
+{
+  casts.length = 0; powers.markers.length = 0; powers.power = 3;
+  press('Mouse0'); frame(Math.ceil(1 / DT));
+  const w1 = powers.markers.at(-1)?.size?.width;
+  input.wheel = 3; frame(1);
+  frame(Math.ceil(3 / DT));
+  const m = powers.markers.at(-1), w4 = m?.size?.width, h = m?.size?.cutH;
+  check('the qi held: its band widens with no cap (1 s, 4 s)', w1 > 600 && w4 > w1 + 800 && slot(0).charge === 1, `${w1?.toFixed(0)} m, ${w4?.toFixed(0)} m`);
+  check('... the wheel lowers the blade (3 steps from 2 m)', near(h, 2 / 1.35 ** 3, 1e-6), `${h}`);
+  letGo('Mouse0'); frame(1);
+  const c = casts[0];
+  check('... let go: the cast is the band the marker showed', !!c && near(c.s.span, w4, w4 * 0.01) && near(c.s.cutH, h, 1e-9), c ? `${c.s.span.toFixed(0)} m, ${c.s.cutH}` : 'none');
+  waitCool(); powers.power = 0;
+}
 // held past the charge time: full and no more
 {
   casts.length = 0;

@@ -150,6 +150,13 @@ let G1 = null;
     check(wSd < 0.25 && wKeep < 0.01, `each mark's signed distance in the GLSL is its twin's within ${wSd.toFixed(3)} m at ${np} places, what a place keeps within ${wKeep.toFixed(4)}`);
     check(wQ < 2e-4 && wSt < 1e-4 && wNear < 0.5, `the swirl turns the pattern as its twin does: within ${wQ.toExponential(1)} noise units, its stretch within ${wSt.toExponential(1)}, the distance to its edge within ${wNear.toFixed(2)} m`);
     check(masks <= 2 && wShare < 0.005, `a line of sight's choice of marks is its twin's on ${200 - masks} of 200 lines, and the share of a stretch in the gaps within ${wShare.toFixed(4)}`);
+    // a sword's cut pushes the cloud aside: just outside its gap the cloud is denser (keep over 1)
+    {
+      const k = DIST1.uSkyDistN[0], D0 = DIST1.uSkyDist, o = k * 12, mid = [D0[o], D0[o + 1], D0[o + 2]], bl = Math.hypot(D0[o + 4], D0[o + 5], D0[o + 6]);
+      const n = [D0[o + 4] / bl, D0[o + 5] / bl, D0[o + 6] / bl], hw = D0[o + 7];
+      let lip = 0; for (let x = hw; x < hw + 400; x += 10) lip = Math.max(lip, skyKeepJS(DIST1, add(mid, n, x)));
+      check(lip > 1.2 && lip <= 1 + SKY_DIST.LIP + 1e-6, `a fresh cut pushes the cloud aside: beside its gap it keeps up to ${lip.toFixed(2)} of the cloud (at most ${1 + SKY_DIST.LIP})`);
+    }
     // the field's rule with every kind of mark in: its cloud and its shade, GLSL against JS
     let wD = 0, wS = 0, cut = 0, n2 = 0, wet = 0, changed = 0;
     const sunS = aim(F, 120 * D, 35 * D);
@@ -202,6 +209,44 @@ let G1 = null;
   }
   check(missed === 0 && taken > 30, `of the marks a line of sight passes within the margin of (${SKY_DIST.MARGIN} m), every one is taken: ${taken} taken, ${missed} left out, on ${lines} lines`);
   check(shares > 40 && wShare < 0.01, `the share of a march's step in a hole's or a cut's gap is what a march in 1 m steps finds, within ${wShare.toFixed(4)} on ${shares} stretches`);
+}
+
+// ---- 2b. a sword's cut closes unevenly: the cloud flows back in pockets along it, GLSL as its twin -------
+{
+  const ps2 = new PowerSky(null);
+  ps2.setWorld(haven);
+  const A = place(F, -20000, 0, 1500), B = place(F, 20000, 1000, 1500);
+  const h = ps2.cut({ a: A, b: B, halfWidth: 300, life: 100, grow: 0.5 });
+  // (the share of the line still open, along its middle, as it lives)
+  const openShare = () => { const d = { uSkyDist: SKY_UNIFORMS.uSkyDist.value, uSkyDistN: SKY_UNIFORMS.uSkyDistN.value }; let o = 0, n = 0; for (let x = -18000; x <= 18000; x += 100) { n++; const p = place(F, x, 500 + 25 * x / 1000, 1500); if (skyGapJS(d, 0, skyToLowJS(Q, p))[0] < 0) o++; } return o / n; };
+  const shares = [];
+  for (let t = 0; t <= 100; t += 0.5) { ps2.update(0.5, t, { R }); if (Math.abs(t % 10) < 1e-9) shares.push(h.alive ? openShare() : 0); }
+  check(shares[0] > 0.95 && shares.some((x) => x > 0.15 && x < 0.85) && shares[shares.length - 1] === 0 && !h.alive, `a cut closes in pockets: the share of its line still open every 10 s ${shares.map((x) => x.toFixed(2)).join(' ')} (whole at first, part open part closed, then gone within its life)`);
+  // the twin at an age when it is uneven
+  const ps3 = new PowerSky(null); ps3.setWorld(haven);
+  ps3.cut({ a: A, b: B, halfWidth: 300, life: 100, grow: 0.5 });
+  for (let t = 0; t < 55; t += 0.5) ps3.update(0.5, t, { R });
+  const U3 = uOf(), D3 = { uSkyDist: U3.uSkyDist, uSkyDistN: U3.uSkyDistN }, bl = Math.hypot(U3.uSkyDist[4], U3.uSkyDist[5], U3.uSkyDist[6]);
+  let G3 = null; try { G3 = runAll(U3); } catch (e) { console.log(e.message); }
+  let wSd = 0, wKeep = 0;
+  if (G3) for (let i = 0; i < 300; i++) {
+    const p = place(F, (rnd() - 0.5) * 40000, (rnd() - 0.5) * 3000, 600 + 3000 * rnd()), pl = skyToLowJS(Q, p);
+    const a = G3.fn.gap(0, pl), b = skyGapJS(D3, 0, pl);
+    wSd = Math.max(wSd, Math.abs(a[0] - b[0])); wKeep = Math.max(wKeep, Math.abs(G3.fn.keepL(pl) - skyKeepJS(D3, pl)));
+  }
+  check(!!G3 && bl > 1.3 && wSd < 0.25 && wKeep < 0.01, `... its waves (|n| = ${bl.toFixed(2)}) in the GLSL as in its twin: the signed distance within ${wSd.toFixed(3)} m, what a place keeps within ${wKeep.toFixed(4)} at 300 places`);
+  // the signed distance is never more than the truth (the surface's search steps by it): against a 1 m search for the gap
+  let over = 0;
+  for (let i = 0; i < 200; i++) {
+    const p = skyToLowJS(Q, place(F, (rnd() - 0.5) * 36000, (rnd() - 0.5) * 2000, 1500)), sd = skyGapJS(D3, 0, p)[0];
+    if (!(sd > 2 && sd < 600)) continue;
+    // (the nearest place inside the gap, along its thin axis and along the line, in 1 m steps)
+    const n = [U3.uSkyDist[4] / bl, U3.uSkyDist[5] / bl, U3.uSkyDist[6] / bl], l = [U3.uSkyDist[8], U3.uSkyDist[9], U3.uSkyDist[10]];
+    let best = Infinity;
+    for (let a = -600; a <= 600; a += 5) for (let b = -600; b <= 600; b += 5) { if (Math.hypot(a, b) >= best) continue; const q = add(add(p, n, a), l, b); if (skyGapJS(D3, 0, q)[0] < 0) best = Math.hypot(a, b); }
+    if (best < Infinity && sd > best + 5) over++;
+  }
+  check(over === 0, `... and its signed distance never overshoots the nearest gap (${over} places that do)`);
 }
 
 // ---- 3. a hole takes the cloud out of the one rule, every reader alike --------------------------------

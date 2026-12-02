@@ -28,6 +28,7 @@ import { overdraw } from './perf/overdraw.js';
 import { SkySystem } from './sky/skySystem.js';
 
 const SWIM_DEPTH = 1.25;        // metres of water a standing figure sinks into before it floats
+const SPARE_MARGIN = 12;       // ms of a frame kept from the own time to spare (see spareMs)
 import { StartScreen, ResultsScreen, BenchBanner, Toast } from './ui/screens.js';
 import { immersive, keepAwake } from './ui/device.js';
 import { BUILD } from './core/build.js';
@@ -1672,6 +1673,12 @@ export class App {
     const prevScript = this.scriptMs || 0;
     prof.mark(11); prof.end();
     this.scriptMs = performance.now() - frameStart;
+    // (the page's own time to spare, eased: what may wait and can be done in steps (the damage map's
+    // tiles after a cut) takes up to this on top of its own budget. The frame's interval less the own
+    // work and a margin for the GPU's share of the hand-over: the own work is held under two thirds of
+    // a Sharp frame, and in Smooth there is hardly any)
+    this._workEase = this._workEase == null ? this.scriptMs : this._workEase + (Math.min(250, this.scriptMs) - this._workEase) * 0.1;
+    this.spareMs = Math.max(0, governor.interval - this._workEase - SPARE_MARGIN);
     governor.update(dtMs, settling ? FRAME.IGNORE : this.softFrames > 0 ? FRAME.SOFT : FRAME.NORMAL, prevScript);
     this.lastUploads = this.terrain.uploads; this.terrain.uploads = 0;
 

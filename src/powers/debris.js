@@ -24,8 +24,13 @@ export const DEBRIS_N = 384;          // bodies at once
 export const ISLANDS = 4;             // floating islands at once
 const HEADROOM = 48;                  // past DEBRIS_N - this, the oldest bodies at rest begin to sink
 const SINK_S = 2.5;                   // s a body takes to sink away
+// What lies about is kept within bounds (the owner, 2026-12-02: "when I cut a bunch of things down it
+// all starts slowing down"): a felled tree is drawn as its near mesh with its shadow wherever it lies.
+// Past restKeep bodies at rest (times the governor's share) the oldest at rest sink away; one at rest
+// restFar from the traveller and restFarS old sinks away when its turn to ask about its ground comes.
+// (in DEBRIS_LIMITS: restKeep, restFar, restFarS)
 // ground questions a frame (the rest use what they knew); an object so that a test can change it
-export const DEBRIS_LIMITS = { queries: 128 };
+export const DEBRIS_LIMITS = { queries: 128, restKeep: 160, restFar: 600, restFarS: 20 };
 const FIELDS = 8;
 const WAKE_FRAMES = 60;               // a body at rest asks again whether its ground is there once in this many frames
 export const BODY = Object.freeze({ rock: 0, clod: 1, chunk: 2, tree: 3 });
@@ -626,7 +631,7 @@ export class Debris {
   update(dt, rig, clock) {
     dt = Math.max(0, Math.min(0.1, dt || 0));
     this.clock += dt;
-    if (rig?.pos) { this.cam[0] = rig.pos.x; this.cam[1] = rig.pos.y; this.cam[2] = rig.pos.z; }
+    if (rig?.pos) { this.cam[0] = rig.pos.x; this.cam[1] = rig.pos.y; this.cam[2] = rig.pos.z; this.camKnown = true; }
     if (!this.attached && this._app) this.attach(this._app);
     this.queriesLeft = DEBRIS_LIMITS.queries; this.queries = 0; this._thuds = 0;
     // (the ground's shape changed somewhere: the bodies at rest it reached ask again whether their
@@ -658,15 +663,27 @@ export class Debris {
       const tick = this._tick = ((this._tick || 0) + 1) % WAKE_FRAMES;
       // (begun at a different body each frame: the ground's questions are shared out fairly)
       const start = this._start = ((this._start || 0) + 37) % DEBRIS_N;
+      let nRest = 0, nSink = 0;
+      const L = DEBRIS_LIMITS, far2 = L.restFar * L.restFar, C = this.cam, P = this.pos;
       for (let n = 0; n < DEBRIS_N; n++) {
         const i = (start + n) % DEBRIS_N, st = this.state[i];
         if (st === STATE.free || st === STATE.riding) continue;
         this.age[i] += dt;
         if (this.burn[i] > 0) budgetFire = this._burning(i, dt, budgetFire);
-        if (st === STATE.resting) { if ((i + tick) % WAKE_FRAMES === 0) this._wake(i); continue; }
-        if (st === STATE.sinking) { this._sink(i, dt); continue; }
+        if (st === STATE.resting) {
+          nRest++;
+          if ((i + tick) % WAKE_FRAMES === 0) {
+            const dx = P[i * 3] - C[0], dy = P[i * 3 + 1] - C[1], dz = P[i * 3 + 2] - C[2];
+            if (this.camKnown && this.age[i] > L.restFarS && dx * dx + dy * dy + dz * dz > far2) { this.state[i] = STATE.sinking; this.sinkT[i] = 0; nSink++; }
+            else this._wake(i);
+          }
+          continue;
+        }
+        if (st === STATE.sinking) { nSink++; this._sink(i, dt); continue; }
         this._step(i, dt);
       }
+      const keep = Math.max(32, Math.round(L.restKeep * this.share));
+      if (nRest > keep) this._sinkOldest(nRest - keep + nSink);
     }
     this.queriesLast = this.queries;
     this._flush();

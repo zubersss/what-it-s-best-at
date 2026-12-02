@@ -1164,7 +1164,11 @@ void main() {
     float nE = 0.6 * d0.b + 0.4 * d1.g;
     if (uDmgGround.x > 0.5 && dist < 600.0) nE = mix(nE, flNoise(planetPos / 1.7 + vec3(4.0, 1.0, 7.0)), 0.45 * (1.0 - smoothstep(300.0, 600.0, dist)));
     float goneW = smoothstep(0.35, 0.65, dGone + (nE - 0.5) * 0.6) * (1.0 - rockW);
-    albedo = mix(albedo, vec3(0.16, 0.115, 0.075) * (0.8 + 0.4 * d0.r), goneW);
+    // (the floor of a cut lies under the sky it took: its cavity's light (chunkBuilder.js DUG_SHADE) says
+    // how deep; there the torn earth is broken rock fallen from the walls, mottled, paler in its stones)
+    float deepK = smoothstep(0.92, 0.6, ao);
+    vec3 torn = mix(vec3(0.16, 0.115, 0.075) * (0.8 + 0.4 * d0.r), uScree * (0.55 + 0.6 * d0.g + 0.35 * smoothstep(0.55, 0.8, d1.r)), deepK);
+    albedo = mix(albedo, torn, goneW);
     float charW = smoothstep(0.3, 0.6, dBurn + (nE - 0.5) * 0.7);
     float ash = smoothstep(0.62, 0.8, d0.a + 0.25 * dGone + 0.15 * (dBurn - 1.0) + 0.2 * (nE - 0.5)) * smoothstep(0.85, 1.0, dBurn);
     vec3 burnt = mix(vec3(0.04, 0.034, 0.03) * (0.8 + 0.4 * d1.b), vec3(0.21, 0.20, 0.19) * (0.85 + 0.3 * d0.g), 0.7 * ash);

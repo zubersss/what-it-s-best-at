@@ -5,8 +5,10 @@ import { ShadowBaker } from './shadowBake.js';
 import { treeBlock, treeTile } from '../life/treeBlock.js';
 import { landShadow, tileGrid } from '../life/treeLandShade.js';
 import { rockBlock, rockVis } from '../rocks/rockBlock.js';
+import { grassJob } from '../life/grassSample.js';
+import { flowerTable } from '../life/grassRules.js';
 
-let hs = null, builder = null, baker = null;
+let hs = null, builder = null, baker = null, flowers = null;
 
 self.onmessage = (ev) => {
   const m = ev.data;
@@ -16,6 +18,7 @@ self.onmessage = (ev) => {
       hs = createHeightSource(m.world, rasters);
       baker = new ShadowBaker(hs, m.cfg, m.world);
       builder = new ChunkBuilder(hs, m.cfg, baker);
+      flowers = flowerTable(m.world.life?.flowers, m.world.life?.trees?.line || null);
       self.postMessage({ type: 'ready' });
     } else if (m.type === 'ring') {
       // (no reply: jobs sent after this message are built with the new ring)
@@ -60,6 +63,11 @@ self.onmessage = (ev) => {
     } else if (m.type === 'air') {
       const map = baker.bakeAir(m.center, m.east, m.north, m.extent, m.n, m.sun);
       self.postMessage({ type: 'air', id: m.id, map }, [map.buffer]);
+    } else if (m.type === 'grass') {
+      // Places of the grass's tables a power's deformation reached, by the page's own rule (life/grass.js,
+      // _askWorkers): four numbers and a flora a place.
+      const t0 = performance.now(), r = grassJob(hs, flowers, m);
+      self.postMessage({ type: 'grass', id: m.id, data: r.data, flora: r.flora, ms: performance.now() - t0 }, [r.data, r.flora]);
     } else if (m.type === 'points') {
       const vis = baker.bakePoints(m.points, m.sun, m.sunHalf, m.minWL || 0.5);
       self.postMessage({ type: 'points', id: m.id, vis }, [vis.buffer]);

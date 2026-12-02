@@ -4,7 +4,7 @@
 // part (perf/profile.js) for the frames after it against the frames before. The page's own work is
 // fair on any machine (it is JavaScript); the drawing is software WebGL here and is not judged.
 //   node scripts/cast-cpu.mjs --distdir <frozen build> [--casts "fire.3,gravity.2"] [--settle 90] [--after 12]
-//        [--size 880x412] [--dsf 0.5] [--query ..] [--cpu [--steady 12]]
+//        [--size 880x412] [--dsf 0.5] [--query ..] [--cpu [--steady 12] [--alloc 30]]
 // --cpu: the browser's own sampling profiler over each cast and the frames after it: the functions the
 // time went to (self time, with the calls that led there). Run it without --distdir (the dev server:
 // the source's own names; a build's are cut short).
@@ -54,7 +54,8 @@ const parts = (rs) => {
   const a = rs[0].tot, b = rs[rs.length - 1].tot, n = rs.length - 1;
   return names.map((nm, i) => [nm, (b[i] - a[i]) / n]).filter((p) => p[1] >= 0.3).sort((x, y) => y[1] - x[1]).map((p) => `${p[0]} ${p[1].toFixed(1)}`).join(' · ');
 };
-console.log(`haven, ${W} x ${H} x ${opt('dsf', '0.5')}, settled ${settle} s, frame ${await frameNow()}`);
+const near = await page.evaluate(() => { const a = window.__app, p = a.rig.pos; try { return a.trees.treesIn({ at: [p.x, p.y, p.z], r: 150 }, [], { max: 4096 }).length; } catch (e) { return String(e); } });
+console.log(`haven, ${W} x ${H} x ${opt('dsf', '0.5')}, settled ${settle} s, frame ${await frameNow()}; ${near} trees within 150 m`);
 for (const spec of casts) {
   const [pid, n] = spec.split('.');
   await waitFrames(before + 1);
@@ -68,10 +69,10 @@ for (const spec of casts) {
   await waitFrames(after + 1);
   const post = await rows(r.f, r.f + after + 1);
   if (cdp) { const { profile } = await cdp.send('Profiler.stop'); console.log(hot(profile)); }
-  const st = await page.evaluate(() => { const p = window.__app.powers; return { particles: p.particles.alive, debris: p.debris.count || 0, deforms: p.scars.deforms.length, marks: p.scars.marks.length, gov: window.__app.governor.offIds.length, ms: p.ms ? Object.entries(p.ms).filter((e) => e[1] >= 0.1).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ') : '' }; });
+  const st = await page.evaluate(() => { const a = window.__app, p = a.powers; return { calls: a.stats?.calls ?? 0, tris: a.stats?.triangles ?? 0, felled: a.trees?.debris?.count ?? 0, particles: p.particles.alive, debris: p.debris.count || 0, deforms: p.scars.deforms.length, marks: p.scars.marks.length, gov: a.governor.offIds.length, ms: p.ms ? Object.entries(p.ms).filter((e) => e[1] >= 0.1).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ') : '' }; });
   const preMs = pre.slice(1).map((x) => x.ms), postMs = post.map((x) => x.ms);
   const mean = (v) => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0);
-  console.log(`${spec} ${r.name || 'NONE'}: the cast itself ${r.ms.toFixed(1)} ms; own work a frame before ${mean(preMs).toFixed(1)} ms, after ${mean(postMs).toFixed(1)} ms (most ${Math.max(0, ...postMs).toFixed(0)}; frames: ${postMs.map((x) => x.toFixed(0)).join(' ')}); patches built ${post.length ? post[post.length - 1].built - (pre[0]?.built ?? 0) : '?'}; ${st.particles} particles, ${st.debris} thrown, ${st.deforms} deforms, ${st.marks} marks`);
+  console.log(`${spec} ${r.name || 'NONE'}: the cast itself ${r.ms.toFixed(1)} ms; own work a frame before ${mean(preMs).toFixed(1)} ms, after ${mean(postMs).toFixed(1)} ms (most ${Math.max(0, ...postMs).toFixed(0)}; frames: ${postMs.map((x) => x.toFixed(0)).join(' ')}); patches built ${post.length ? post[post.length - 1].built - (pre[0]?.built ?? 0) : '?'}; ${st.particles} particles, ${st.debris} thrown, ${st.felled} trees lying, ${st.deforms} deforms, ${st.marks} marks; ${st.calls} draw calls, ${(st.tris / 1e6).toFixed(2)}M triangles`);
   console.log(`        before: ${parts(pre)}\n        after:  ${parts(post)}${st.ms ? `\n        the powers' own parts (ms a frame): ${st.ms}` : ''}`);
 }
 // --steady <frames>: after the casts, the profiler over so many frames with nothing new cast (what the
@@ -86,6 +87,29 @@ if (steady && cdp) {
   const rs = await rows(f0, f0 + steady);
   console.log(`steady, ${rs.length} frames: own work ${(rs.reduce((x, r) => x + r.ms, 0) / Math.max(1, rs.length)).toFixed(1)} ms a frame; ${parts(rs)}`);
   console.log(hot(profile));
+}
+// --alloc <frames>: what the page allocates a frame with nothing new cast (the garbage collector's work
+// comes from it): the heap's sampling profiler, bytes by the function that allocated them
+const alloc = +opt('alloc', 0);
+if (alloc && cdp) {
+  await cdp.send('HeapProfiler.enable');
+  await waitFrames(2);
+  await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+  await waitFrames(alloc);
+  const { profile } = await cdp.send('HeapProfiler.stopSampling');
+  const by = new Map();
+  const walk = (n, chain) => {
+    const cf = n.callFrame, name = `${cf.functionName || '(anon)'} ${(cf.url || '').split('/').slice(-2).join('/').replace(/\?.*$/, '')}:${cf.lineNumber + 1}`;
+    if (n.selfSize) { const e = by.get(name) || { b: 0, from: new Map() }; e.b += n.selfSize; const c = chain.slice(-3).join(' < '); e.from.set(c, (e.from.get(c) || 0) + n.selfSize); by.set(name, e); }
+    for (const k of n.children || []) walk(k, chain.concat(name.replace(/ .*:/, ':')));
+  };
+  walk(profile.head, []);
+  const total = [...by.values()].reduce((x, e) => x + e.b, 0);
+  console.log(`allocated over ${alloc} frames: ${(total / 1e6).toFixed(1)} MB (${(total / alloc / 1e3).toFixed(0)} kB a frame); by function:`);
+  for (const [k, e] of [...by].sort((a, b) => b[1].b - a[1].b).slice(0, 16)) {
+    const top = [...e.from].sort((a, b) => b[1] - a[1])[0];
+    console.log(`  ${(e.b / alloc / 1e3).toFixed(1)} kB a frame  ${k}   (from ${top ? top[0] : '?'})`);
+  }
 }
 if (problems.length) console.log('problems:', problems.slice(0, 5).join(' | '));
 await close();
