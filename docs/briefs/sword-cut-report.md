@@ -118,10 +118,53 @@ the strike; every cloud cut closes within its life (stepped in the sky's own lis
 the JS; its signed distance never overshoots. `sword-water-test` (new). Deform, damage map, sky tests
 pass.
 
+## The owner's later words (2026-12-02, through the main session)
+
+"the cutting should be a bar that expands in width till I choose to stop no limit but more precision as
+well and it should cut even trunks down further if I want":
+- Sword Qi's band widens for as long as it is held, with no cap: 40 m, then 500 m more quickly over the
+  first second or so, then 300 m a second (720 m at 1 s, 1 040 m at full charge, 1 740 m at 4 s;
+  `powerDefs` `spanGrow`, `spanHeld`). Its range and shave still come from the charge.
+- Its middle line runs from the aim point along the view's own way over the ground (on the screen,
+  straight up from the reticle; it was the hand's line to the aim point, off by the hand's place).
+- Its height over the aim point: 2 m by default; the mouse wheel while charging (x1.35 a step, down
+  lowers) or the finger dragged up or down on the held button (x16 at the full drag), 0.12 m to 32 m
+  (`cutAt`, `cutHeld`). The stumps are that tall.
+- The reticle's text says "N m wide · h m up"; letting go casts exactly the marker's numbers
+  (`Powers._sizeOf`, checked in `powers-controls-test`). The marker is built again only when its start
+  moves 0.3 m (or 0.2 % of its distance) or its width or height by 1 %: steady while the aim is.
+- The marker (the main session's note): a faint band at the blade's height, brighter near its start,
+  seen through the canopy it passes under; bright edges; solid where the ground rises through it. The
+  same two draw calls (`MARK_POINTS` 160 to 256).
+- Myriad Swords, the Cleave and the Domain are as before: their sizes stop at full charge.
+
 ## Pictures (`docs/shots/sword/`)
 
-- `qi_marker_before_after.png`: Sword Qi charging at 0.6 over the wood (`castcharge=1`, new: the marker of
-  a charge in a picture).
+Small (880 x 412 at 0.6), from frozen builds of b6dbc50 (before) and of this branch, at the wood300
+bookmark's hour, `hero=1`.
+- `qi_marker_before_after.png`: Sword Qi charging at 0.6 over the wood (`castcharge=1`, new: a charge's
+  marker in a picture). Before: a strip on the ground from under the flier; after: the sweep from the aim
+  point (its edges and middle). `qi_marker_band.png`: the band version.
+- `qi_side_before_after.png`: a qi at 0.6 aimed 50 degrees to the right, 1.2 s on: the sweep shaves the
+  rising wood level, its walls standing. Alike from 400 m; the stumps are too small to see from there.
+- `cleave_400m_before_after.png` and `cleave_close_before_after.png`: the Cleave at 0.6, 6 s on, from about
+  400 m and about 150 m up. Before, the wood was bared to twice the canyon's width; after, it stands to the
+  canyon's lips and the walls darken down to the floor.
+- `cloud_cut_0_20_60_120s.png` (and `cloud_along_*s.png` whole): the Cleave at full charge from 2.6 km,
+  looking along its line: at 20 s a clean gap through the high cloud and a notch in the bank, narrower at
+  60 s, gone by 120 s.
 
 ## Not done
 
+- The canyon's walls: their texture streaks down them (the ground's detail laid from above, stretched on
+  near-vertical faces) instead of showing level strata; the strata bands by height are there but weak
+  against it. Wants the detail laid across steep faces (a third projection) in the ground's shader,
+  which is at 15 of 16 textures.
+- No picture of a cut from land into the sea filling: two views meant for it aimed out over the sea (the
+  coast near 62.5 S bends nearer than scouted). The rule is checked in Node (`sword-water-test`).
+- Side-on cloud pictures: the cut aimed 70 degrees aside ran out of the frame; the series along the line
+  is the one kept.
+- The trees the qi will cut are not marked on their trunks in the marker (it would need the trees' list
+  each time the marker is built).
+- "Lifted a little": the cloud pushed aside is denser beside the cut but not raised.
+- The full-size (1.25) set: not taken (each small picture took 15 to 30 minutes here).
