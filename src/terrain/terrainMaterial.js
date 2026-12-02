@@ -1096,7 +1096,9 @@ void main() {
       // (the floor near the wall of crowns sees less sky, all round: a dark fringe some 15 to 25 m
       // wide inside the rim, so that a glade is cut into the wood and not laid on it. Second
       // critic, 2026-12-02: "flat tan stencils pasted onto the canopy, no rim shade")
-      ao *= mix(1.0, mix(0.55, 1.0, glDeep), glade);
+      // (on the colour, not the sky's light alone: a glade lies in the Sun, and a fringe of less
+      // sky was invisible from 1 km. A painted edge: the meadow's colour deepened toward the rim)
+      albedo *= mix(1.0, mix(0.6, 1.0, glDeep), glade);
       // (and the rim on the side away from the Sun lies in the crowns' shadow: the glade's rule
       // asked again a shadow's length toward the Sun, where the trees that cast it stand. A
       // glade was a flat ochre coin in the wood: docs/briefs/from-above-3-wood-critic.md, 1)
