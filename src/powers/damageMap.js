@@ -152,6 +152,7 @@ const REPLANE_HARD = 60000;     // m: ... and put in force by this far at the la
 // time with the marks of big casts alive was cooling heat, redrawn twice a second: once now, scars.js.)
 const BUDGET_MS = 1.5;          // ms a frame for drawing (the governor's step power-ground: THIN_MS)
 const THIN_MS = 0.6;
+const SPARE_MAX = 6;            // ms a frame at most taken of the frame's time to spare (DamageMap.spareMs)
 const GRID_CAP = 1 << 16;       // heights kept a window (cleared whole when full)
 const STAGE_MS = 0.5;           // ms a frame at the least for making a new plane's wide window (_stageSome)
 const UP_OFF = 64;              // tiles of the fine window uploaded a frame while it is out of use (512 kB)
@@ -246,6 +247,7 @@ export class DamageMap {
     // (and a third, kept the wide window's twin: where the wide window is made for a new plane, _stageBegin)
     this.spare = new Window(DAMAGE.WIDE, 0, WIN); this.stage = null;
     this.budget = BUDGET_MS;
+    this.spareMs = 0;                // ms of the frame's own time to spare, as the app finds it (Powers hands it over)
     this.out = false;
     this.tex = null; this.glTex = null;
     this.cam = [0, 0, 0];             // (the traveller as last told: the wide window's fade in sample)
@@ -301,7 +303,9 @@ export class DamageMap {
     let drawn = 0;
     this.stats.filled = 0; this.stats.staged = 0;
     if (!running) {
-      const budget = shotMode ? Infinity : this.budget;
+      // (and the frame's own time to spare on top, app.js spareMs: after a cut a few thousand tiles are
+      // dirty, and at the budget alone the trees cut stood for seconds; none under the governor's step)
+      const budget = shotMode ? Infinity : this.budget + (this.budget === THIN_MS ? 0 : Math.min(SPARE_MAX, this.spareMs || 0));
       if (fine.nFill) this._fillPending(budget, t0);
       if (fine.nDirty + this.wins[1].nDirty > 0) { this._prepare(clock); drawn = this._draw(cam, budget, t0); }
       if (this.stage) {
