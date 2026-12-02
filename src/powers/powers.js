@@ -430,6 +430,7 @@ export class Powers {
     this.damage.update(rig, this.clock, this.app.shotMode); took('damage');
     const ds = this.damage.stats || {};
     L['damage: drawn'] = ds.msDraw || 0; L['damage: handed over'] = ds.msUp || 0; L['damage: tiles set up'] = ds.msSetup || 0; L['damage: tiles ordered'] = ds.msOrder || 0;
+    L['damage: rows'] = ds.msRows || 0; L['damage: longest rows'] = ds.rowsMax || 0; L['damage: filled from wide'] = ds.msFill || 0; L['damage: marks made ready'] = ds.msPrep || 0; L['damage: staged'] = ds.msStage || 0; L['damage: tiles whole'] = ds.msWhole || 0;
     this.lights.update(dt, cam, this.clock, this.app.shotMode); took('lights');
     this.particles.update(dt, rig, this.clock); took('particles');
     this.fx.update(dt, rig, this.clock); took('fx');
