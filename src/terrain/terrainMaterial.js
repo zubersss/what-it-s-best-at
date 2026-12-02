@@ -1289,8 +1289,10 @@ void main() {
       float kRuf = 1.0 - smoothstep(25.0, 60.0, mw);
       // (the governor's 'water' step, uWaterQ: the streaks left out, the ruffled stretches stay)
       if (kRuf > 0.0) {
-        vec3 qr = planetPos / 140.0 + wdw * (dot(planetPos, wdw) * (1.0 / 420.0 - 1.0 / 140.0));
-        ruffle = smoothstep(0.40, 0.62, flNoise(qr + vec3(5.1, 2.7, 9.3)) + 0.12 * (uWind.w - 5.0) / 5.0) * kRuf;
+        // (drawn out 700 m down the wind and cut at a narrow edge: soft-edged at 420 m they were blots like
+        // the shadows of clouds, the critic said, 2026-12-02; with a clean edge they are the wind's stretches)
+        vec3 qr = planetPos / 140.0 + wdw * (dot(planetPos, wdw) * (1.0 / 700.0 - 1.0 / 140.0));
+        ruffle = smoothstep(0.49, 0.55, flNoise(qr + vec3(5.1, 2.7, 9.3)) + 0.12 * (uWind.w - 5.0) / 5.0) * kRuf;
         float kStr = 1.0 - smoothstep(3.0, 8.0, mw);
         if (kStr > 0.0 && uWaterQ > 0.5) { vec3 qs = planetPos / 9.0 + wdw * (dot(planetPos, wdw) * (1.0 / 110.0 - 1.0 / 9.0)); ruffle = clamp(ruffle + kStr * (flNoise(qs) - 0.5) * 0.7 * (0.35 + 0.65 * ruffle), 0.0, 1.0); }
         body *= 1.0 - 0.16 * ruffle * waterAir;
