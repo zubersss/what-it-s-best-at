@@ -32,7 +32,7 @@ export const CLOUD_LOOK = Object.freeze({
   // the tower as a mass with lumps: a broad reading of the cell's noise (STORM_BULGE_K times the noise's own scale: bulges some three kilometres across)
   // says how far in from the cell's hull the cloud begins, in its edge band (0 the hull .. 1 its heart)
   STORM_BULGE_K: 0.3, STORM_BULGE0: 0.25, STORM_BULGE: 1.0, STORM_BULGE_FINE: 0.15, STORM_BULGE_SOFT: 0.1,
-  STORM_BULGE_LOOK: 600, STORM_BULGE_TURN: 5.0,   // m toward the Sun the bulges are asked again for which side of one a place is on, and how far that moves the turn
+  STORM_BULGE_LOOK: 600, STORM_BULGE_TURN: 2.0,   // m toward the Sun the bulges are asked again for which side of one a place is on, and how far that moves the turn (5.0 until 2026-12-02: the lit side was spotted with slate patches that had nothing to do with the Sun, "camouflage" to the critic)
   STORM_TURN: 0.2,          // how soft the turn from the lit side to the shade is (CELL_TURN before): a clean line
   // THE LOW CLOUD IN A STORM'S SHADOW IS OFF (0) until it has been pictured at a low Sun: built last
   // by the storm helper and never pictured, it turned a front's whole overcast slate with a bright
