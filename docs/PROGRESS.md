@@ -78,6 +78,16 @@ Haven's ground) a row costs 5 to 11 microseconds (0.36 ms at most) and frames ke
 one-offs (the first meeting with new code, collections); the browser's profile shows the software
 renderer's waits and the garbage collector in those frames. Not cut further before the phone says.
 
+Measured again with the queue (builds fc63f55 and 3fc3984, the same wood and casts; the damage map's time now
+split into rows, the longest row call, tiles whole, filled, made ready, staged): no ability's own work shows
+in the frames after a cast any more (the Cleave's strike, the Qi's stretches); own work after the second
+round of casts 16 to 20 ms against 15 to 36 before them. What stays is single calls of the damage map's row
+drawing of 8 to 13 ms (and once a tile's setup of 11.5), where a row costs microseconds in Node and the
+browser's sampling profiler gives the row code 27 ms over a dozen frames: the page's thread is off the CPU
+in those calls (this machine's four cores are shared after a cut with three terrain workers rebuilding
+patches and the software renderer's threads). A phone has eight cores and its GPU draws. `cast-cpu`'s
+frame sums counted the damage map's shares twice: fixed (80a27e0).
+
 Known: `damage-map-test` 4c (a strip 28 km long flown along at 1 800 m/s until the map's plane is moved)
 draws within the real clock's budget, and fails when the machine is shared with a browser run (places
 600 m behind read blank for some frames after the move); alone it passes (three of three). A real
