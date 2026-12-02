@@ -1215,7 +1215,7 @@ void main() {
   float waterAir = landAir, waterFar = waterAir * smoothstep(1500.0, 6000.0, dist);
   // (a river is water from bank to bank: a brook a hand deep was half ground colour)
   float water = uSea.x > 0.5 ? smoothstep(0.02, mix(0.22, 0.06, river) + 1.3 * waterFar, waterDepth) : 0.0;
-  float foam = 0.0, waveRough = 0.0, inlandW = 0.0, ruffle = 0.0, glitter = 0.0;
+  float foam = 0.0, waveRough = 0.0, inlandW = 0.0, ruffle = 0.0, glitter = 0.0, crestS = 0.0;
   if (water > 0.0) {
     // waves: the long ones as slopes (the surface itself rises with them near the
     // traveller, see the vertex shader), ripples from the detail texture on top
@@ -1296,6 +1296,17 @@ void main() {
         float kStr = 1.0 - smoothstep(3.0, 8.0, mw);
         if (kStr > 0.0 && uWaterQ > 0.5) { vec3 qs = planetPos / 9.0 + wdw * (dot(planetPos, wdw) * (1.0 / 110.0 - 1.0 / 9.0)); ruffle = clamp(ruffle + kStr * (flNoise(qs) - 0.5) * 0.7 * (0.35 + 0.65 * ruffle), 0.0, 1.0); }
         body *= 1.0 - 0.16 * ruffle * waterAir;
+        // (the waves from the air: crests across the wind, 20 and 55 m apart, their lines bent by
+        // a noise of the place and broken into strokes, each catching the horizon's sky; a set gone
+        // where its spacing is under some four pixels. Without them a lake from 400 m was one flat
+        // blue, "no wave pattern you could read from height". Fixed to the water, as the
+        // stretches are. With the governor's 'water' step: none)
+        if (uWaterQ > 0.5) {
+          float wn = flNoise(planetPos / 45.0 + vec3(2.3, 8.1, 0.7)), dn = flNoise(planetPos / 18.0 + vec3(7.7, 1.1, 3.9)), aw = dot(planetPos, wdw);
+          float kS1 = 1.0 - smoothstep(20.0 / 7.0, 20.0 / 3.5, mw), kS2 = 1.0 - smoothstep(55.0 / 7.0, 55.0 / 3.5, mw);
+          if (kS1 > 0.0) crestS = kS1 * smoothstep(0.80, 0.95, sin(6.2831853 * aw / 20.0 + 5.0 * wn)) * smoothstep(0.42, 0.58, dn);
+          if (kS2 > 0.0) crestS = max(crestS, kS2 * smoothstep(0.80, 0.95, sin(6.2831853 * aw / 55.0 + 5.0 * wn + 2.1)) * smoothstep(0.42, 0.58, 1.0 - dn));
+        }
       }
       // (the Sun's glitter: the lace already read for the foam and the ripples' third channel,
       // as points of light; four scales of the detail tile with no common period under the
@@ -1448,7 +1459,7 @@ void main() {
       vec3 zen = (skyWide ? skyLight(up, up, skyThereP) : vSkyUp.xyz) / (PI * uSkyBoost);
       float opq = 1.0 - vHazeT.g;
       vec3 hor = mix(zen * 1.6, vHazeL / max(opq, 0.02), smoothstep(0.02, 0.12, opq));
-      vec3 skyAir = mix(hor, zen * 0.8, smoothstep(0.0, 0.55, sinE)) * max(fair, 0.06) * (1.0 - 0.45 * ruffle);
+      vec3 skyAir = (mix(hor, zen * 0.8, smoothstep(0.0, 0.55, sinE)) * (1.0 - 0.45 * ruffle) + hor * 1.2 * crestS) * max(fair, 0.06);
       skyIn = mix(skyIn, skyAir, waterAir);
       vec3 Hf = normalize(uSunDir + V);
       float ra = 0.085 + 0.012 * min(uWind.w, 12.0) * (1.0 - 0.5 * inlandW), a2f = ra * ra, nhf = max(dot(up, Hf), 0.0), ddf = nhf * nhf * (a2f - 1.0) + 1.0;
