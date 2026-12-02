@@ -248,6 +248,7 @@ export class DamageMap {
     this.spare = new Window(DAMAGE.WIDE, 0, WIN); this.stage = null;
     this.budget = BUDGET_MS;
     this.spareMs = 0;                // ms of the frame's own time to spare, as the app finds it (Powers hands it over)
+    this._asked = 0;                 // heights asked of the ground so far (_node), counted
     this.out = false;
     this.tex = null; this.glTex = null;
     this.cam = [0, 0, 0];             // (the traveller as last told: the wide window's fade in sample)
@@ -301,7 +302,7 @@ export class DamageMap {
     for (const d of dirt) { if (d.all) { this._allDirty(); if (this.stage) { this.spare.fill.fill(1); this.spare.nFill = NT; } } else this._dirtyBox(d.at, d.r); }
     const t0 = performance.now();
     let drawn = 0;
-    this.stats.filled = 0; this.stats.staged = 0;
+    this.stats.filled = 0; this.stats.staged = 0; this.stats.msSetup = 0; this.stats.msOrder = 0;
     if (!running) {
       // (and the frame's own time to spare on top, app.js spareMs: after a cut a few thousand tiles are
       // dirty, and at the budget alone the trees cut stood for seconds; none under the governor's step,
@@ -689,7 +690,7 @@ export class DamageMap {
     let i = w.gmap.get(key);
     if (i !== undefined) return i;
     if (w.gn >= GRID_CAP) { w.gmap.clear(); w.gn = 0; }
-    i = w.gn++; w.gmap.set(key, i);
+    i = w.gn++; w.gmap.set(key, i); this._asked++;
     const x = gx * w.cell, y = gy * w.cell, R = this.R;
     let h = 0, wet = 0;
     if (this.hs) {
@@ -948,7 +949,7 @@ export class DamageMap {
     // the traveller has not moved half a fine tile: sorting two thousand tiles every frame was a
     // millisecond of the budget)
     const key = this._marked, moved = Math.hypot(x - this._ordX, y - this._ordY) > 0.5 * this.wins[0].tsz;
-    if (key !== this._ordKey || moved) { this._order(x, y); this._ordKey = key; this._ordX = x; this._ordY = y; this._ordAt = 0; }
+    if (key !== this._ordKey || moved) { const to = performance.now(); this._order(x, y); this._ordKey = key; this._ordX = x; this._ordY = y; this._ordAt = 0; this.stats.msOrder = performance.now() - to; }
     let n = 0;
     this._t0 = t0; this._budget = budget;
     // (a tile begun in an earlier frame goes on first, unless a mark, the window or the plane changed
@@ -1000,7 +1001,10 @@ export class DamageMap {
 
   // Storage tile t of window w drawn from the marks (and no longer to be filled from the wide window).
   _drawTile(w, t) {
-    if (w.fill[t]) { w.fill[t] = 0; w.nFill--; }
+    // (a tile of the fine window still to be filled from the wide one is filled now: its drawing may be
+    // left for the next frame (its ground's heights, its rows), and until then it is read as the wide
+    // window had it, never blank)
+    if (w.fill[t]) { if (w === this.wins[0]) this._fillFromWide(t); w.fill[t] = 0; w.nFill--; }
     // (sx, sy: where its bytes are kept; the place it stands for is its window tile's)
     const sx = t % TW, sy = (t / TW) | 0, step = w.step, R = this.R;
     const x0 = w.cx - w.span / 2 + w.tx(t) * TILE * step, y0 = w.cy - w.span / 2 + w.ty(t) * TILE * step;
@@ -1014,11 +1018,16 @@ export class DamageMap {
     }
     // the tile's ground: its grid's nodes (GRIDC texels a cell)
     const g0x = Math.round(x0 / w.cell), g0y = Math.round(y0 / w.cell);
-    const gz = this._gz, gh = this._gh, gw = this._gw;
+    const gz = this._gz, gh = this._gh, gw = this._gw, ts = performance.now();
     for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+      const asked = this._asked;
       const ni = this._node(w, g0x + i, g0y + j), k = j * GN + i;
       gz[k] = w.gz[ni]; gh[k] = w.gh[ni]; gw[k] = w.gw[ni];
+      // (a height newly asked of the ground and the frame's budget spent: the tile is begun again next
+      // frame, the heights asked so far kept (_node), so none is asked twice)
+      if (this._asked !== asked && this._t0 != null && performance.now() - this._t0 > this._budget && j * GN + i < GN * GN - 1) { this.stats.msSetup += performance.now() - ts; return false; }
     }
+    this.stats.msSetup += performance.now() - ts;
     // the tile's ground as a cap round its middle; the marks that reach it
     const c = GN >> 1, cx = x0 + TILE * step / 2, cy = y0 + TILE * step / 2, cz = R + gz[c * GN + c];
     const cl = Math.hypot(cx, cy, cz), mx = cx / cl, my = cy / cl, mz = cz / cl;

@@ -398,7 +398,8 @@ export class Powers {
     this.scars.update(this.clock); took('scars');
     this.damage.spareMs = this.app.spareMs || 0;
     this.damage.update(rig, this.clock, this.app.shotMode); took('damage');
-    L['damage: drawn'] = this.damage.stats.msDraw || 0; L['damage: handed over'] = this.damage.stats.msUp || 0;
+    const ds = this.damage.stats;
+    L['damage: drawn'] = ds.msDraw || 0; L['damage: handed over'] = ds.msUp || 0; L['damage: tiles set up'] = ds.msSetup || 0; L['damage: tiles ordered'] = ds.msOrder || 0;
     this.lights.update(dt, cam, this.clock, this.app.shotMode); took('lights');
     this.particles.update(dt, rig, this.clock); took('particles');
     this.fx.update(dt, rig, this.clock); took('fx');
