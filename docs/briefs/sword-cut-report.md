@@ -123,7 +123,8 @@ and its inside gone, its clouds cut over the line alone under the sword's top; n
 the strike; every cloud cut closes within its life (stepped in the sky's own list). `power-sky-test`
 (extended): a fresh cut pushes the cloud aside; a cut closes in pockets; its waves in the GLSL as in
 the JS; its signed distance never overshoots. `sword-water-test` (new). Deform, damage map, sky tests
-pass.
+pass. `./scripts/all-node-checks.sh`: failed none. `npm run smoke -- --dist --dsf 0.5 --limit 7000` (a build of
+this branch): passed, every shader within a phone's limits, none failed to compile.
 
 ## The owner's later words (2026-12-02, through the main session)
 
