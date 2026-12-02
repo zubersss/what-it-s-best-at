@@ -67,3 +67,9 @@ under it, one record a frame. Memory: some 110 KB for a full-length cleave's pro
 
 A 'dry' record changes no height yet sends shadows down-Sun to be baked again; when the 512-record limit drops a cut
 its dry records stay; a refinement does not take back dry records when finer water shows the river elsewhere.
+
+## Checks run
+
+On top of the main branch with parts A and B merged (bf5ab7d): `./scripts/build-check.sh` and every Node check pass
+except one line of `heap-hull-test` ("a bent sheet's distance moves smoothly with the eye"), which fails on the main
+branch too, for a reason in the clouds outside this part (the main session's note: the clouds helper is on it).
