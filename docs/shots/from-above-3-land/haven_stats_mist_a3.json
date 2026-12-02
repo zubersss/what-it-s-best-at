@@ -1,0 +1,31 @@
+{
+  "mist": {
+    "weather": "wind 3 m/s, rain 0.0 mm/h, snow 0.0, -1 C, sun 0.69, sky 0.94, top 2538 m",
+    "trees": "11 (0k triangles)",
+    "farTrees": "11765 standing (19575 handed to the GPU)",
+    "farRocks": "0 in view of 9406 all round, in 29 tiles (0 draw calls, 0k triangles; 12940 handed to the GPU)",
+    "water": "z2: 104 rivers, 499 m3/s (no inflow); z5: 24 rivers, 75 m3/s; z8: 10 rivers, 3 m3/s",
+    "stale": 0,
+    "tilesBusy": false,
+    "refreshQ": 0,
+    "rings": 3,
+    "tileFails": 0,
+    "busyW": 0,
+    "calls": 122,
+    "triangles": 1164403,
+    "chunks": 78,
+    "loaded": 238,
+    "visited": 238,
+    "wanted": 0,
+    "lodScale": 1,
+    "avgBuildMs": 35.6,
+    "exposure": 9.665,
+    "surface": [
+      0.707,
+      0.259
+    ],
+    "frame": 148,
+    "wait": "",
+    "sky": "low wind 2.6 m/s toward 106 deg; field (model): base 1851 m, top 2538 m, rain 0.0 mm/h, storm 0.00, overcast 0.43, wind 2.9 m/s, cell -1, 0 cells in reach"
+  }
+}

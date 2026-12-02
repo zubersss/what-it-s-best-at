@@ -198,10 +198,13 @@ void froxelHaze(float dk, float pathA, float pathB, vec2 uvIn, float cosT, out v
 // by how steeply it looks down at the place it ends (rd: its direction, up: the vertical
 // there). From 100 m to 3 km up the air lay over the ground below as fully as over the
 // horizon, an even veil "as if under murky water". Nothing on foot (uAloft is 0 there),
-// and blended in by height.
+// and blended in by height. (Spared from 6 degrees down, not 2: from 3 km up a plain 10 km off,
+// 17 degrees down, kept a little under half its haze, and the land stayed a saturated green nearly
+// to the horizon and then turned milky in one band, "the distance doesn't fade in steps", the
+// critic said, 2026-12-02. Straight below it is as it was.)
 float hazeAloft(vec3 rd, vec3 up) {
   if (uAloft <= 0.0) return 1.0;
-  return 1.0 - uAloft * smoothstep(0.04, 0.5, -dot(rd, up));
+  return 1.0 - uAloft * smoothstep(0.1, 0.55, -dot(rd, up));
 }
 // THE FAR LAND FROM THE AIR: the air's own light over a long path. The physical air of the
 // look is a slate blue-grey however much of it there is: from 1 km up a sunlit plain went from

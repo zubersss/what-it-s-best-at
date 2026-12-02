@@ -226,5 +226,53 @@
     "changed": 36.2,
     "flicker": 8.795,
     "worst": 112
+  },
+  {
+    "move": "haven_mist_shore",
+    "pass": "settled",
+    "station": 0,
+    "changed": 6.57,
+    "flicker": 0.654,
+    "worst": 110
+  },
+  {
+    "move": "haven_mist_shore",
+    "pass": "settled",
+    "station": 1,
+    "changed": 4.6,
+    "flicker": 0.534,
+    "worst": 112
+  },
+  {
+    "move": "haven_land_mtn",
+    "pass": "settled",
+    "station": 0,
+    "changed": 0.04,
+    "flicker": 0.001,
+    "worst": 79
+  },
+  {
+    "move": "haven_land_mtn",
+    "pass": "settled",
+    "station": 1,
+    "changed": 0.04,
+    "flicker": 0.002,
+    "worst": 71
+  },
+  {
+    "move": "haven_land_lake",
+    "pass": "settled",
+    "station": 0,
+    "changed": 0.75,
+    "flicker": 0.028,
+    "worst": 98
+  },
+  {
+    "move": "haven_land_lake",
+    "pass": "settled",
+    "station": 1,
+    "changed": 1.03,
+    "flicker": 0.043,
+    "worst": 101
   }
 ]
