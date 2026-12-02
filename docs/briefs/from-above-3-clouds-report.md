@@ -69,6 +69,12 @@ sheets where 7 are now laid: its tally follows `HULL.NEAR` now.
 | 1 km up, a heap's base overhead (`shot=air1k`) | `haven_air1k_air1k_before.png` | `air1k_after2.png` |
 | the storm side on from 6 km (`shot=stormSide`) | `haven_stormSide_stormSide_before.png` | `stormSide_after2.png` |
 | the storm from 30 km (`shot=storm`) | `haven_storm_storm_before.png` | `storm_after2.png` |
+| the opening hour from 3 km (`ledge&alt=4513&pitch=-15&heading=60`) | `haven_ledge_dawn3k_before.png` | `dawn3k_final.png` |
+| every saving on (`air3k&debug=floor`) | `haven_air3k_air3k_floor_before.png` | `air3k_floor_after.png` |
+
+The last pictures, of the merged build (931df60 and this work): `air3k_final.png`, `storm_final.png`,
+`dawn3k_final.png` (the mid layer's patches at 0.45: the dawn's warm patches a little thinner than
+before; at 0.62 they were thinned to flecks).
 
 - **The march at a sixth**: the same outlines as at a quarter in one page load (air3k), after the
   surface's step and ramp were kept in a quarter view's pixels (with them in the sixth's own pixels
@@ -95,6 +101,11 @@ sheets where 7 are now laid: its tally follows `HULL.NEAR` now.
 
 ## Not done, and what I would do next
 
+- **Gap 5 at dawn**: the cloud at the lower left of the opening hour from 3 km is a DECK (sheets are
+  marched, never the surface: last round's report, form (b)), still the march's soft wool with a faint
+  banding. Nearer than 300 m every cloud is the march as well.
+- **The floor** (every saving on): unchanged, flat puddles: the governor's last cloud step hands the
+  layer to the far shell. Last round's proposal stands: keep the surface there, drop only the march.
 - **Gap 2, clouds and snow the same cream and lilac**: the snow is the land's (part B). From here:
   the heaps' lit tone could be held warmer than the snow's, but the two must be looked at together.
 - **Gap 3, the rest of the storm**: the anvil is a flat slate plate seen from under, its top edge
