@@ -93,8 +93,8 @@ before; at 0.62 they were thinned to flecks).
   0.17 to 0.26 % and 0.002 to 0.006 %, into a heap up to 1.29 %). Nothing moves with the eye.
 - `npm run smoke -- --no-bench`: passed; 88 shaders, the most textures in one 15 of 16, every
   shader within a phone's limits.
-- `./scripts/all-node-checks.sh`: every check passes but two: heap-hull-test's sheet-slide check
-  (below, "Not done") and `lakes`, which fails reading a corrupt Earth tile in this machine's cache
+- `./scripts/all-node-checks.sh`: every check passes but `lakes` (heap-hull-test's sheet-slide check
+  passes since d8b2cf2, below), which fails reading a corrupt Earth tile in this machine's cache
   (`Z_BUF_ERROR` in `earthTiles.mjs`), nothing of the clouds.
 - `scripts/heap-sketch.mjs --check` from 3 km, 1 km and the spires' view: no line that goes well
   into a heap is missed (on b6dbc50, 30 of 68 from 1 km).
