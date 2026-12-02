@@ -192,6 +192,14 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   input.wheel = 3; frame(1);
   frame(Math.ceil(3 / DT));
   const m = powers.markers.at(-1), w4 = m?.size?.width, h = m?.size?.cutH;
+  // (the marker's outline is built again when its width changes: at most once in three frames, each
+  // build some five hundred heights of the ground)
+  let changes = 0, closest = Infinity, lastAt = -1;
+  for (let k = 1; k < powers.markers.length; k++) {
+    const a = powers.markers[k - 1]?.size?.width, b = powers.markers[k]?.size?.width;
+    if (a != null && b != null && a !== b) { changes++; if (lastAt >= 0) closest = Math.min(closest, k - lastAt); lastAt = k; }
+  }
+  check('the qi held: the band\'s width shown changes at most once in three frames (the marker built again no oftener)', changes > 10 && closest >= 3, `${changes} changes over ${powers.markers.length} frames, the closest ${closest} frames apart`);
   check('the qi held: its band widens with no cap (1 s, 4 s)', w1 > 600 && w4 > w1 + 800 && slot(0).charge === 1, `${w1?.toFixed(0)} m, ${w4?.toFixed(0)} m`);
   check('... the wheel lowers the blade (3 steps from 2 m)', near(h, 2 / 1.35 ** 3, 1e-6), `${h}`);
   letGo('Mouse0'); frame(1);

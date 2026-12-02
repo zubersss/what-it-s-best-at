@@ -41,6 +41,7 @@ const STEP = 0.05;            // screenshot casts are run in steps of this (s)
 const MAX_DT = 0.1;           // the clock's longest step
 export const BUFFER = 0.35;   // let go this close to the end of a cool-down: cast when it ends (s)
 const SHOWN_STEP = 0.01;      // a held band's width and blade's height are shown (and cast) in steps of this share
+const SHOWN_FRAMES = 3;       // ... at most once in this many frames
 const DEG = Math.PI / 180;
 
 // mulberry32: the powers' own seeded numbers (pictures repeat)
@@ -274,8 +275,12 @@ export class Powers {
     // (a band that widens or a blade that is raised while held: shown in steps of a hundredth, and the
     // cast takes the step last shown: the marker's outline is built again at each step, fx._mark)
     if (st && (def.spanGrow || def.cutAt)) {
-      const sh = st.shown || (st.shown = { span: z.span, cutH: z.cutH });
-      if (!keep && def.spanGrow && Math.abs(Math.log(z.span / sh.span)) > SHOWN_STEP) sh.span = z.span;
+      const sh = st.shown || (st.shown = { span: z.span, cutH: z.cutH, at: -1e9 });
+      // (the band's widening at most every SHOWN_FRAMES frames: each step builds the marker's outline
+      // again, some five hundred heights of the ground, and a band widening by a hundredth a frame did it
+      // every frame. The blade's height follows the player's own steps at once)
+      const due = !keep && this.frame - sh.at >= SHOWN_FRAMES;
+      if (due && def.spanGrow && Math.abs(Math.log(z.span / sh.span)) > SHOWN_STEP) { sh.span = z.span; sh.at = this.frame; }
       if (!keep && def.cutAt && Math.abs(Math.log(z.cutH / sh.cutH)) > SHOWN_STEP) sh.cutH = z.cutH;
       if (def.spanGrow) z.span = sh.span;
       if (def.cutAt) z.cutH = sh.cutH;
