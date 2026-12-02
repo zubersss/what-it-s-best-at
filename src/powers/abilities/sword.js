@@ -356,6 +356,8 @@ const CL_GONE = 0.85;         // share of the half-width inside which what stand
 const CL_LIP = 8;             // m beyond the canyon's edge where what stands is cut at ...
 const CL_STUMP = 1.2;         // ... this height (m): stumps on the brink
 const CL_SKY_PIECE = 20000;   // m: a line longer than this is cut in the clouds as two boxes
+const CL_COVER = 8;           // s after the fall: the dust covers a stretch still being built at most this long ...
+const CL_COVER_LEN = 3000;    // ... m of it from the start (what is seen)
 const CL_FILL = 40;           // m/s: the water coming into a cut joined to it runs along it at least this fast ...
 const CL_FILL_MAX = 25;       // ... and fills the longest reach within this many seconds
 class Cleave extends SwordAbility {
@@ -449,6 +451,16 @@ class Cleave extends SwordAbility {
         }
       }
     }
+    // (while the ground it cut is still being built again for the picture, the blade's own dust hangs over
+    // the near stretch of the line: never a glimpse of the old ground through the strike, at most CL_COVER s;
+    // not in screenshot mode, where the picture waits for the ground)
+    const busy = this._fell && !ctx.shot && ctx.terrain?.deformBusy && t > T2 + CL_SPLIT + CL_RUN && t < T2 + CL_COVER;
+    if (busy && t >= (this.coverAt || 0)) {
+      this.coverAt = t + 0.4;
+      const m1 = Math.min(this.L, CL_COVER_LEN), p0 = this.point(0), p1 = this.point(m1), up = upOf(p0);
+      ctx.particles?.burst?.({ kind: 'dust', at: p0, to: p1, shape: 'line', vel: scale(up, 6), spread: 8 + 0.05 * s.width, count: 40, size: [5, 12 + 0.12 * s.width], life: [3, 6], radius: s.width * 0.6, upward: 4 });
+    }
+    if (busy) this.lifeEnd = Math.max(this.lifeEnd, t + 0.5);
     if (t >= this.lifeEnd && !this.queue.length) { this.alive = false; this.letGo(); }
     return this.alive;
   }
