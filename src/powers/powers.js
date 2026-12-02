@@ -39,8 +39,8 @@ import { PowerBar, fmtDist } from '../ui/powerBar.js';
 
 const STEP = 0.05;            // screenshot casts are run in steps of this (s)
 const MAX_DT = 0.1;           // the clock's longest step
-export const BUFFER = 0.35;
-const SHOWN_STEP = 0.01;      // a held band's width and blade's height are shown (and cast) in steps of this share   // let go this close to the end of a cool-down: cast when it ends (s)
+export const BUFFER = 0.35;   // let go this close to the end of a cool-down: cast when it ends (s)
+const SHOWN_STEP = 0.01;      // a held band's width and blade's height are shown (and cast) in steps of this share
 const DEG = Math.PI / 180;
 
 // mulberry32: the powers' own seeded numbers (pictures repeat)
