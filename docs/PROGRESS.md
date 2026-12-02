@@ -9,7 +9,18 @@ changes behaviour.
 ### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
 
 **Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
-cut a wood down now. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+cut a wood down now.
+
+**Since** (05:30 UTC): the cut helper reported done (CUT-DONE, merged 885a729) and the clouds helper
+(ABOVE-DONE clouds, merged e51fbcd; its sheet-slide check fails until its fix, asked as SHEET-DONE). Three
+cold reviewers read the cut's code and the speed work: 20 findings, every one with a replay
+(`docs/briefs/sword-cut-review.md`, `scripts/review/sword-cut/`): a Qi cast from the air dug a pit past
+the aim point; every cut reached round past its ends (behind the player); on the phone the height set by
+the drag was dropped at let-go; a flooded canyon had a hole over a wide river; and more. The speed work's
+four were fixed here at once. The rest is with three sessions: A, the surfaces and controls (fresh,
+`session_01XG1DZ7ACEDsouebD4SdQ5i`, `ccr-aa39490a-cut-fix-a`); B, the cut in the clouds (the cut's
+builder); C, the ground and water (fresh, `session_01XG1DZ3drms2DzDsCUXFJRe`, `ccr-aa39490a-cut-fix-c`).
+Nothing of the cut ships again before their fixes are merged. The wood and land helpers work on. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
 as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
 the shapes, felled trees and the damage map's readers).
 
