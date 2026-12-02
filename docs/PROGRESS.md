@@ -42,6 +42,13 @@ changes behaviour.
   the powers' particles used it): `App.frame` hands them over after the powers' update and again
   after the grass is culled, which now happens before the picture is begun (the near camera's planes
   are worked out there instead of after the far pass; a behaviour change only in the order of work).
+- **Sent**: pull request 55, main 8d4032c, deployed 2026-12-02 00:32 UTC. Checked: build check, every
+  Node check, govsim, gl-count at the ship view before and after, the smoke test with the Mars
+  benchmark at `--dsf 0.5` (88 shaders within a phone's limits), the opening view with every saving
+  on and with none (`--dsf 0.6`). The owner was asked for the big benchmark again.
+- **Next**: its numbers: whether Haven as played is now near run C's 19 fps or better, what the
+  1.0 MP floor and the coarser march bought, whether the "unknown" 200 ms hitches went with the
+  uploads inside the picture; then the ground's shading and the near clouds' march by what it says.
 - The damage map's drawing budget is 1.5 ms again (0.6 under power-ground): at 1.0 the window's new
   plane came in late under a traveller crossing to it (damage-map-test 4c, one run in four). The
   marks that only cool, fade or rise again are still redrawn once a second.
