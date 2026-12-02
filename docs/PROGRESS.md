@@ -6,7 +6,12 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Steady after many cuts, the world back sooner (2026-12-02, after pull request 56)
+### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
+
+**Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
+cut a wood down now. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
+the shapes, felled trees and the damage map's readers).
 
 **The owner: "When I cut a bunch of things down it all starts slowing down fix that back to 30 fps
 constant even when im using abilities and also render in stuff faster after cutting and the cutting
