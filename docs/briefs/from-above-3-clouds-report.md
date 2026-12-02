@@ -79,6 +79,20 @@ sheets where 7 are now laid: its tally follows `HULL.NEAR` now.
 - **The storm**: the tower has one lit side and one shade side; the mid layer round it comes in
   patches and lanes with open blue between.
 
+## Checks (on the build with 931df60 merged in)
+
+- `npm run stability -- --dist --only haven_heaps_air,haven_heap_into` (three settled frames a step
+  apart at each station): level flight among the heaps 0.08, 0.08 and 0.16 % of the pixels change,
+  0.002 to 0.003 % flicker; into a heap 0.14, 0.09 and 0 %, flicker 0.005 % at most (last round:
+  0.17 to 0.26 % and 0.002 to 0.006 %, into a heap up to 1.29 %). Nothing moves with the eye.
+- `npm run smoke -- --no-bench`: passed; 88 shaders, the most textures in one 15 of 16, every
+  shader within a phone's limits.
+- `./scripts/all-node-checks.sh`: every check passes but two: heap-hull-test's sheet-slide check
+  (below, "Not done") and `lakes`, which fails reading a corrupt Earth tile in this machine's cache
+  (`Z_BUF_ERROR` in `earthTiles.mjs`), nothing of the clouds.
+- `scripts/heap-sketch.mjs --check` from 3 km, 1 km and the spires' view: no line that goes well
+  into a heap is missed (on b6dbc50, 30 of 68 from 1 km).
+
 ## Not done, and what I would do next
 
 - **Gap 2, clouds and snow the same cream and lilac**: the snow is the land's (part B). From here:
