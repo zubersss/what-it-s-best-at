@@ -319,8 +319,10 @@ export class DamageMap {
         if (!this.spare.nFill && (!fine.nFull || this._farFromPlane(cam, REPLANE_HARD))) { this._commit(cam); this._follow(this.wins[1], cam); this._follow(fine, cam); }
       }
     }
-    const wide = this.wins[1];
+    const wide = this.wins[1], tu = performance.now();
+    this.stats.msDraw = tu - t0;
     this.stats.uploads = this._upload(shotMode);
+    this.stats.msUp = performance.now() - tu;
     // (the fine window back in use once it is all filled and the GPU has it)
     if (fine.off && !fine.nFill && !fine.up.includes(1)) fine.off = false;
     this.stats.drawn = drawn; this.stats.ms = performance.now() - t0;
@@ -648,15 +650,34 @@ export class DamageMap {
   // are asked again, and the marks over it drawn again (a cut plane's height over the ground).
   _deformed() {
     this._defSeen = this.scars.deformSerial;
-    for (const w of this.wins) { w.gmap.clear(); w.gn = 0; }
-    for (const d of this.scars.deforms) {
+    // (the ground's heights kept under the new deformations are asked again, and only those: cleared
+    // whole at every cut, every tile drawn after it asked the ground again, a height at some 0.05 to
+    // 0.4 ms on Haven, 25 a tile, outside the drawing's budget. A deformation gone (the pool's oldest
+    // springing back, the land mended) clears them all.)
+    const list = this.scars.deforms, fresh = this._fresh || (this._fresh = []);
+    fresh.length = 0;
+    let added = 0;
+    for (const d of list) {
       if ((d.id || 0) <= this._defId) continue;
-      this._defId = Math.max(this._defId, d.id || 0);
+      this._defId = Math.max(this._defId, d.id || 0); added++;
       if (!this.planeSet || !this.wins[0].A) continue;
-      if (d.a && d.b) {
-        const at = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, (d.a[2] + d.b[2]) / 2];
-        this._dirtyBox(at, Math.hypot(d.a[0] - at[0], d.a[1] - at[1], d.a[2] - at[2]) + (d.width || d.span || 0) + 50);
-      } else if (d.at) this._dirtyBox(d.at, (d.radius || 0) * 1.3 + 50);
+      let at, r;
+      if (d.a && d.b) { at = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, (d.a[2] + d.b[2]) / 2]; r = Math.hypot(d.a[0] - at[0], d.a[1] - at[1], d.a[2] - at[2]) + (d.width || d.span || 0) + 50; }
+      else if (d.at) { at = d.at; r = (d.radius || 0) * 1.3 + 50; }
+      else continue;
+      this._dirtyBox(at, r);
+      fresh.push(at[0] * this.E[0] + at[1] * this.E[1] + at[2] * this.E[2], at[0] * this.N[0] + at[1] * this.N[1] + at[2] * this.N[2], r + 100);
+    }
+    const gone = list.length < (this._defCount ?? 0) + added || list.length === 0;
+    this._defCount = list.length;
+    for (const w of this.wins) {
+      if (gone || !this.planeSet) { w.gmap.clear(); w.gn = 0; continue; }
+      if (!fresh.length) continue;
+      for (const [key, i] of w.gmap) {
+        const x = (Math.floor(key / 65536) - 32768) * w.cell, y = (key % 65536 - 32768) * w.cell;
+        for (let k = 0; k < fresh.length; k += 3) { const dx = x - fresh[k], dy = y - fresh[k + 1], rr = fresh[k + 2] + 2 * w.cell; if (dx * dx + dy * dy < rr * rr) { w.gmap.delete(key); break; } }
+        void i;
+      }
     }
   }
 

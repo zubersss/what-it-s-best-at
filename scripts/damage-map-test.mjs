@@ -489,6 +489,28 @@ if (haven) {
   check(wrong === 0 && away > 29000, '6. on Haven\'s hills, 30 km from the plane\'s point, the map is the marks\' own answer at the ground', `${wrong} of ${n} places near the edges of a burn and a torn disc wrong; the ground ${h0.toFixed(0)} m over the datum, the plane's point ${(away / 1000).toFixed(1)} km away`);
 }
 
+// ---- 6b. a deformation under a mark: the map drawn again there on the new ground, and the ground asked
+// again only near it (cleared whole at every cut, every tile drawn after it asked the ground again)
+{
+  let dug = null, asked = 0;
+  const hs2 = { waterDepth: 0, height(x, y, z) { asked++; if (dug) { const l = Math.hypot(x, y, z), d = Math.hypot(x / l * R - dug[0] / Math.hypot(...dug) * R, y / l * R - dug[1] / Math.hypot(...dug) * R, z / l * R - dug[2] / Math.hypot(...dug) * R); if (d < 300) return 150; } return 200; } };
+  const sc = new Scars(); sc.setWorld('test'); sc.clock = 0;
+  const dm = new DamageMap(null, sc, hs2); dm.setWorld(world, hs2);
+  const rig = rigAt(0, 0), X = G(400, 0), Y = G(-1500, 900), up = X.map((c) => c / Math.hypot(...X));
+  // (a band whose blade is a plane 230 m over the datum: the cut's height there is the plane over the ground)
+  sc.mark({ shape: 'disc', at: G(0, 0), r: 2400, cutPlane: { n: up, d: R + 230 }, edge: 4 });
+  shotAt(dm, rig, 0.1);
+  const before = { x: dm.sample(X).cut, y: dm.sample(Y).cut };
+  dug = X; sc.deform({ kind: 'crater', at: X, radius: 300, depth: 50 });
+  // (and every tile drawn again with it, as the traveller's travel or another mark's change will)
+  asked = 0; dm.update(rig, 0.2, true); dm._allDirty(); dm.update(rig, 0.2, true);
+  const after = { x: dm.sample(X).cut, y: dm.sample(Y).cut }, askedAgain = asked;
+  // (and the same done as before this change would: every height asked again)
+  asked = 0; for (const w of dm.wins) { w.gmap.clear(); w.gn = 0; } dm._allDirty(); shotAt(dm, rig, 0.3); const askedAll = asked;
+  check(after.x > before.x + 30 && Math.abs(after.y - before.y) < 1 && askedAgain < 0.35 * askedAll && askedAgain > 0, '6b. a deformation under a mark: the map there on the new ground, the ground asked again only near it',
+    `the cut over the crater ${before.x.toFixed(1)} -> ${after.x.toFixed(1)} m, 1.7 km off ${before.y.toFixed(1)} -> ${after.y.toFixed(1)} m; heights asked again ${askedAgain} of ${askedAll}`);
+}
+
 // ---- 7. the budget ------------------------------------------------------------------------------------
 {
   const sc = new Scars(); sc.setWorld('test');
