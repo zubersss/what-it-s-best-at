@@ -315,6 +315,26 @@ export function canopyYear(world, day, lat, lon, year, litter = null, shares = n
   }
   return { alt0: 0, step, perDeg: TREE_YEAR.LAT_DAYS / TREE_YEAR.ALT_DAYS * 1000, lat: Math.abs(lat) };
 }
+// A closed wood's kinds by height, for the canopy's stands (life/stand.js; the ground's shader
+// works out which kind leads where from them, terrain/terrainMaterial.js uStandKinds): for the
+// same eight heights as canopyYear, the closed forest's kinds that do not flower (the flowering
+// ones stand in groves of their own), in their order, up to four: each its weight, negative for
+// a kind that drops its leaves. All nought where there is nothing to ask (a real world: its
+// regions' species; more than four kinds): the canopy then keeps its patches by the season's
+// share alone. out: 8 { x, y, z, w } (or 32 numbers).
+export function standKindsYear(world, lat, out) {
+  const flora = world.life?.flora, ld = world.life?.trees?.line;
+  const line = Math.max(200, ld ? ld.base - ld.perDeg * Math.max(0, Math.abs(lat) - (ld.from ?? 0)) : treeLine(lat)), step = line / 7;
+  for (let i = 0; i < 8; i++) {
+    const k = [0, 0, 0, 0];
+    if (flora) {
+      const kinds = floraFor(flora, CLASS.ENF, i * step / line, false).filter((e) => !SPECIES[e[0]].blossom);
+      if (kinds.length <= 4) kinds.forEach((e, j) => { k[j] = (SPECIES[e[0]].fall ? -1 : 1) * Math.max(1e-3, e[1]); });
+    }
+    if (out.length === 32) for (let j = 0; j < 4; j++) out[i * 4 + j] = k[j];
+    else out[i].set(k[0], k[1], k[2], k[3]);
+  }
+}
 // ... and the same wood seen from so far that neither a tree nor a patch of trees is a pixel:
 // what the season does to its colour as a whole (the ground's shader, uCanopyFar: beyond some
 // 19 km a wood is the land's colour map, which is painted for high summer and knows no season).

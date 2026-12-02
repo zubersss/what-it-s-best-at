@@ -15,7 +15,10 @@ export { GLADE, gladeAt };
 // A closed wood's stands (see treeBlock; its glades: life/glade.js). size, ageSize: metres to a
 // cell of the noises; lean: how strongly a kind leads in its own stand (e to this, at the
 // noise's full); age: a stand's height, give or take this share.
-export const STAND = { size: 230, lean: 5.0, ageSize: 310, age: 0.3 };
+// (the stands' own rule, which the ground's canopy asks too: life/stand.js)
+import { STAND, standLeans } from './stand.js';
+export { STAND };
+const leans = [0, 0];
 
 export const BLOCK_DEG = 0.001;
 // A block is 111 m on any world: its height in degrees on one of radius R (BLOCK_DEG is
@@ -106,7 +109,8 @@ export function treeBlock(hs, bi, bj, spacing = 7, nominal = BLOCK_DEG, salt = 4
     // through it. Two noises of the place, and each kind leans its own way between them (see
     // pickDrift). In open country the kinds are mixed tree by tree, as they were. And a stand
     // is of an age: taller here, lower there, so a wood's roof has a relief.)
-    const sa = forest ? noise3(px / STAND.size + 11.3, py / STAND.size - 7.7, pz / STAND.size + 5.9) : 0, sb = forest ? noise3(px / STAND.size - 4.1, py / STAND.size + 13.9, pz / STAND.size - 9.2) : 0;
+    if (forest) standLeans(px, py, pz, leans);
+    const sa = forest ? leans[0] : 0, sb = forest ? leans[1] : 0;
     const age = forest ? 1 + STAND.age * noise3(px / STAND.ageSize + 6.6, py / STAND.ageSize + 1.2, pz / STAND.ageSize - 8.4) : 1;
     const sp = pickDrift(flora ? floraFor(flora, cls, h / Math.max(1, line), near) : speciesFor(cls, lat, ((lon + 540) % 360) - 180, h, near), u4, drift, sa, sb), S = SPECIES[sp];
     // height: the measured canopy's, more or less, and stunted toward the tree line
