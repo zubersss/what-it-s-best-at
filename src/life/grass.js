@@ -950,7 +950,31 @@ export class Grass {
     if (t.deformBusy && this._defWait < 1.5 && !this.eager) return;
     const since = this._defSeen;
     this._defSeen = ser; this._defWait = 0; this._defPending = false;
+    this._near = this._newOnPlane(since);
     for (const k in this.tables) this.restaled += this._restale(this.tables[k], since);
+  }
+  // The deformations made since `since`, flat on the anchor's plane: [x1, y1, x2, y2, reach] each (a
+  // segment and how far round it the ground changed), for a first test of a table's blocks that asks
+  // nothing of the deformation log (the log's own test, asked of every block of the three tables, was
+  // some 3 000 asks with their trigonometry in one frame after a cut). Null: no such list (a log that
+  // has lost the records, or one record for everything): every block is asked.
+  _newOnPlane(since) {
+    const t = this.terrain, log = t.deformLog;
+    if (!Array.isArray(log) || !(since >= (t.deformLost || 0))) return null;
+    const A = this.anchor, e = this._e, n = this._n, out = [];
+    const flat = (p, o) => { const dx = p[0] - A.x, dy = p[1] - A.y, dz = p[2] - A.z; o.push(dx * e[0] + dy * e[1] + dz * e[2], dx * n[0] + dy * n[1] + dz * n[2]); };
+    for (const en of log) {
+      if (!(en.serial > since)) continue;
+      const rec = en.it?.rec;
+      if (en.all || !rec) return null;
+      const a = rec.a || rec.at || (Array.isArray(rec.pts) ? rec.pts[0] : null), b = rec.b || (Array.isArray(rec.pts) ? rec.pts[rec.pts.length - 1] : null) || a;
+      if (!a) return null;
+      flat(a, out); flat(b, out);
+      // (a 'dry' record's line may bend: its reach covers the whole of it from its ends' middle)
+      const bend = Array.isArray(rec.pts) && rec.pts.length > 2 ? Math.hypot(out[out.length - 4] - out[out.length - 2], out[out.length - 3] - out[out.length - 1]) : 0;
+      out.push((en.reach || 0) + (en.it.rmax || 0) + bend + 50);
+    }
+    return out;
   }
   // Marks the entries of table T whose ground a deformation made since `since` reaches, so that
   // fill() works them out again. Asked of the whole table first, then block by block of the
@@ -962,7 +986,7 @@ export class Grass {
     // (the whole table: a sphere round the traveller's ground as wide as the table's corners, and the ground's rise in it)
     const span = N * cell, h0 = this.anchorR - R, cam = this.shared.uGrassCam.value;
     if (!t.deformedSince(since, put(cam.x, cam.y, h0), 0.75 * span + 600)) return 0;
-    const toWorker = !this.eager && !this.debugKinds && !!t.workers;
+    const toWorker = !this.eager && !this.debugKinds && !!t.workers, near = this._near || null;
     // (the blocks reached, with their distance from the traveller: handed to the workers nearest first,
     // block by block. Every entry sorted by its own distance was 12 ms in one frame after a Domain)
     const blocks = toWorker ? (this._askBlocks || (this._askBlocks = [])) : null;
@@ -980,6 +1004,16 @@ export class Grass {
       // (a block that holds places on two sides of the table's seam is a sphere round both: more is worked out again, never less)
       const cx = (i0 + i1) * 0.5 * cell - this.origin[0], cy = (j0 + j1) * 0.5 * cell - this.origin[1];
       const r = 0.5 * Math.hypot(i1 - i0 + 1, j1 - j0 + 1) * cell + 0.5 * (hi - lo) + cell + 2;
+      // (first on the plane: a block far from every new deformation asks the log nothing)
+      if (near) {
+        let hit = false;
+        for (let k = 0; k < near.length && !hit; k += 5) {
+          const x1 = near[k], y1 = near[k + 1], dx = near[k + 2] - x1, dy = near[k + 3] - y1, l2 = dx * dx + dy * dy;
+          const f = l2 > 0 ? Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / l2)) : 0, px = cx - x1 - f * dx, py = cy - y1 - f * dy, rr = near[k + 4] + r;
+          hit = px * px + py * py < rr * rr;
+        }
+        if (!hit) continue;
+      }
       if (!t.deformedSince(since, put(cx, cy, 0.5 * (lo + hi)), r)) continue;
       // (a terrain worker works it out, off the page's frame: _askWorkers; on the page only for a
       // picture, or where there are no workers)
