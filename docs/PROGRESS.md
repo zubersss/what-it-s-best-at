@@ -78,6 +78,11 @@ Haven's ground) a row costs 5 to 11 microseconds (0.36 ms at most) and frames ke
 one-offs (the first meeting with new code, collections); the browser's profile shows the software
 renderer's waits and the garbage collector in those frames. Not cut further before the phone says.
 
+Known: `damage-map-test` 4c (a strip 28 km long flown along at 1 800 m/s until the map's plane is moved)
+draws within the real clock's budget, and fails when the machine is shared with a browser run (places
+600 m behind read blank for some frames after the move); alone it passes (three of three). A real
+traveller seldom flies that fast along a cut that long; to be given a clock of its own if it shows.
+
 ### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
 
 **Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
