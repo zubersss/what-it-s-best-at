@@ -723,6 +723,11 @@ void main() {
     vec3 t = mix(albedoRange(raw, uAlbedoRange), raw, farW);
     mapW = uAlbedoMap.w * (1.0 - smoothstep(uAlbedoFade.x, uAlbedoFade.y, abs(up.z)));
     mapTint = mix(vec3(1.0), mix(vec3(dot(t, vec3(0.3333))), t, uAlbedoChroma), mapW);
+    // THE LAND FROM THE AIR, 4: a far mountain one rock colour (airRock, render/fromAir.js): the
+    // map's patches were a camouflage cloth from 1 km, the same on the lit and the shade side.
+    // (By height over the ground, distance and slope; not on a wood's raised canopy.)
+    float kRock = smoothstep(0.0, 0.4, uAloft) * smoothstep(300.0, 900.0, length(vRel)) * smoothstep(0.03, 0.12, 1.0 - dot(N, up)) * (1.0 - vShell);
+    if (kRock > 0.0) mapTint = airRock(mapTint, kRock);
   }
   // (THE POWERS: a wood burnt or torn out stands no more. The vertex shader lowered the far canopy
   // by the same numbers; the forest floor, its litter and the shade of a wood go with it.)
@@ -1140,6 +1145,17 @@ void main() {
   // mountain's snow ends at a line, and lies on its steep faces too.
   float landAir = smoothstep(0.0, 0.4, uAloft), snowCut = landAir * smoothstep(700.0, 2200.0, dist);
   if (snowCut > 0.0 && snowOwn > 0.0) snowOwn = snowEdge(snowOwn, snowCut);
+  // (and from the air the land's own snow lies by height, its line broken by the place
+  // (airSnow): the map's pale patches cut at a level were white smears at no height)
+  if (snowCut > 0.0 && uSnowLand.z > 0.0) {
+    float ownL = uSnowLand.x - uSnowLand.y * degrees(asin(clamp(abs(up.z), 0.0, 1.0)));
+    if (vHeight > ownL - 500.0) {
+      float roughA = uSnowFine > 0.5 ? flNoise(planetPos / 1500.0 + vec3(5.0, 2.0, 9.0)) + 0.4 * flNoise(planetPos / 310.0 + vec3(1.0, 7.0, 4.0)) - 0.7 : 0.0;
+      float sunnyEq = -sign(up.z) * (N.z - up.z * dot(N, up));
+      float sA = airSnow(vHeight, ownL, roughA, -sunnyEq, ts) * (1.0 - snowSeason(vHeight, up, N, ts, roughA).y);
+      snowOwn = mix(snowOwn, sA, snowCut);
+    }
+  }
   if ((snowHere.x > 0.0 || snowOwn > 0.0) && waterDepth <= 0.0) {
     float lieS = 0.0;
     if (snowHere.x > 0.0) lieS = smoothstep(0.25, 0.75, snowHere.x + (texture(tDetail, vDetailUv * 3.0).g - 0.5) * 0.5 * (1.0 - smoothstep(200.0, 900.0, dist)));
@@ -1362,7 +1378,7 @@ void main() {
       if (kr > 0.0) { vec3 Lh = uSunDir - up * su; float lh = length(Lh); Lc = normalize(mix(uSunDir, normalize((lh > 1e-3 ? Lh / lh : uTanU) * 0.819 + up * 0.574), kr)); }
       // (ONE shade colour: what the land's own shadow and a cloud's fall on is the same shade as
       // a slope turned from the Sun, not a darker one inside it: a hollow in shadow was an ink blot)
-      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(airFace(N, up, Lc), shadow), kc);
+      diffuse = mix(diffuse, mix(max(su, 0.0) * 0.3183099, paintLit(su), paint) * airCut(airFace(N, up, Lc), shadow) * airTone(dot(N, Lc) - dot(up, Lc)), kc);
       shadow = mix(shadow, 1.0, kc);
       kp *= 1.0 - kc;
     }
