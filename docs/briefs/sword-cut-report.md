@@ -43,7 +43,15 @@ surface's height):
 
 ## 3. The ground: how fast, how it looks
 
-MEASURE
+Measured first (`scripts/cut-ground-time.mjs`, the real game in play mode at the opening place, a
+Cleave at 0.6 aimed from the walker's eye, `Terrain.deformStats`): 21 drawn patches touched, 21 built again
+in 875 ms of the workers' time (42 ms a patch); a second run 24 drawn, 26 built, 1010 ms (39 ms a patch).
+Over the phone's 3 workers that is about 0.3 s of building (at this machine's speed a core; a phone core
+perhaps half again slower), and the set lands in one frame when the last is in: the canyon is drawn about
+0.3 to 0.5 s after the sword lands, while its line of light is still running (1.4 s) and before the dust
+thrown behind the light has settled. The rebuilds already go nearest the eye first (`_refreshDeforms`);
+no change was needed there. (The second run was meant from 300 m up: play mode starts on foot whatever the
+address says, so it is the same place again; from the air the patches touched are coarser and fewer.)
 
 Changes:
 - The canyon's look: the height function now says how far a deformation lowered the ground (`hs.dug`);
