@@ -31,7 +31,7 @@ export const TREES_MAX = 120;           // trees thrown by one cast (the debris 
 export const LEAF_BURSTS = 8;          // bursts of leaves torn off the trees thrown, a cast (the leaves' pool has 24)
 export const LOGS_MAX = 80;             // logs of diced trunks thrown by one cast
 export const QI_STRETCH = 5000;         // m: the qi's swath is cut and marked in stretches this long (at most 6)
-export const SKY_CUT_LIFE = 100;       // s: a sword's cut in the clouds closes over this (the owner: "they should fill back up better")
+export const SKY_CUT_LIFE = 120;       // s: a sword's cut in the clouds closes over this (the owner: "they should fill back up better")
 
 // ---- small vector helpers (arrays [x, y, z], planet metres)
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];

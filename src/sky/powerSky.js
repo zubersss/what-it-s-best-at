@@ -48,9 +48,6 @@ export const POWER_SKY = Object.freeze({
   // a cut: at least CUT_MIN m wide either side (a narrower gap is less than one step of the march),
   // and the clouds part along it as it lives: CUT_SPREAD of its width more by half its life
   CUT_LIFE: 60, CUT_GROW: 0.6, CUT_MIN: 60, CUT_SPREAD: 0.8, CUT_DEEP: 1e6,
-  // ... and closes unevenly (SKY_DIST's waves): clean for CUT_CLEAN s, then its unevenness grows from
-  // CUT_UNEVEN0 to CUT_UNEVEN1 over the first 60 % of the rest of its life (pockets closing first)
-  CUT_CLEAN: 3, CUT_UNEVEN0: 0, CUT_UNEVEN1: 0.9,
   LATTICE_LIFE: 45, LATTICE_GROW: 1.2,
   // a swirl: it turns at `spin` up to SWIRL_MAX radians, and unwinds over SWIRL_UNWIND s after its life
   // (at most SWIRL_MAX: the surface's search must take shorter steps in a swirl, sky/skyGlsl.js SKY_DIST)
@@ -271,10 +268,10 @@ export class PowerSky {
       case 'hole': z.r = m.radius * open * shut; z.r0 = m.inner * open * shut; z.edge = m.edge + 0.5 * m.radius * (1 - k); break;
       case 'cut':
         z.L = m.speed > 0 ? Math.min(m.length, m.speed * Math.max(0, m.age - (m.delay || 0))) : m.length;
-        z.hw = m.halfWidth * open * (1 + P.CUT_SPREAD * sstep(0, 0.5 * m.life, m.age)) * shut;
-        // (how unevenly it closes: a clean cut at first, the cloud billowing back in from its edges in
-        // pockets as it closes; SKY_DIST's waves)
-        z.U = Math.min(P.CUT_UNEVEN1, P.CUT_UNEVEN0 + (P.CUT_UNEVEN1 - P.CUT_UNEVEN0) * sstep(0, 0.6, Math.max(0, m.age - P.CUT_CLEAN) / Math.max(1, m.life - P.CUT_CLEAN)));
+        // (it does not narrow as a whole: it closes in pockets, the cloud flowing back in from its edges;
+        // U how far, SKY_DIST's waves: whole while it holds, shut at the end of its life)
+        z.hw = m.halfWidth * open * (1 + P.CUT_SPREAD * sstep(0, 0.5 * m.life, m.age));
+        z.U = SKY_DIST.CUT_UMAX * Math.pow(1 - k, 2.3);
         break;
       case 'lattice': z.hw = m.halfWidth * open * shut; z.edge = m.edge * (1 + (1 - k)); break;
       case 'swirl': {

@@ -5,6 +5,7 @@ import { toHalf } from './halfFloat.js';
 
 // Running water in the normal map: this many m/s of flow to one (see build, and FLOW_UNIT in terrainMaterial.js).
 export const FLOW_UNIT = 16;
+export const DUG_SHADE = 0.55, DUG_DEPTH = 120;     // a cut's floor: this much less of the sky at most; m over which it darkens (an e-fold)
 
 export function vertexCount(G) { return (G + 1) * (G + 1) + 4 * (G + 1); }
 
@@ -84,6 +85,7 @@ export class ChunkBuilder {
     this.H = new Float64Array(M * M);
     this.Wd = new Float32Array(M * M);          // how deep the water is at each sample (0 on land)
     this.Fl = new Float32Array(M * M * 2);      // how the water runs at each sample (m/s toward east and north; 0 on land and still water)
+    this.Dg = new Float32Array(M * M);          // how far a power has lowered the ground at each sample (m: height/deform.js)
     this.P = new Float64Array(M * M * 3);
     this.D = new Float64Array(M * M * 3);
     this.hp = new Float64Array((this.G + 1) * (this.G + 1));
@@ -98,7 +100,7 @@ export class ChunkBuilder {
 
   // sun: [x,y,z] unit direction (planet-fixed) and sunHalf: its angular radius, for the baked shadow map.
   build(face, level, ix, iy, sun, sunHalf) {
-    const { hs, G, NR, M, H, Wd, Fl, P, D, step } = this;
+    const { hs, G, NR, M, H, Wd, Fl, Dg, P, D, step } = this;
     const R = hs.radius;
     const size = 2 / (1 << level), a0 = -1 + ix * size, b0 = -1 + iy * size;
     const edge = nodeEdge(level, R);
@@ -117,7 +119,7 @@ export class ChunkBuilder {
         faceToDir(face, a, b, dir);
         const h = hs.height(dir[0], dir[1], dir[2], minWL);
         const o = j * M + i, r = R + h;
-        H[o] = h; Wd[o] = hs.waterDepth; Fl[o * 2] = hs.flowE; Fl[o * 2 + 1] = hs.flowN;
+        H[o] = h; Wd[o] = hs.waterDepth; Fl[o * 2] = hs.flowE; Fl[o * 2 + 1] = hs.flowN; Dg[o] = hs.dug || 0;
         D[o * 3] = dir[0]; D[o * 3 + 1] = dir[1]; D[o * 3 + 2] = dir[2];
         P[o * 3] = dir[0] * r; P[o * 3 + 1] = dir[1] * r; P[o * 3 + 2] = dir[2] * r;
         if (h < minH) minH = h; if (h > maxH) maxH = h;
@@ -211,7 +213,9 @@ export class ChunkBuilder {
       // texels sitting in a crease receive less sky light.
       const cav = ((H[s - 1] + H[s + 1] + H[s - M] + H[s + M]) * 0.25 - H[s]) / texel;
       // (water: the fourth number is 1 + its depth in metres instead: see terrainMaterial.js)
-      const ao = Wd[s] > 0 ? 1 + Wd[s] : 1 / (1 + Math.max(0, cav) * 5.0);
+      // (and where a power has cut the ground away, less of the sky the deeper the cut: a canyon's
+      // walls darken from the raw rock at its lip down to its floor; DUG_SHADE at most, DUG_DEPTH m e-folds)
+      const ao = Wd[s] > 0 ? 1 + Wd[s] : (1 - DUG_SHADE * (1 - Math.exp(-Dg[s] / DUG_DEPTH))) / (1 + Math.max(0, cav) * 5.0);
       // (running water: the normal map holds twice (the surface's normal + the flow, in the
       // planet's axes, FLOW_UNIT m/s to one). Its length along the vertical, above one, says
       // how much of a texel is river, however texels and mip levels are blended; what is

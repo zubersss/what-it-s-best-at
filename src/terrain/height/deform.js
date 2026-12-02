@@ -510,6 +510,7 @@ export function makeDeform(world) {
     const low = bed0 < floor ? bed0 : floor;
     if (bed < low) bed = low;
     const dug = bed0 - bed;
+    c.dug = dug > 0 ? dug : 0;                 // (for the patches' shading: a cut's walls darker toward its floor)
     if (c.water > 0) {
       const s = c.h;
       const river = c.flowE !== 0 || c.flowN !== 0 || (c.dem != null && c.dem.rivS < c.dem.rivA);

@@ -132,12 +132,14 @@ export const SKY_DIST = Object.freeze({
   VEC4: 3,                 // vec4 an entry
   CUT_EDGE: 0.5, CUT_EDGE_MIN: 20, CUT_EDGE_MAX: 200,   // a cut's soft edge: this share of its half-width, within these (m)
   // A CUT CLOSES UNEVENLY (the owner, 2026-12-02: "it should just displace the clouds but they should
-  // fill back up better"): its half-width is waved along its length and depth by U (0 a clean cut, 1
-  // pockets closed while others stay open), U packed as the length of its thin axis (|n| = 1 + U), and
-  // the cloud beside it pushed aside: denser by up to LIP x (1 - U) in a band LIP_W of its soft edge
-  // (at most LIP_MAX m) outside the gap. The waves' periods (m): long enough that the signed
-  // distance stays within CUT_LIP of the truth (it is divided by 1 + U hw CUT_SLOPE).
-  CUT_P1: 900, CUT_P2: 400, CUT_P3: 520, CUT_SLOPE: 0.6 / 900 + 0.4 / 400 + 0.3 / 520,
+  // fill back up better"): U (packed as the length of its thin axis, |n| = 1 + U) is how far it has
+  // closed, 0 open to CUT_UMAX shut; at x along it and z through its depth its half-width is
+  // hw clamp(1 - U (1 + CUT_A w), 0, 1), w a wave of three sines (-1..1): the cloud flows back in from
+  // its edges in pockets, some stretches shut while others are still open. Beside it the cloud pushed
+  // aside lies denser, by up to LIP x (1 - U) in a band LIP_W of its soft edge (at most LIP_MAX m) outside
+  // the gap. The signed distance is divided by 1 + U hw CUT_A CUT_SLOPE so that it never overshoots.
+  CUT_P1: 1800, CUT_P2: 800, CUT_P3: 900, CUT_W1: 1.0, CUT_W2: 0.7, CUT_W3: 0.4, CUT_A: 0.8, CUT_UMAX: 5,
+  CUT_SLOPE: (1.0 / 1800 + 0.7 / 800 + 0.4 / 900) / 2.1,
   LIP: 0.45, LIP_W: 2.5, LIP_MAX: 300,
   MARGIN: 320,             // m: a line of sight takes an entry it passes within this of (the march's look toward the Sun is 280 m off it)
   // A SWIRL STRETCHES ITS PATTERN: turned by th (1 - smoothstep(0, r, d)) at d from its axis, a place
@@ -201,7 +203,8 @@ bool skySel(int k) { return mod(floor(gSkyMask / exp2(float(k))), 2.0) > 0.5; }
 // a cut's half-width at x along it and z through its depth (its thin axis's length is 1 + U)
 float skyCutHW(vec4 b, float x, float z) {
   float U = length(b.xyz) - 1.0;
-  return b.w * max(0.0, 1.0 + U * (0.6 * sin(x * ${glf(1 / SKY_DIST.CUT_P1)} + 1.3) + 0.4 * sin(x * ${glf(1 / SKY_DIST.CUT_P2)} + 0.7) + 0.3 * sin(z * ${glf(1 / SKY_DIST.CUT_P3)} + 2.1)));
+  float w = (${glf(SKY_DIST.CUT_W1)} * sin(x * ${glf(1 / SKY_DIST.CUT_P1)} + 1.3) + ${glf(SKY_DIST.CUT_W2)} * sin(x * ${glf(1 / SKY_DIST.CUT_P2)} + 0.7) + ${glf(SKY_DIST.CUT_W3)} * sin(z * ${glf(1 / SKY_DIST.CUT_P3)} + 2.1)) * ${glf(1 / (SKY_DIST.CUT_W1 + SKY_DIST.CUT_W2 + SKY_DIST.CUT_W3))};
+  return b.w * clamp(1.0 - U * (1.0 + ${glf(SKY_DIST.CUT_A)} * w), 0.0, 1.0);
 }
 float gSkyLip = 0.0;           // how much the last skyGap's cut pushed cloud aside there (0..LIP)
 vec2 skyGap(int k, vec3 pl) {
@@ -212,11 +215,11 @@ vec2 skyGap(int k, vec3 pl) {
     // a cut: a box round a.xyz, its half-width waved as it closes
     vec3 d = pl - a.xyz, n = normalize(b.xyz), w = cross(n, c.xyz);
     float U = length(b.xyz) - 1.0, x = dot(d, c.xyz), z = dot(d, w);
-    float sx = (abs(dot(d, n)) - skyCutHW(b, x, z)) / (1.0 + U * b.w * ${glf(SKY_DIST.CUT_SLOPE)});
+    float sx = (abs(dot(d, n)) - skyCutHW(b, x, z)) / (1.0 + U * b.w * ${glf(SKY_DIST.CUT_A * SKY_DIST.CUT_SLOPE)});
     float sd = max(max(sx, abs(x) - a.w), abs(z) - c.w);
-    float e = clamp(${glf(SKY_DIST.CUT_EDGE)} * b.w, ${glf(SKY_DIST.CUT_EDGE_MIN)}, ${glf(SKY_DIST.CUT_EDGE_MAX)}) * (1.0 + U);
+    float e = clamp(${glf(SKY_DIST.CUT_EDGE)} * b.w, ${glf(SKY_DIST.CUT_EDGE_MIN)}, ${glf(SKY_DIST.CUT_EDGE_MAX)}) * (1.0 + min(U, 1.0));
     float lw = min(${glf(SKY_DIST.LIP_W)} * e, ${glf(SKY_DIST.LIP_MAX)});
-    gSkyLip = ${glf(SKY_DIST.LIP)} * (1.0 - U) * smoothstep(-0.5 * e, 0.5 * e, sd) * (1.0 - smoothstep(0.5 * e, 0.5 * e + lw, sd));
+    gSkyLip = ${glf(SKY_DIST.LIP)} * max(0.0, 1.0 - U) * smoothstep(-0.5 * e, 0.5 * e, sd) * (1.0 - smoothstep(0.5 * e, 0.5 * e + lw, sd));
     return vec2(sd, e);
   }
   float along = dot(pl, a.xyz);
@@ -300,7 +303,7 @@ vec2 skySlab(vec3 o, vec3 d, vec3 ax, float h) {
 vec2 skyBoxSpanW(int k, vec3 o, vec3 d, float m, float hw) {
   vec4 a = uSkyDist[k * ${SKY_DIST.VEC4}], b = uSkyDist[k * ${SKY_DIST.VEC4} + 1], c = uSkyDist[k * ${SKY_DIST.VEC4} + 2];
   vec3 oc = o - a.xyz, n = normalize(b.xyz);
-  if (hw < 0.0) hw = b.w * length(b.xyz);
+  if (hw < 0.0) hw = b.w;
   vec2 s1 = skySlab(oc, d, n, hw + m), s2 = skySlab(oc, d, c.xyz, a.w + m), s3 = skySlab(oc, d, cross(n, c.xyz), c.w + m);
   return vec2(max(max(s1.x, s2.x), s3.x), min(min(s1.y, s2.y), s3.y));
 }
@@ -369,7 +372,8 @@ export const skyDistOnJS = (dist) => !!dist && dist.uSkyDistN[0] + dist.uSkyDist
 // a cut's half-width at x along it and z through its depth (as skyCutHW)
 export function skyCutHWJS(b, x, z) {
   const U = Math.hypot(b[0], b[1], b[2]) - 1;
-  return b[3] * Math.max(0, 1 + U * (0.6 * Math.sin(x / SKY_DIST.CUT_P1 + 1.3) + 0.4 * Math.sin(x / SKY_DIST.CUT_P2 + 0.7) + 0.3 * Math.sin(z / SKY_DIST.CUT_P3 + 2.1)));
+  const w = (SKY_DIST.CUT_W1 * Math.sin(x / SKY_DIST.CUT_P1 + 1.3) + SKY_DIST.CUT_W2 * Math.sin(x / SKY_DIST.CUT_P2 + 0.7) + SKY_DIST.CUT_W3 * Math.sin(z / SKY_DIST.CUT_P3 + 2.1)) / (SKY_DIST.CUT_W1 + SKY_DIST.CUT_W2 + SKY_DIST.CUT_W3);
+  return b[3] * Math.min(1, Math.max(0, 1 - U * (1 + SKY_DIST.CUT_A * w)));
 }
 let _lip = 0;
 export function skyGapJS(dist, k, pl) {
@@ -379,10 +383,10 @@ export function skyGapJS(dist, k, pl) {
   if (k >= nh && k < nc) {
     const d = [pl[0] - a[0], pl[1] - a[1], pl[2] - a[2]], bl = Math.hypot(b[0], b[1], b[2]), U = bl - 1, n = [b[0] / bl, b[1] / bl, b[2] / bl], w = cross3(n, c);
     const x = dot3(d, c), z = dot3(d, w);
-    const sx = (Math.abs(dot3(d, n)) - skyCutHWJS(b, x, z)) / (1 + U * b[3] * SKY_DIST.CUT_SLOPE);
+    const sx = (Math.abs(dot3(d, n)) - skyCutHWJS(b, x, z)) / (1 + U * b[3] * SKY_DIST.CUT_A * SKY_DIST.CUT_SLOPE);
     const sd = Math.max(sx, Math.abs(x) - a[3], Math.abs(z) - c[3]);
-    const e = clamp(SKY_DIST.CUT_EDGE * b[3], SKY_DIST.CUT_EDGE_MIN, SKY_DIST.CUT_EDGE_MAX) * (1 + U), lw = Math.min(SKY_DIST.LIP_W * e, SKY_DIST.LIP_MAX);
-    _lip = SKY_DIST.LIP * (1 - U) * sstep(-0.5 * e, 0.5 * e, sd) * (1 - sstep(0.5 * e, 0.5 * e + lw, sd));
+    const e = clamp(SKY_DIST.CUT_EDGE * b[3], SKY_DIST.CUT_EDGE_MIN, SKY_DIST.CUT_EDGE_MAX) * (1 + Math.min(U, 1)), lw = Math.min(SKY_DIST.LIP_W * e, SKY_DIST.LIP_MAX);
+    _lip = SKY_DIST.LIP * Math.max(0, 1 - U) * sstep(-0.5 * e, 0.5 * e, sd) * (1 - sstep(0.5 * e, 0.5 * e + lw, sd));
     return [sd, e];
   }
   const along = dot3(pl, a);
@@ -447,7 +451,7 @@ const slabJS = (o, d, ax, h) => {
 export function skyBoxSpanJS(dist, k, o, d, m, hw = -1) {
   const D = dist.uSkyDist, V = SKY_DIST.VEC4, a = vec4At(D, k * V), b = vec4At(D, k * V + 1), c = vec4At(D, k * V + 2);
   const oc = [o[0] - a[0], o[1] - a[1], o[2] - a[2]], bl = Math.hypot(b[0], b[1], b[2]), n = [b[0] / bl, b[1] / bl, b[2] / bl];
-  if (hw < 0) hw = b[3] * bl;
+  if (hw < 0) hw = b[3];
   const s1 = slabJS(oc, d, n, hw + m), s2 = slabJS(oc, d, c, a[3] + m), s3 = slabJS(oc, d, cross3(n, c), c[3] + m);
   return [Math.max(s1[0], s2[0], s3[0]), Math.min(s1[1], s2[1], s3[1])];
 }
