@@ -70,6 +70,9 @@ its dry records stay; a refinement does not take back dry records when finer wat
 
 ## Checks run
 
-On top of the main branch with parts A and B merged (bf5ab7d): `./scripts/build-check.sh` and every Node check pass
-except one line of `heap-hull-test` ("a bent sheet's distance moves smoothly with the eye"), which fails on the main
-branch too, for a reason in the clouds outside this part (the main session's note: the clouds helper is on it).
+On top of the main branch with parts A and B and the clouds' sheet fix merged (0dec701): `./scripts/build-check.sh`
+passes; every Node check passed (`all-node-checks.sh`) on top of A and B, with only `heap-hull-test`'s "bent sheet"
+line failing then (the main branch's own, outside this part); after merging 0dec701 `heap-hull-test`,
+`sword-cut-ground-test` and `deform-test` pass. `npm run smoke -- --dist --dsf 0.5 --limit 7000`: passed (every
+shader within a phone's limits, none failed). No browser picture was taken: the findings are in heights and water
+that the Node checks read directly.
