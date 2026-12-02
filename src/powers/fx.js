@@ -716,7 +716,7 @@ void main() {
   // solid and bright, the line the blade meets the hill; 2 + f the surface itself, a faint band, brighter
   // near its start (f 0) than its end)
   float k;
-  if (vMk.z > 1.5) k = 0.045 * (1.0 - 0.7 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
+  if (vMk.z > 1.5) k = 0.011 * (1.0 - 0.7 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
   else if (vMk.z > 0.5) k = 1.8 * (1.0 - smoothstep(0.4, 1.0, abs(vMk.x)));
   else {
     k = 1.0 - smoothstep(0.3, 1.0, abs(vMk.x));
