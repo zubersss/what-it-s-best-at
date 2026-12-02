@@ -1470,7 +1470,10 @@ export class CloudVolume {
     }
     const tileW = Math.max(8, Math.round(post.viewW / this.small)), tileH = Math.max(4, Math.round(post.viewH / this.small));
     // (the governor's step 'cloud-steps' thins the surface's search as it thins the march)
-    u.uHull.value.set(this.hullNow ? 1 : 0, 2 * Math.tan(rig.fov * Math.PI / 360) / tileH, this.steps <= 22 ? HULL.STEPS_THIN : HULL.STEPS, this._wetMask());
+    // (the surface's search and its edge's ramp go by a pixel of a QUARTER of the view, whatever
+    // the small picture's size: by its own pixel at a sixth the steps grew half as long again and
+    // stepped over the thin parts of heaps, and the ramp widened, both of which changed outlines)
+    u.uHull.value.set(this.hullNow ? 1 : 0, 2 * Math.tan(rig.fov * Math.PI / 360) / Math.max(4, Math.round(post.viewH / SMALL_MOST)), this.steps <= 22 ? HULL.STEPS_THIN : HULL.STEPS, this._wetMask());
     // The whole of the view that the slices are laid out in (every tile at its own place), and
     // the part of it that is drawn: the slices go down a column first, so the six near ones are
     // the first three columns and with no storm beyond the reach the fourth is neither drawn nor

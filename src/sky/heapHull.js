@@ -64,7 +64,7 @@ export const HULL = Object.freeze({
   // own top there, TOP_TONE at the top. By the height in the depth the cover allows, a heap whose
   // top stands low in it was shade all over: a lilac blot.)
   TOP_TONE: 0.9, TOP_MIN: 0.3,
-  LOOK: 220,              // m toward the Sun and away from it: the two looks that say which way the hull faces
+  LOOK: 450,              // m toward the Sun and away from it: the two looks that say which way the hull faces (220 until 2026-12-02: the shade came as lilac blotches inside the outline, bulge by bulge; at 450, the far shell's own length, it lies along the side of the heap turned from the Sun)
   FACE: 0.9,              // how much those two looks count in the tone ...
   HIGH: 0.5,              // ... and how much the height in the heap (tops catch the light, feet stand in shade)
   HIGH_MID: 0.42,         // the height in the heap at which that term is nought
