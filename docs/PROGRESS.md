@@ -20,7 +20,21 @@ the drag was dropped at let-go; a flooded canyon had a hole over a wide river; a
 four were fixed here at once. The rest is with three sessions: A, the surfaces and controls (fresh,
 `session_01XG1DZ7ACEDsouebD4SdQ5i`, `ccr-aa39490a-cut-fix-a`); B, the cut in the clouds (the cut's
 builder); C, the ground and water (fresh, `session_01XG1DZ3drms2DzDsCUXFJRe`, `ccr-aa39490a-cut-fix-c`).
-Nothing of the cut ships again before their fixes are merged. The wood and land helpers work on. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+Nothing of the cut ships again before their fixes are merged. The wood and land helpers work on.
+
+**Merged by 06:40 UTC** (all Node checks pass, the build check passes): part B (`0aa8292`: the clouds' cut
+keeps its life, makes room over 15 s, shuts with all its cloud, one rule near and far with no lip, the
+Cleave's boxes overlap at the joint), part A (`ccr-aa39490a-cut-fix-a`: square ends for the sword's
+records in the ground, the damage map and the trees' query; nothing cut behind the player or under a
+sky aim; the dive no longer digs past the aim point; the phone's drag sets the blade and no longer tilts
+the view; the wheel clamped and kept from the telephoto; stumps at every height; the marker on the
+water's surface; the trees' query limited round the line; `scripts/powers-sword-aim-test.mjs`), part C
+(`ccr-aa39490a-cut-fix-c` a4d258f: one source and one level for a run of water, no hole over a wide river,
+a cut to sea one stretch, the dry bed centred and sized to the river and kept bare (`hs.dried`), water
+spilling at the lowest lip, no flood behind a ridge, a coastal cut fills, a cut resolved again when finer
+water arrives, a shaved level not darkened; `scripts/sword-cut-ground-test.mjs`), and the clouds helper's
+sheet fix (`d8b2cf2`: a far deck's laid distance no longer slides with the eye; heap-hull-test passes).
+Asked of the clouds helper: whether the coarse checker round the Sun at 8 km is its march at a sixth. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
 as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
 the shapes, felled trees and the damage map's readers).
 
