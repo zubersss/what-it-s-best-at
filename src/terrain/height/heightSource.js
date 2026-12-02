@@ -40,7 +40,7 @@ export function createHeightSource(world, rasters = [], deforms = null, opts = {
   // nearby plus `shadowHeadroom` for what the procedural layers can add on top.
   const reach = terrain.shadowRange ?? 150000, headroom = terrain.shadowHeadroom ?? 1500;
   if (env.dem) env.dem.buildTops(reach);
-  const c = { x: 0, y: 0, z: 1, px: 0, py: 0, pz: 0, h: 0, slope: 0, res: 1e12, minWL: 0, water: 0, flowE: 0, flowN: 0, map: null, dug: 0 };
+  const c = { x: 0, y: 0, z: 1, px: 0, py: 0, pz: 0, h: 0, slope: 0, res: 1e12, minWL: 0, water: 0, flowE: 0, flowN: 0, map: null, dug: 0, dried: 0 };
   const n = fns.length;
   const regional = fns.filter((f) => f.prepare);
   let cover = null;
@@ -51,14 +51,17 @@ export function createHeightSource(world, rasters = [], deforms = null, opts = {
     baseSlope: 0,
     waterDepth: 0,              // after height(): how deep the water is there (m; 0 on land)
     flowE: 0, flowN: 0,         // after height(): how the water runs there (m/s toward east and north; 0 on land and on still water)
-    dug: 0,                     // after height(): how far a power's deformation has lowered the ground there (m; height/deform.js)
+    dug: 0,                     // after height(): how far a power's deformation has lowered the ground there between walls (m; height/deform.js)
+    dried: 0,                   // after height(): a river's bed a cut has run dry there (0..1: the 'dry' record's share; height/deform.js): bare, as under water
+    riverS: 1e9, riverA: 0,     // after height(): metres from the nearest river's middle line, and its half-width there
     height(x, y, z, minWL) {
       c.x = x; c.y = y; c.z = z;
       c.px = x * radius; c.py = y * radius; c.pz = z * radius;
-      c.h = 0; c.slope = 0; c.res = 1e12; c.minWL = minWL > 0.02 ? minWL : 0.02; c.water = 0; c.flowE = 0; c.flowN = 0; c.map = null; c.dug = 0;
+      c.h = 0; c.slope = 0; c.res = 1e12; c.minWL = minWL > 0.02 ? minWL : 0.02; c.water = 0; c.flowE = 0; c.flowN = 0; c.map = null; c.dug = 0; c.dried = 0;
       for (let i = 0; i < n; i++) fns[i](c);
-      hs.baseSlope = c.slope; hs.waterDepth = c.water; hs.flowE = c.flowE; hs.flowN = c.flowN; hs.dug = c.dug;
+      hs.baseSlope = c.slope; hs.waterDepth = c.water; hs.flowE = c.flowE; hs.flowN = c.flowN; hs.dug = c.dug; hs.dried = c.dried;
       hs.nearWater = env.dem ? (env.dem.lakeL > -1e8 ? 0 : env.dem.rivS < 1e8 ? Math.max(0, env.dem.rivS - env.dem.rivA) : 1e9) : 1e9;
+      hs.riverS = env.dem ? env.dem.rivS : 1e9; hs.riverA = env.dem && env.dem.rivS < 1e8 ? env.dem.rivA : 0;
       return c.h;
     },
     // No ground within the world's shadow range of this place is higher than this (m above datum).
@@ -68,6 +71,10 @@ export function createHeightSource(world, rasters = [], deforms = null, opts = {
       for (let i = 0; i < tops.length; i++) top += tops[i](x, y, z, reach);
       return Math.min(terrain.maxAltitude, top);
     },
+    // The zoom of the ring whose rivers and lakes answer at a place (-1: none; the finer, the smaller
+    // the streams it knows): a deformation's water is asked again where a finer one has come
+    // (deform.js, refineDeform). No rings on this world: Infinity (nothing finer ever comes).
+    waterZoomAt(x, y, z) { return env.dem ? env.dem.waterZoomAt(x, y, z) : Infinity; },
     // A ring of map tiles arrives, moves or goes (terrain/tiles; see DemSet.setRing).
     setRing(slot, raster) { env.dem?.setRing(slot, raster); },
     // What grows where, from the same tiles: { cls: Uint8Array (land-cover class), tall:

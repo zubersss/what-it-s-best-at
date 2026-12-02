@@ -27,7 +27,7 @@ import { PowerLights } from './lights.js';
 import { setGusts, GUSTS } from './gusts.js';
 import { aimPick, aimReach, groundUnder } from './aim.js';
 import { qiSurface, qiOutline } from './swordSurface.js';
-import { resolveDeform } from '../terrain/height/deform.js';
+import { resolveDeform, dryRecords } from '../terrain/height/deform.js';
 import { Particles } from '../fx/particles.js';
 import { PowerFx } from './fx.js';
 import { Debris } from './debris.js';
@@ -164,7 +164,7 @@ export class Powers {
       deform(rec) {
         const r = p.scars.deform(rec); app.terrain?.deform?.(r);
         // (a cut that took a river's water: the river's bed below it runs dry, a record of its own: height/deform.js)
-        for (const pts of r.dryPts || []) { const d = p.scars.deform({ kind: 'dry', pts, width: Math.max(20, 0.4 * (rec.width || rec.span || 50)) }); app.terrain?.deform?.(d); }
+        for (const dr of dryRecords(r)) { const d = p.scars.deform(dr); app.terrain?.deform?.(d); }
         return r;
       },
       // (where water lets into a deformation, asked ahead on a quiet frame: deform then takes it as it is)
@@ -296,6 +296,9 @@ export class Powers {
     const canCast = !app.shotMode && rig.mode === 'hero' && !app.photo && !app.benchmark?.active && !app.menuOpen && !app.overlayOpen && !app.switching;
     // (once a visit, the first time the powers can be used: where the other three powers are, and the gesture)
     if (canCast && !this._hinted && !app.shotMode) { this._hinted = true; app.toast?.show?.(app.touch?.enabled ? 'The sword: hold a sword button to charge, drag to aim, lift to strike.' : 'The sword: hold left click, right click, C or V to charge, aim with the mouse, let go to strike.', 6000); }
+    // (a river a cut was later seen to cross, its water asked again when finer water came: Terrain._refineDeforms)
+    const dry = app.terrain?.dryOut;
+    if (dry && dry.length) { app.terrain.dryOut = []; for (const dr of dry) app.terrain.deform?.(this.scars.deform(dr)); }
     this._step(dt, input, rig, canCast);
     if (this.shaker && this.shake.amount > 1e-4 && !app.shotMode) this.shaker.apply(rig, this.shake.amount, this.clock);
     this.bar?.update(this, rig);

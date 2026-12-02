@@ -221,6 +221,24 @@ export class DemSet {
     this._fixed(lon, lat);
   }
 
+  // The zoom of the ring that answers for the water at a unit direction (as sample() asks: the finest
+  // ring with water whose box holds the place), -1: none.
+  waterZoomAt(x, y, z) {
+    const lat = Math.asin(z < -1 ? -1 : z > 1 ? 1 : z) * RAD2DEG;
+    let lon = Math.atan2(y, x) * RAD2DEG; if (lon < 0) lon += 360;
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      if (!r || !r.water || lat >= r.lat0 || lat <= r.lat1) continue;
+      let l = lon - r.lon0; l -= 360 * Math.floor(l / 360);
+      const px = l / RAD2DEG * r.k - 0.5, sp = Math.sin(lat / RAD2DEG), py = (r.my0 - 0.5 * Math.log((1 + sp) / (1 - sp))) * r.k - 0.5;
+      if (r.waterOnly) { if (px >= RING_INSET - 0.5 && px <= r.width - RING_INSET - 0.5 && py >= RING_INSET - 0.5 && py <= r.height - RING_INSET - 0.5) return r.zoom; continue; }
+      // (a blended ring answers where its weight is over a half: _ring)
+      const e = Math.min(px - 0.5, r.width - 1.5 - px, py - 0.5, r.height - 1.5 - py) / r.feather;
+      if (e > 0 && (e >= 1 || e * e * (3 - 2 * e) > 0.5)) return r.zoom;
+    }
+    return -1;
+  }
+
   // The water a ring knows of at a place (px, py: its pixel coordinates): see the fields.
   _water(r, px, py, cosLat) {
     const w = r.water, W = r.width;

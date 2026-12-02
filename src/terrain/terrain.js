@@ -10,7 +10,7 @@ import { makeDetailTexture, makeStrataTexture } from './surfaceTextures.js';
 import { FACES, dirToFace } from './cubeSphere.js';
 import { RIVER_STRIDE } from './height/dem.js';
 import { TileRings, mosaicBox } from './tiles/tileRings.js';
-import { compileDeform, distanceTo, reachAt, reachUpTo, resolveDeform, plainDeform, floorOf } from './height/deform.js';
+import { compileDeform, distanceTo, reachAt, reachUpTo, resolveDeform, refineDeform, plainDeform, floorOf } from './height/deform.js';
 
 const _focus = new THREE.Vector3(), _vel = new THREE.Vector3();
 const _rel = new THREE.Vector3(), _sphere = new THREE.Sphere(), _m = new THREE.Matrix4(), _p = new THREE.Matrix4();
@@ -109,6 +109,7 @@ export class Terrain {
     // asked before this is out of date; the new world's are handed over by the powers, setDeforms)
     this.deformLog.length = 0; this.deformLost = this.deformSerial; this.readyDeform.length = 0;
     this.deformInFlight = 0; this.deformPending = 0; this.deformWaiting = 0; this._deformWaitAt = 0;
+    this.refineQueue = null; this.dryOut = null;
     this._tellDeforms(hs);
     this._deepestOf();
   }
@@ -353,6 +354,7 @@ export class Terrain {
     this.farDistance = far;
 
     this.stalled = false;
+    this._refineDeforms();
     this._refreshDeforms();
     { const st = this.deformStats; if (st && st.landed < 0 && !this.deformBusy) { st.landed = this.now - st.at; st.frames = this.frame - st.frame; } }
     this._dispatch();
@@ -543,6 +545,9 @@ export class Terrain {
       nowWet = { grid, G, n: 2 ** raster.zoom, tx: raster.tx, ty: raster.ty };
     }
     this.ringWet[slot] = nowWet;
+    // (finer water over a cut or a plane resolved before it came: its water asked again there, one
+    // record a frame: _refineDeforms)
+    if (raster && raster.water) this.refineQueue = (this.hs.deforms || []).filter((r) => r._probe);
     this.regions.push({ serial: ++this.ringSerial, old, now, slot, oldWet, nowWet, waterOnly: !!(raster && raster.waterOnly) });
     // (lost: the last change forgotten that changed heights; ground built before it has missed it)
     if (this.regions.length > 10) { const gone = this.regions.shift(); if (!gone.waterOnly) this.lost = gone.serial; }
@@ -628,6 +633,25 @@ export class Terrain {
   _tellDeforms(hs) {
     const list = hs?.deforms || [];
     if (list.length) this.workers.tell(() => [{ type: 'deform', list: list.map(plainDeform) }]);
+  }
+
+  // A cut's or a plane's water asked again where finer water has come over its line since it was
+  // resolved (refineDeform; a ring arriving fills the queue, setRing): one record a frame. Changed, the
+  // record goes to every worker again, the ground it touches is built again, and a river it is now seen
+  // to cross runs dry below it: the new 'dry' records wait in dryOut for the powers (Powers.update),
+  // which keep the world's record of them. (Resolved from afar, a cleave across a brook stayed dry for
+  // good; resolved beside it, it filled: where the traveller stood when it was cast decided.)
+  _refineDeforms() {
+    const q = this.refineQueue;
+    if (!q || !q.length || !this.hs?.deforms) return;
+    const rec = q.shift(), list = this.hs.deforms;
+    if (!list.includes(rec)) return;
+    const res = refineDeform(this.hs, rec, this.world);
+    if (!res || !res.changed) return;
+    this.hs.setDeforms(list);                        // (its flooded stretches compiled again; the order kept)
+    this.workers.tell(() => [{ type: 'deform', list: list.map(plainDeform) }]);
+    this._deformChanged([rec]);
+    if (res.dry.length) { this.dryOut = (this.dryOut || []).concat(res.dry); if (this.dryOut.length > 16) this.dryOut.splice(0, this.dryOut.length - 16); }
   }
 
   // The deepest floor any deformation has made (for the horizon cull), never under the world's floor.
