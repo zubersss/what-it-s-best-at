@@ -22,8 +22,11 @@ import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyForm
 
 
 export const HULL = Object.freeze({
-  NEAR: 900,              // m from the eye: nearer than this the cloud is marched (one flies into it)
-  STEPS: 48, STEPS_THIN: 30,   // the most steps a line of sight takes to find its hulls; and under the governor's step 'cloud-steps'
+  NEAR: 300,              // m from the eye: nearer than this the cloud is marched (one flies into it). 900 until 2026-12-02: the base of a heap overhead from 1 km up was the soft grey slab of the march ("an airbrushed ceiling", the critic)
+  // (48 and 30 until 2026-12-02: from 1 km up, looking across the layer, a third of the lines that go
+  // well into a heap ran out of steps before reaching it, scripts/heap-sketch.mjs --alt 2513 --heading 200
+  // --pitch -8 --t 4.1 --check: 30 of 68 lines missed; at 128 none. The mean is 16.5 steps a line there.)
+  STEPS: 128, STEPS_THIN: 64,   // the most steps a line of sight takes to find its hulls; and under the governor's step 'cloud-steps'
   HITS: 3,                // the hulls it may meet (a wisp's rim, then the heap behind it)
   HALVINGS: 5,            // between the last clear step and the first in cloud
   // HOW LONG A STEP MAY BE from a place that is not cloud: as far as the noise would have to change
@@ -55,12 +58,16 @@ export const HULL = Object.freeze({
   // over more of the noise the deeper the heap (a top climbs no faster across the country than
   // a heap TOP_REF m deep does), and toward the top the body is cut TOP_SMOOTH of the way from
   // the coarse reading too. scripts/heap-sketch.mjs --alt 3500 --heading 250 --pitch -6 is the view.
-  TOP_REF: 1000, TOP_SMOOTH: 0.6,
+  // (TOP_REF was 1 000 m: the layer at the opening place is 4.6 km deep, so every top's rise was spread
+  // over 4.6 times the noise and stood at DOME_LO everywhere: flat plates of one height, "paper
+  // cut-outs" to the critic of 2026-12-02. The coarse reading alone already took the spires away;
+  // spread only for a layer deeper than 4 km: domes, sketch --sun 70,10 and --alt 3500 --heading 250.)
+  TOP_REF: 4000, TOP_SMOOTH: 0.6,
   // (the height that the tone and the underside go by: the height in the heap against the heap's
   // own top there, TOP_TONE at the top. By the height in the depth the cover allows, a heap whose
   // top stands low in it was shade all over: a lilac blot.)
   TOP_TONE: 0.9, TOP_MIN: 0.3,
-  LOOK: 220,              // m toward the Sun and away from it: the two looks that say which way the hull faces
+  LOOK: 450,              // m toward the Sun and away from it: the two looks that say which way the hull faces (220 until 2026-12-02: the shade came as lilac blotches inside the outline, bulge by bulge; at 450, the far shell's own length, it lies along the side of the heap turned from the Sun)
   FACE: 0.9,              // how much those two looks count in the tone ...
   HIGH: 0.5,              // ... and how much the height in the heap (tops catch the light, feet stand in shade)
   HIGH_MID: 0.42,         // the height in the heap at which that term is nought

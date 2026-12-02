@@ -7,6 +7,7 @@
 // on average and at most, and how many sheets are laid over the main picture from it.
 //   node scripts/heap-count.mjs [--distdir <build>] [--query "world=haven&shot=air3k"] [--size 880x412] [--dsf 1.25]
 import { open, opt, flag } from './lib/browser.mjs';
+import { HULL } from '../src/sky/heapHull.js';
 
 const query = opt('query', 'world=haven&shot=air3k');
 const size = (opt('size', '880x412').match(/^(\d+)x(\d+)$/) || [0, 880, 412]).slice(1).map(Number);
@@ -87,7 +88,10 @@ console.log(`the march as it was before its double steps were mended: about ${(2
 // weather. The two more are passes that read the small picture and throw the pixel away; whether
 // they cost anything is the phone's to say (the benchmark's row heaps-march).
 if (!(res.surface.reads < 1.25 * res.march.reads)) { console.log(`FAIL the surface reads over a quarter more than the mended march (${res.surface.reads.toFixed(1)} against ${res.march.reads.toFixed(1)} a line)`); bad++; }
-const wetN = res.surface.wet.filter(Boolean).length, due = wetN === 0 ? 3 : 2 + 2 * wetN + (res.surface.wet[0] ? 0 : 1);
+// (the near slices marched before the surface: those of cloudVolume.js SLICE_Z [0, 300, 900, ...] that
+// begin under HULL.NEAR: two while it was 900 m, one since it is 300)
+const nearN = [0, 300, 900, 2400, 5000, 9000].indexOf(HULL.NEAR);
+const wetN = res.surface.wet.filter(Boolean).length, due = wetN === 0 ? nearN + 1 : nearN + 2 * wetN + (res.surface.wet[0] ? 0 : 1);
 console.log(`slices behind the surface that may hold a deck, a cell or rain here: ${wetN} of 3 (${res.surface.wet.join(', ')}); sheets due ${due}, laid ${res.surface.sheets}; the march lays ${res.march.sheets}`);
 if (res.surface.sheets !== due) { console.log(`FAIL the surface lays ${res.surface.sheets} sheets over the main picture where ${due} are due`); bad++; }
 if (errors.length) { console.log('PAGE ERRORS: ' + errors.slice(0, 3).join(' | ')); bad++; }
