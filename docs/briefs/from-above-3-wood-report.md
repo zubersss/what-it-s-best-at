@@ -47,7 +47,7 @@ Found behind them:
   trees that drop their leaves by its stand, and the share in flower by its groves (the fourth
   slot of `vFlowerFields`: a vec4 where a vec3 already took a whole row, so no new varying row);
   the kinds by height (`uStandKinds`), the flowering kinds' weight (`uStandBlossom`), the evergreen
-  leaf by height (`uStandLeaf`), the petals of the day (`uStandBloom`), from `life/cover.js`
+  leaf by height and the petals of the day (`uStandLook`, below), from `life/cover.js`
   `standKindsYear`. The canopy's patches are then the trees' own kinds by the trees' own stands,
   its evergreen the wood's firs and spruces, its groves pink in flower.
 - `life/glade.js`: the place warped by three waves some 500 m long (110 m), the level moved by two
@@ -61,10 +61,36 @@ Found behind them:
   from 24 to 41 degrees (`SOLID0`, `SOLID1`; were 38 and 59).
 - The dark between crowns reaches the floor near the eye too, from the air only (`uAloft`; on foot
   nothing changes): the darker of it and the near shadow map, never both.
+- The phone's limit on a fragment shader's uniforms (224 vectors, the ground keeping 8 spare): the
+  evergreen leaf by height and the petals of the day are packed into one vec4 (`uStandLook`: each
+  channel the leaf at the wood's foot and at its line in thousandths, and the petal in the fraction;
+  `life/cover.js` `standLook`). The ground stands at 216 as before this work (damage-map-test 9).
+- After the second critic (round four, `_a4`): a glade's rim is a dark fringe inside it, some 15 to
+  25 m wide all round (`gladeBoth`: the same sum of waves read at a second, wider level; no extra
+  work but a smoothstep), the floor near the wall of crowns seeing less sky.
 
 ## Pictures and numbers
 
-(see the sections below as they are filled)
+Light against dark (the lightest fifth of the picture's green over the darkest), and the dark
+fifth's blue over its green (the shade's colour: cooler is higher), `scripts/wood-fifths.mjs`:
+
+| view | before `_w0` | after `_a3` |
+|---|---|---|
+| 300 m, 30 degrees down, phone | 1.84; 0.73 | 1.97; 0.88 |
+| 300 m, 30 degrees down | 1.74; 0.71 | 2.02; 1.01 |
+| 300 m, low Sun (21 degrees) | 2.05; 0.90 | 2.19; 1.03 |
+| 1 km, 40 degrees down | 1.40; 0.56 | 1.49; 0.74 |
+| 1 km, 40 degrees down, phone | 1.33; 0.61 | 1.40; 0.76 |
+| 3 km, 60 degrees down | 1.60; 0.57 | 1.66; 0.65 |
+| 100 m, 60 degrees down | 1.76; 0.87 | 1.56; 0.87 |
+
+What the pictures show: from 300 m the firs are cones with a lit and a shaded side (were upright
+cut-outs on edge, the bristle-brush), a dark fir core and lighter broadleaf stands; from 1 km the
+coins are irregular clearings of several sizes, aspen stands lighter and warmer patches, the fir
+stands cooler; the south wood at dawn has its blossom in groves along the shore (was the same
+pepper of dots); the floor picture is close to the full one. 100 m is the one view worse by the
+number: the stands have moved (the broadleaf stand that stood under the eye is elsewhere, the
+place is now firs and their floor), not a loss of contrast by the light.
 
 ## Checks
 
