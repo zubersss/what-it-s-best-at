@@ -27,6 +27,7 @@ import { PowerLights } from './lights.js';
 import { setGusts, GUSTS } from './gusts.js';
 import { aimPick, aimReach, groundUnder } from './aim.js';
 import { qiSurface, qiOutline } from './swordSurface.js';
+import { resolveDeform } from '../terrain/height/deform.js';
 import { Particles } from '../fx/particles.js';
 import { PowerFx } from './fx.js';
 import { Debris } from './debris.js';
@@ -166,6 +167,8 @@ export class Powers {
         for (const pts of r.dryPts || []) { const d = p.scars.deform({ kind: 'dry', pts, width: Math.max(20, 0.4 * (rec.width || rec.span || 50)) }); app.terrain?.deform?.(d); }
         return r;
       },
+      // (where water lets into a deformation, asked ahead on a quiet frame: deform then takes it as it is)
+      resolve(rec) { if (app.terrain?.hs && app.world) resolveDeform(app.terrain.hs, rec, app.world); return rec; },
       mark(rec) { return p.scars.mark(rec); },
       ignite(rec) { return p.scars.ignite({ wind: p.windDir(rec.at), ...rec }); },
       gust(g) { if (p.gustList.length < GUSTS) p.gustList.push(g); },
