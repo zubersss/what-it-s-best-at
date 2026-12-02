@@ -1098,10 +1098,14 @@ void main() {
 // storm beyond the reach the fourth column is neither marched nor read.
 const SLICE_Z = [0, 300, 900, 2400, 5000, 9000], NEAR_SLICES = 6, FAR_MID = 40000, CELL_FAR = 200000;
 const COLS = 4, ROWS = 2, SLICES = COLS * ROWS;
-// The small picture's tiles: a quarter of the view each way; under the governor's step
-// 'cloud-steps' a sixth (the march near the traveller was 23 to 42 ms of a phone's frame at
-// Haven's ground-level views on the big benchmark of build 9d85940, paid by its pixels).
-export const SMALL = 4, SMALL_THIN = 6;
+// The small picture's tiles: a sixth of the view each way; under the governor's step
+// 'cloud-steps' an eighth (the march near the traveller was 23 to 42 ms of a phone's frame at
+// Haven's ground-level views on the big benchmark of build 9d85940, paid by its pixels). It was
+// a quarter until 2026-12-02: the heaps beyond 900 m are cut at the screen's own pixels from a
+// ramp, so a sixth draws the same outlines from 2.25 times fewer lines of sight (the pairs in
+// docs/briefs/from-above-3-clouds-report.md). The target is made for a quarter (SMALL_MOST), so
+// any of the three can be tried in a page (__app.sky.cloudVolume.small).
+export const SMALL = 6, SMALL_THIN = 8, SMALL_MOST = 4;
 // the slice that holds the layer's cloud as a surface, from its own beginning to the reach (sky/heapHull.js)
 const HULL_SLICE = SLICE_Z.indexOf(HULL.NEAR);
 // ... and, with the surface on, where the three slices behind it begin: the sheets, the storm cells and the rain between HULL.NEAR and
@@ -1453,7 +1457,7 @@ export class CloudVolume {
     // each way) and only the part the governor's resolution asks for is used, as with the main
     // picture: made anew at every resolution step it cost an allocation in the middle of the
     // very frames that were late already.
-    const fw = Math.max(8, Math.ceil(post.width / SMALL)) * COLS, fh = Math.max(4, Math.ceil(post.height / SMALL)) * ROWS;
+    const fw = Math.max(8, Math.ceil(post.width / SMALL_MOST)) * COLS, fh = Math.max(4, Math.ceil(post.height / SMALL_MOST)) * ROWS;
     if (!this.target || this.fw !== fw || this.fh !== fh) {
       this.target?.dispose(); this.smooth?.dispose(); this.all?.dispose();
       // (all the cloud along each line of sight: one slice's size, one number a pixel, 16 bits:

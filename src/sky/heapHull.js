@@ -55,7 +55,11 @@ export const HULL = Object.freeze({
   // over more of the noise the deeper the heap (a top climbs no faster across the country than
   // a heap TOP_REF m deep does), and toward the top the body is cut TOP_SMOOTH of the way from
   // the coarse reading too. scripts/heap-sketch.mjs --alt 3500 --heading 250 --pitch -6 is the view.
-  TOP_REF: 1000, TOP_SMOOTH: 0.6,
+  // (TOP_REF was 1 000 m: the layer at the opening place is 4.6 km deep, so every top's rise was spread
+  // over 4.6 times the noise and stood at DOME_LO everywhere: flat plates of one height, "paper
+  // cut-outs" to the critic of 2026-12-02. The coarse reading alone already took the spires away;
+  // spread only for a layer deeper than 4 km: domes, sketch --sun 70,10 and --alt 3500 --heading 250.)
+  TOP_REF: 4000, TOP_SMOOTH: 0.6,
   // (the height that the tone and the underside go by: the height in the heap against the heap's
   // own top there, TOP_TONE at the top. By the height in the depth the cover allows, a heap whose
   // top stands low in it was shade all over: a lilac blot.)

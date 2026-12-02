@@ -94,7 +94,7 @@ export const FEATURE_STEPS = [
   // (coarser steps of the cloud march: 2.9 ms in the wood, 2.1 from the air; nothing at all
   // once the cloud volume is off: live only while the volume is drawn. On the tenth results
   // it read nothing and stood in the tail.)
-  { id: 'cloud-steps', buys: 6, label: 'coarser clouds near you', live: (app) => cloudVolume(app) && app.cloudVolume.enabled !== false, apply: (app, off) => { app.sky?.setSaving('cloud-steps', off); } },
+  { id: 'cloud-steps', buys: 3.5, label: 'coarser clouds near you', live: (app) => cloudVolume(app) && app.cloudVolume.enabled !== false, apply: (app, off) => { app.sky?.setSaving('cloud-steps', off); } },
   // THE TREES' AND LEAVES' (2.3 / 7.6 / 2.3 as a family: 7.6 in a wood, both takes alike). What
   // each buys alone could not be read on the thirteenth (the single numbers are inside the
   // noise there: 0.9, -0.7, -1.2); the family's 7.6 less the farther trees' shadows (3.9, below)
