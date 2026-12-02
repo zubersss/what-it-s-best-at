@@ -43,6 +43,7 @@ export const BUFFER = 0.35;   // let go this close to the end of a cool-down: ca
 const SHOWN_STEP = 0.01;      // a held band's width and blade's height are shown (and cast) in steps of this share
 const SHOWN_FRAMES = 3;       // ... at most once in this many frames
 const HEAVY_PARTICLES = 1500; // particles alive past which the powers' effects count as heavy (Powers.heavy)
+const DEFORM_WAIT = 10;       // frames a deformation waits for its water from a terrain worker before it is worked out on the page (Powers._putIn)
 const DEG = Math.PI / 180;
 
 // mulberry32: the powers' own seeded numbers (pictures repeat)
@@ -90,6 +91,7 @@ export class Powers {
     this.slots = [0, 1, 2, 3].map(SLOT);
     this.cools = new Float64Array(POWERS.length * 4);   // s left of each ability's cool-down (power * 4 + slot)
     this.live = [];                         // abilities running
+    this.deformQueue = [];                  // deformations waiting for their water from a terrain worker (_putIn)
     this.gustList = [];                     // this frame's gusts (abilities push, cleared each frame)
     this.aim = { at: [0, 0, 0], hit: false, water: false, dist: 0, up: [0, 0, 1] };
     this.aimMs = 0;                         // the last pick's time (ms)
@@ -132,7 +134,35 @@ export class Powers {
   coolOf(k, power = this.power) { return this.cools[power * 4 + k]; }
   _cool(k, s) { this.cools[this.power * 4 + k] = s; }
 
+  // A deformation into the ground (the powers' record, the terrain, the workers) once its water is worked
+  // out: by a terrain worker (Terrain.resolveAsync, asked when the record is first in line, so that the
+  // worker's list is the page's), on the page only after DEFORM_WAIT frames with no answer (worked out on
+  // the page in the frame it was made, a Qi's stretch was 1 to 14 ms and a Cleave's dry riverbed up to
+  // 12). In order; a record already resolved (the Cleave's, asked on its rise), screenshots and a page
+  // with no workers go in at once. A cut that takes a river's water: the river's bed below it runs dry,
+  // records of their own (height/deform.js dryRecords), in line after it.
+  _putIn(rec) { this.deformQueue.push({ rec, wait: 0, asked: false }); this._drain(false); }
+  _drain(tick) {
+    const T = this.app.terrain, Q = this.deformQueue;
+    while (Q.length) {
+      const q = Q[0], rec = q.rec;
+      if (!(rec.flood !== undefined && rec.low !== undefined) && T?.resolveAsync && !this.app.shotMode) {
+        if (!q.asked) q.asked = T.resolveAsync(rec);
+        if (tick) q.wait++;
+        if (q.wait < DEFORM_WAIT) return;
+      }
+      Q.shift();
+      const { _asking, ...plain } = rec, r = this.scars.deform(plain);
+      T?.deform?.(r);
+      for (const dr of dryRecords(r)) Q.push({ rec: dr, wait: 0, asked: false });
+    }
+  }
+
   setWorld(world, hs) {
+    // (records still waiting for their water belong to the world being left: kept in its record, worked
+    // out on the page when it is handed back, Terrain.setDeforms)
+    for (const q of this.deformQueue || []) { const { _asking, ...plain } = q.rec; this.scars.deform(plain); }
+    if (this.deformQueue) this.deformQueue.length = 0;
     this.world = world; this.hs = hs; this.R = world.radius;
     this.gravity = world.gravity ?? 9.81;
     this.scars.setWorld(world.id);
@@ -163,13 +193,10 @@ export class Powers {
       get terrain() { return app.terrain; }, get trees() { return app.trees; }, get farForest() { return app.farForest; }, get grass() { return app.grass; },
       get leaves() { return app.kicked || null; }, get rocks() { return app.rocks; }, get farRocks() { return app.farRocks; }, get audio() { return app.audio; },
       get hero() { return app.hero; }, get rig() { return app.rig; },
-      // the record, and the terrain told of the ground's new shape
-      deform(rec) {
-        const r = p.scars.deform(rec); app.terrain?.deform?.(r);
-        // (a cut that took a river's water: the river's bed below it runs dry, a record of its own: height/deform.js)
-        for (const dr of dryRecords(r)) { const d = p.scars.deform(dr); app.terrain?.deform?.(d); }
-        return r;
-      },
+      // the record, and the terrain told of the ground's new shape, once its water is worked out (in a
+      // terrain worker: a frame or two later; _putIn). Returns the record as given (the Cleave's is
+      // resolved already: it reads its flood at once).
+      deform(rec) { p._putIn(rec); return rec; },
       // (where water lets into a deformation, asked ahead on a quiet frame: deform then takes it as it is)
       resolve(rec) { if (app.terrain?.hs && app.world) resolveDeform(app.terrain.hs, rec, app.world); return rec; },
       // (the same in a terrain worker, off the frame: true once asked (or done); the answer lands on rec)
@@ -319,7 +346,8 @@ export class Powers {
     if (canCast && !this._hinted && !app.shotMode) { this._hinted = true; app.toast?.show?.(app.touch?.enabled ? 'The sword: hold a sword button to charge, drag to aim, lift to strike.' : 'The sword: hold left click, right click, C or V to charge, aim with the mouse, let go to strike.', 6000); }
     // (a river a cut was later seen to cross, its water asked again when finer water came: Terrain._refineDeforms)
     const dry = app.terrain?.dryOut;
-    if (dry && dry.length) { app.terrain.dryOut = []; for (const dr of dry) app.terrain.deform?.(this.scars.deform(dr)); }
+    if (dry && dry.length) { app.terrain.dryOut = []; for (const dr of dry) this._putIn(dr); }
+    this._drain(true);
     this._step(dt, input, rig, canCast);
     if (this.shaker && this.shake.amount > 1e-4 && !app.shotMode) this.shaker.apply(rig, this.shake.amount, this.clock);
     this.bar?.update(this, rig);
@@ -563,6 +591,7 @@ export class Powers {
   // Every scar of this world healed (the menu): the ground's shape, the burns, the felled woods.
   mend() {
     this.clearEffects();
+    this.deformQueue.length = 0;
     this.scars.clear();
     this.app.terrain?.setDeforms?.(this.scars.deforms);
     this.debris.clear?.();

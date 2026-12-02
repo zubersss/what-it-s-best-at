@@ -596,13 +596,17 @@ export class Terrain {
   }
 
   // A deformation's water worked out in a worker (the Cleave asks it on its rise, a second before it
-  // strikes: worked out on the page it was 5 to 16 ms in one frame for a long cut). False when no worker
-  // was free (ask again next frame); the answer is written on the record when it comes, unless the record
-  // was resolved meanwhile (deform() resolves on the page whatever is not resolved by then).
+  // strikes; the powers ask every other record before it goes in: Powers._putIn. Worked out on the page it
+  // was 1 to 16 ms in one frame). The job waits behind a running one if every worker is busy (runQueued: the
+  // terrain keeps them all building after a cut). True once asked (or resolved); the answer is written on
+  // the record when it comes, unless the record was resolved meanwhile (deform() resolves on the page
+  // whatever is not resolved by then).
   resolveAsync(rec) {
     if (!rec || (rec.flood !== undefined && rec.low !== undefined)) return true;
-    if (!this.workers || !(this.workers.idle > 0) || rec._asking) return !!rec._asking;
-    const epoch = this.epoch, job = this.workers.run({ type: 'resolve', rec: plainDeform(rec) });
+    if (rec._asking) return true;
+    if (!this.workers) return false;
+    const msg = { type: 'resolve', rec: plainDeform(rec) }, epoch = this.epoch;
+    const job = this.workers.runQueued ? this.workers.runQueued(msg) : this.workers.run(msg);
     if (!job) return false;
     rec._asking = true;
     job.then((r) => {
