@@ -6,7 +6,85 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### The big benchmark of build 9d85940 (2026-12-01 evening; read this first)
+### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
+
+**Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
+cut a wood down now. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
+the shapes, felled trees and the damage map's readers).
+
+**The owner: "When I cut a bunch of things down it all starts slowing down fix that back to 30 fps
+constant even when im using abilities and also render in stuff faster after cutting and the cutting
+should be a bar that expands in width till I choose to stop no limit but more precision as well and it
+should cut even trunks down further if I want."** The band and its height are the cut helper's
+(`docs/briefs/sword-cut.md`; its commit fe0b6fa: the Qi's band widens for as long as it is held, no
+cap; its height 0.12 to 32 m by the wheel or a finger's drag on the held button; the reticle says
+"N m wide · h m up"). The speed is done here.
+
+Measured first (`scripts/cast-cpu.mjs`, sixteen casts at the opening place, then 21 frames with nothing
+cast; the page's own work, which is fair on any machine): 13 ms a frame before the first cast, 25 to 35
+after, and 24.8 ms in the steady frames. Of that the grass 9.5 ms (its ground tables worked out again
+where the ground changed, 300 entries a frame on the page, `Table.fill` and the height function under
+it), the powers about 9 (the damage map's tiles 1.5 to 3.6, the abilities, particles, fx, debris).
+
+**Changed** (behaviour changes):
+- The grass's tables are worked out again after a cut in the terrain workers (a job 'grass', the one
+  rule `life/grassSample.js` that the page uses too): the page asks none of them itself. The entries
+  wait marked (`ASKED`) and keep their old values until the answer; a worker answers 2 048 a job,
+  nearest first, when one is idle after the ground's patches. `scripts/grass-damage-test.mjs` runs the
+  worker's own job in a stand-in pool and fails if the page samples any (`--break worker`).
+- The damage map takes the frame's time to spare on top of its budget (`App.spareMs`: the frame's
+  interval less the page's own work eased and 12 ms; at most 6 ms; none under the governor's step
+  power-ground): a mark 12 km wide is drawn in 18 frames instead of 59 (`damage-map-test` 7b), so cut
+  trees, grass and flowers go with the blade instead of over seconds.
+- What lies about is bounded: past 160 bodies at rest the oldest sink away (was 336), and one at rest
+  600 m from the traveller and 20 s old sinks away (`DEBRIS_LIMITS`; the governor's power-debris halves
+  the 160). A felled tree is drawn as its near mesh with its shadow wherever it lies.
+  `scripts/debris-test.mjs` section 14 (`--break keep`).
+
+**After** (the same twelve casts in the south wood, `lat=22.983&lon=129.507`, the measuring tree with and
+without these changes, one after the other on this machine; `$S/cast/wood-before.log`, `wood-after.log`):
+the frames after a cast, the page's own work, median 26 -> 20 ms, 90th percentile 47 -> 40; the grass in
+them 8.3 -> 1.8 ms; the steady frames 25.4 -> 19.1 ms (the grass 8.5 -> 0.3). What is left in them: the
+powers about 7 to 10 ms (the damage map's tiles 3 to 5 with its spare time, the abilities 2 to 3, fx,
+particles, debris about 1 each), the character's own. Allocation (`cast-cpu.mjs --alloc`): 1.4 MB a frame
+in the steady frames, most of it in the damage map's drawing (its edge noise); a 30-bit hash instead of a
+fraction made no difference that `scripts/damage-draw-bench.mjs` could see, and was not kept.
+(The place had no tree within 150 m of the start in play mode, `cast-cpu` now prints the count: felled
+trees were not part of this measurement; the bound on what lies about is checked in Node.)
+
+Merged with it: the cut helper's branch at 53b6f53 (its report `docs/briefs/sword-cut-report.md`): each
+cut is one surface shown by the marker and cut exactly (`powers/swordSurface.js`), stumps, the canyon's
+look and its water, the clouds' cut closing in pockets in about two minutes, no light left after the
+blade, the Qi's band widening while held with no cap, its height 0.12 to 32 m.
+
+### The sword alone, a simple screen, Haven from further up (2026-12-02; read this first)
+
+**The owner (after PR 55): "It runs better but keep optimizing it get rid of the other powers and
+focus on the sword dao give me a better ui overall it looks cluttered rn make it simple and easy to
+play focused on the sword dao and also refine how the environment reacts to cutting ... better
+control of where im cutting and where I cut should be what gets cut even for trees stumps left
+behind or clouds and there's a giant light left behind after a cut I dont like that it should just
+displace the clouds but they should fill back up better and spend a bunch of agents working how
+things look from further up that still needs alot of work"** (and asked whether another AI could
+help: told it could judge pictures, not trade code by paste).
+
+Done here and sent (pull request 56, main cd8e7ee, deployed 01:13 UTC): the player has the sword alone (`PLAYABLE`; the other three stay built
+for the tests); the phone's screen is one menu button, up and down and the sword's four moves round
+the right thumb (hover and the character moved into the menu's "Flying"); the Cleave's line of
+light in the sky is gone; run G of the big benchmark casts the sword's four.
+
+**Helper sessions** (machines of their own, briefs in the repository, reports beside them):
+- the cut (`docs/briefs/sword-cut.md`, branch `ccr-aa39490a-sword-cut`): `session_01XG1DZ6TaiMGk8TTYGiyMG4`
+- the wood from above (`docs/briefs/from-above-3.md` A, `ccr-aa39490a-above-wood`): `session_01XG1DZ5SAMnvV21uPU1WitY`
+- the land and water from above (B, `ccr-aa39490a-above-land`): `session_01XG1DZ6pX3ikg7h4GiQv6d4`
+- the clouds from above (C, `ccr-aa39490a-above-clouds`): `session_01XG1DZ4fggLqvDEmqUZjbE2`
+
+**Next**: merge each as it reports (build check, Node checks, a look at its pictures), ask the others
+to merge this branch in; the speed work goes on here meanwhile; a link and the big benchmark when
+the first of them lands.
+
+### The big benchmark of build 9d85940 (2026-12-01 evening)
 
 `docs/benchmarks/2026-12-01-big-9d85940.txt` (the owner's phone, seven runs). **What it says**:
 - *Haven is the problem, not the powers*: as played Haven ran 11.1 fps (stops 9 to 15), the Moon 25,

@@ -121,8 +121,14 @@ export class PowerWater {
   }
 
   // { a, b: [x,y,z] planet m, halfWidth m, life s }: the water drawn away along a line to its bed
+  // fill (m/s): instead, a cut filling from a: the water away from the whole line at first, coming in
+  // from a toward b at this speed (the stretch drawn away shrinks from its end at a), gone when it reaches b
   part(o) {
     const p = { alive: true, a: [o.a[0], o.a[1], o.a[2]], b: [(o.b || o.a)[0], (o.b || o.a)[1], (o.b || o.a)[2]], halfWidth: Math.max(1, o.halfWidth ?? 30), life: Math.max(0.5, o.life ?? 6), t0: o.t0 ?? this.clock, share: 0 };
+    if (o.fill > 0) {
+      p.fill = o.fill; p.a0 = p.a.slice(); p.len = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]);
+      p.life = p.len / p.fill + 0.5;
+    }
     if (this.parts.length >= 4) { this.parts[0].alive = false; this.parts.shift(); }
     this.parts.push(p);
     return p;
@@ -136,7 +142,14 @@ export class PowerWater {
   }
   // a stretch's share of its water drawn away at the clock
   _share(p) {
-    const age = this.clock - p.t0, rise = Math.min(0.6, 0.15 * p.life), fall = Math.min(4, 0.4 * p.life);
+    const age = this.clock - p.t0;
+    if (p.fill) {
+      // (the front of the water coming in: the stretch drawn away runs from it to b)
+      const k = Math.min(1, Math.max(0, age * p.fill / Math.max(1, p.len)));
+      for (let i = 0; i < 3; i++) p.a[i] = p.a0[i] + (p.b[i] - p.a0[i]) * k;
+      return age < 0 ? 0 : 1 - smooth(0.97, 1, k);
+    }
+    const rise = Math.min(0.6, 0.15 * p.life), fall = Math.min(4, 0.4 * p.life);
     if (age < 0 || age > p.life) return 0;
     return smooth(0, rise, age) * (1 - smooth(p.life - fall, p.life, age));
   }

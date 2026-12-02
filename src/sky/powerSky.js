@@ -111,7 +111,7 @@ export class PowerSky {
     this.cellRecords = [];          // the made clouds as the sky system packs them (storm cells' state)
     this.eyeKeep = 1;               // how much of the cloud the marks leave at the traveller's own place (the fog's veil)
     this._sig = []; this._sigNow = []; this._u = SKY_UNIFORMS;
-    this._z = { r: 0, r0: 0, edge: 0, L: 0, hw: 0, th: 0 };
+    this._z = { r: 0, r0: 0, edge: 0, L: 0, hw: 0, th: 0, U: 0 };
     this.out = false;               // the benchmark's 'powers' part left out (partOut): nothing reaches the shaders, nothing is forgotten
     this.packedCount = 0;
   }
@@ -145,7 +145,7 @@ export class PowerSky {
     if (n) { const k = dot(n, l); n = [n[0] - l[0] * k, n[1] - l[1] * k, n[2] - l[2] * k]; }
     if (!n || len3(n) < 1e-6) n = cross(unit(aL), l);
     m.aL = aL; m.l = l; m.n = unit(n); m.length = len3([bL[0] - aL[0], bL[1] - aL[1], bL[2] - aL[2]]);
-    m.halfWidth = Math.max(P.CUT_MIN, o.halfWidth || 0); m.span = o.span ?? P.CUT_DEEP; m.speed = o.speed || 0;
+    m.halfWidth = Math.max(P.CUT_MIN, o.halfWidth || 0); m.span = o.span ?? P.CUT_DEEP; m.speed = o.speed || 0; m.delay = Math.max(0, o.delay || 0);
     return this._add(m);
   }
   // { at, radius m (the column diced), period m (a block's side), halfWidth m (of a gap), heading? (planet:
@@ -229,6 +229,8 @@ export class PowerSky {
     }
     return m;
   }
+  // The low cloud's base and top over the traveller (m over the sea; the field's answer), or null.
+  lowLayer() { const h = this.sky?.here; return h && h.base > 0 && h.top > h.base ? { base: h.base, top: h.top } : null; }
   // a mark, a cloud or a glow closed over s seconds (the abilities may call this or handle.end)
   end(h, s = P.CLOSE_FAST) { return h?.end?.(s); }
 
@@ -265,8 +267,11 @@ export class PowerSky {
     switch (m.kind) {
       case 'hole': z.r = m.radius * open * shut; z.r0 = m.inner * open * shut; z.edge = m.edge + 0.5 * m.radius * (1 - k); break;
       case 'cut':
-        z.L = m.speed > 0 ? Math.min(m.length, m.speed * m.age) : m.length;
-        z.hw = m.halfWidth * open * (1 + P.CUT_SPREAD * sstep(0, 0.5 * m.life, m.age)) * shut;
+        z.L = m.speed > 0 ? Math.min(m.length, m.speed * Math.max(0, m.age - (m.delay || 0))) : m.length;
+        // (it does not narrow as a whole: it closes in pockets, the cloud flowing back in from its edges;
+        // U how far, SKY_DIST's waves: whole while it holds, shut at the end of its life)
+        z.hw = m.halfWidth * open * (1 + P.CUT_SPREAD * sstep(0, 0.5 * m.life, m.age));
+        z.U = SKY_DIST.CUT_UMAX * Math.pow(1 - k, 2.3);
         break;
       case 'lattice': z.hw = m.halfWidth * open * shut; z.edge = m.edge * (1 + (1 - k)); break;
       case 'swirl': {
@@ -304,7 +309,8 @@ export class PowerSky {
       } else if (m.kind === 'cut') {
         const h = 0.5 * z.L;
         put4(D, o, m.aL[0] + m.l[0] * h, m.aL[1] + m.l[1] * h, m.aL[2] + m.l[2] * h, h);
-        put4(D, o + 4, m.n[0], m.n[1], m.n[2], z.hw); put4(D, o + 8, m.l[0], m.l[1], m.l[2], m.span);
+        const u1 = 1 + z.U;          // (its thin axis's length: 1 + how unevenly it closes)
+        put4(D, o + 4, m.n[0] * u1, m.n[1] * u1, m.n[2] * u1, z.hw); put4(D, o + 8, m.l[0], m.l[1], m.l[2], m.span);
         sig.push(KIND.cut, z.L, z.hw);
       } else if (m.kind === 'lattice') {
         put4(D, o, m.u[0], m.u[1], m.u[2], m.radius); put4(D, o + 4, m.e[0], m.e[1], m.e[2], m.period); put4(D, o + 8, z.hw, z.edge, 0, 0);
