@@ -157,7 +157,7 @@ for (const id of ['qi', 'myriad', 'cleave', 'domain']) {
       check(M.length === 1 && M[0].shape === 'capsule' && M[0].gone === 1 && close(M[0].r, s.width), `${tag}: the strip gone`);
       check(C.length === 1 && C[0].life >= 600 && angleOf(C[0].a, C[0].b) * R > s.length + 59000, `${tag}: the clouds cut along the whole line and 30 km past its ends`);
       check(of(log, 'water.part').length === 1, `${tag}: the water parted`);
-      check(of(log, 'fx.giant').length === 1 && of(log, 'fx.skyLine').length >= 1, `${tag}: the colossal sword, the line in the sky`);
+      check(of(log, 'fx.giant').length === 1 && of(log, 'fx.skyLine').length === 0, `${tag}: the colossal sword, and no line of light left in the sky (the owner, 2026-12-02)`);
       check(of(log, 'flash').length >= 1 && of(log, 'shake').some((x) => x >= 0.04), `${tag}: a flash and the heaviest shake`);
       check(trees > 0, `${tag}: trees near the line thrown (${trees})`);
       check(!r.ctx.hero.cast.hold, `${tag}: the pose let go`);

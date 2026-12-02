@@ -19,16 +19,18 @@ const ROUTES = { run: ['mars', 'moon'], soak: ['mars', 'moon'], earth: ['earth',
 // (a route whose stops on its first world are not the world's first five views but a list of
 // its own in the world's file: Haven from the air, scene.airStops)
 const STOPS = { havenair: 'airStops' };
-const KIND_NAMES = { earth: 'Earth benchmark', haven: 'Haven benchmark', havenair: 'Haven from the air benchmark', havenpowers: 'Haven powers benchmark' };
-// The powers route (havenpowers): Haven's five stops with every one of the sixteen abilities cast
+const KIND_NAMES = { earth: 'Earth benchmark', haven: 'Haven benchmark', havenair: 'Haven from the air benchmark', havenpowers: 'Haven sword benchmark' };
+// The powers route (havenpowers): Haven's five stops with the sword's abilities cast
 // at the reticle in turn ([second of the stop, power, ability's slot 0..3, charge, held s]); what
 // they do to the land stays for the stops after. (docs/briefs/powers.md; the owner's big benchmark, G)
+// (the sword alone since 2026-12-02, the owner's word: each of its four at full charge and at half,
+// at the five views)
 const POWER_CASTS = [
-  [[1, 'wind', 0, 1, 0], [3.5, 'wind', 1, 1, 0], [6, 'wind', 2, 1, 0], [9, 'wind', 3, 1, 0]],
-  [[1, 'fire', 0, 1, 0], [3, 'fire', 1, 1, 2.5], [6.5, 'fire', 2, 1, 0], [9.5, 'fire', 3, 1, 0]],
-  [[1, 'gravity', 0, 1, 0], [3, 'gravity', 1, 1, 0], [6, 'gravity', 1, 1, 0], [8, 'gravity', 2, 1, 0]],
-  [[1, 'gravity', 3, 1, 0], [5, 'sword', 0, 1, 0], [8.5, 'sword', 1, 1, 0]],
-  [[1, 'sword', 2, 1, 0], [6, 'sword', 3, 1, 0]],
+  [[1, 'sword', 0, 1, 0], [5, 'sword', 1, 0.5, 0], [9, 'sword', 0, 0.5, 0]],
+  [[1, 'sword', 2, 1, 0], [7, 'sword', 0, 1, 0]],
+  [[1, 'sword', 3, 1, 0], [6, 'sword', 1, 1, 0]],
+  [[1, 'sword', 2, 0.5, 0], [6, 'sword', 3, 0.5, 0], [9.5, 'sword', 0, 1, 0]],
+  [[1, 'sword', 1, 1, 0], [5, 'sword', 2, 1, 0]],
 ];
 
 export class Benchmark {

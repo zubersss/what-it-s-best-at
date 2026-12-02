@@ -148,7 +148,11 @@ const app = {
   transfer: false, stopped: null, stopTransfer(msg) { this.transfer = false; this.stopped = msg; },
 };
 const rig = app.rig = rigAt(s0.lat, s0.lon, 30, s0.heading, -15);
+// (the player has the sword alone, PLAYABLE; the controls' machinery is tried here with all four, the
+// wind first, as it was built)
+check('the player has the sword alone: a manager begins with it and has no other to choose', (() => { const q = new TestPowers({ ...app }); return q.current.id === 'sword' && q.play.length === 1; })());
 const powers = new TestPowers(app);
+powers.play = [0, 1, 2, 3]; powers.power = 0;
 if (brk === 'buffer') powers.buffer = 0;
 const abilities = {};
 for (const p of POWERS) for (const d of p.abilities) abilities[`${p.id}.${d.id}`] = Recorder;
@@ -338,6 +342,8 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
 }
 
 // ================================================================== on screen: the phone's buttons and the bar
+// (the sword alone, the owner's word of 2026-12-02: one menu button, up and down, the sword's four
+// moves round the right thumb; no power button, no wheel, no row of powers)
 {
   const { TouchControls } = await import('../src/controls/touch.js');
   const { PowerBar, shortName } = await import('../src/ui/powerBar.js');
@@ -345,21 +351,22 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   const touch = new TouchControls(canvas, tin, { view: nop, target: nop, go: nop, map: nop, menu: nop });
   touch.enable();
   const root = touch.root, tp = root.querySelector('#tpowers');
-  check("the phone's buttons keep every selector the tests use", !!root.querySelector('#tbuttons button[data-act="menu"]') && !!root.querySelector('#tbuttons button[data-act="target"]') && !!root.querySelector('button[data-act="go"]') && !!root.querySelector('#stick'));
-  check('the powers on the phone: a power button and four ability buttons on an arc, and a wheel of four', !!tp && tp.querySelectorAll('button.pw').length === 1 && tp.querySelectorAll('button.ab').length === 4 && tp.querySelectorAll('.chip').length === 4);
-  // the arc's places: clear of one another (50 px buttons), of the up/down column (50 px wide, 10 px from the
-  // right edge) and of the screen's foot, at the phone's size (880 x 412), the arc's middle 110 px from the right and 52 px up
+  check("the phone's screen: a menu button, GO, up and down and the stick, nothing else at the top", !!root.querySelector('#tbuttons button[data-act="menu"]') && root.querySelectorAll('#tbuttons button').length === 1 && !!root.querySelector('button[data-act="go"]') && !!root.querySelector('#stick'));
+  check('the sword on the phone: four buttons, the first large, no power button and no wheel', !!tp && tp.querySelectorAll('button.ab').length === 4 && tp.querySelectorAll('button.ab.main').length === 1 && touch.abButtons[0].classList.contains('main') && tp.querySelectorAll('button.pw, .chip, button.pt').length === 0);
+  // the places: clear of one another (64 px the first, 50 px the others), of the up/down column (50 px
+  // wide, 10 px from the right edge) and of the screen's foot, at the phone's size (880 x 412), the
+  // cluster's middle as index.html puts it (#tpowers: 100 px from the right, 52 px up)
   {
-    const W = 880, H = 412, cx = W - 10 - 100, cy = H - 52;
+    const W = 880, H = 412, cx = W - 10 - 100, cy = H - 52, half = (k) => (k === 0 ? 32 : 25);
     const at = touch.abButtons.map((b) => { const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(b.style.transform); return [cx + +m[1], cy + +m[2]]; });
-    let gap = 1e9; for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) gap = Math.min(gap, Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) - 50);
-    const right = Math.max(...at.map((p) => p[0] + 25)), foot = Math.max(...at.map((p) => p[1] + 25)), left = Math.min(...at.map((p) => p[0] - 25)), top = Math.min(...at.map((p) => p[1] - 25));
-    check('... 4 px or more apart, clear of the up/down column and the foot, clear of the stick (left 38 %) and of the look-drag the tests make', gap >= 4 && right <= W - 10 - 50 - 4 && foot <= H - 4 && left > 0.38 * W && (left > 604 || top > 247 + 20), `gap ${gap.toFixed(1)} px, right edge ${right.toFixed(0)}, foot ${foot.toFixed(0)}, left ${left.toFixed(0)}, top ${top.toFixed(0)}`);
+    let gap = 1e9; for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) gap = Math.min(gap, Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]) - half(i) - half(j));
+    const right = Math.max(...at.map((p, k) => p[0] + half(k))), foot = Math.max(...at.map((p, k) => p[1] + half(k))), left = Math.min(...at.map((p, k) => p[0] - half(k)));
+    check('... 4 px or more apart, clear of the up/down column and the foot, clear of the stick (left 38 %)', gap >= 4 && right <= W - 10 - 50 - 4 && foot <= H - 4 && left > 0.38 * W, `gap ${gap.toFixed(1)} px, right edge ${right.toFixed(0)}, foot ${foot.toFixed(0)}, left ${left.toFixed(0)}`);
   }
-  // an ability button: held, dragged, let go; cancelled
+  // a sword button: held, dragged, let go; cancelled
   const ab = touch.abButtons[0];
   dom.fire(ab, 'pointerdown', { pointerId: 7, clientX: 650, clientY: 300 });
-  check('a finger on an ability button holds its key', tin.down('Ability1') && tin.hit('Ability1') && ab.classList.contains('on'));
+  check('a finger on a sword button holds its key', tin.down('Ability1') && tin.hit('Ability1') && ab.classList.contains('on'));
   dom.fire(ab, 'pointermove', { pointerId: 7, clientX: 670, clientY: 290 });
   check('... dragged, it turns the view as a look-drag does (x 1.6) and says how far it went', tin.dx === 32 && tin.dy === -16 && near(tin.aimX, 0.25, 1e-9) && near(tin.aimY, 0.125, 1e-9));
   dom.fire(ab, 'pointermove', { pointerId: 9, clientX: 900, clientY: 0 });
@@ -371,43 +378,26 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   dom.fire(ab, 'pointerdown', { pointerId: 8 }); dom.fire(ab, 'pointercancel', { pointerId: 8 });
   check('... a touch the browser cancels: lost, not let go', tin.lost('Ability1') && !tin.up('Ability1'));
   tin.endFrame();
-  // the power button: a tap, a hold and a slide onto the wheel
-  const pw = touch.pwButton; pw._rect = [700, 330, 56, 56];
-  dom.fire(pw, 'pointerdown', { pointerId: 3, clientX: 728, clientY: 358 }); dom.fire(pw, 'pointerup', { pointerId: 3, clientX: 728, clientY: 358 });
-  check('the power button tapped: the next power', tin.hit('PowerNext') && touch.wheel.classList.contains('hidden'));
-  tin.endFrame();
-  dom.fire(pw, 'pointerdown', { pointerId: 4, clientX: 728, clientY: 358 });
-  await new Promise((r) => setTimeout(r, 380));
-  const opened = !touch.wheel.classList.contains('hidden') && tp.classList.contains('picking');
-  const a = 152 * RAD; dom.fire(pw, 'pointermove', { pointerId: 4, clientX: 728 + 94 * Math.cos(a), clientY: 358 - 94 * Math.sin(a) });
-  const lit = touch.chips.map((c) => c.classList.contains('on'));
-  dom.fire(pw, 'pointerup', { pointerId: 4 });
-  check('held: the wheel opens; slid onto the third and lifted: that power', opened && lit.join() === 'false,false,true,false' && tin.hit('Power3') && !tin.hit('PowerNext') && touch.wheel.classList.contains('hidden'));
-  tin.endFrame();
-  dom.fire(pw, 'pointerdown', { pointerId: 5, clientX: 728, clientY: 358 });
-  await new Promise((r) => setTimeout(r, 380));
-  dom.fire(pw, 'pointerup', { pointerId: 5, clientX: 730, clientY: 357 });
-  check('... lifted on the button itself: nothing chosen', ![1, 2, 3, 4].some((i) => tin.hit('Power' + i)) && !tin.hit('PowerNext'));
-  tin.endFrame();
 
   // the bar and the reticle, driven by the manager frame by frame (the phone's buttons through it)
   const app2 = { ...app, touch, input: tin, hero: {}, overlayOpen: false, menuOpen: false, photo: null, benchmark: null, shotMode: false, transfer: false };
   const rig2 = rigAt(s0.lat, s0.lon, 30, s0.heading, -15); app2.rig = rig2;
   const p2 = new TestPowers(app2); p2.abilities = abilities;
+  const SW = POWERS[p2.power];
   const bar = p2.bar = new PowerBar(app2, p2);
   const step = (n = 1) => { for (let i = 0; i < n; i++) { p2.update(DT, app2.overlayOpen || app2.menuOpen ? NO_INPUT : tin, rig2); tin.endFrame(); } };
   const shown = () => !bar.reticle.classList.contains('hidden') && !bar.bar.classList.contains('hidden') && !tp.classList.contains('hidden');
   const hidden = () => bar.reticle.classList.contains('hidden') && bar.bar.classList.contains('hidden') && tp.classList.contains('hidden');
   step();
   check('the reticle, the bar and the buttons show with the character', shown());
-  check('... with the chosen power on them: names, glyph, colour', bar.cellNames.map((b) => b.textContent).join() === POWERS[0].abilities.map((d) => shortName(POWERS[0], d)).join() && pw.querySelector('span').textContent === POWERS[0].glyph && tp.style.getPropertyValue('--pc').startsWith('rgb(') && touch.abButtons[1].querySelector('span').textContent === 'Blade');
+  check("... with the sword's moves on them, and no row of powers on the bar", SW.id === 'sword' && bar.cellNames.map((b) => b.textContent).join() === SW.abilities.map((d) => shortName(SW, d)).join() && tp.style.getPropertyValue('--pc').startsWith('rgb(') && touch.abButtons[0].querySelector('span').textContent === 'Slash' && bar.powerButtons.length === 0);
   const states = [['photo mode', () => { app2.photo = {}; }, () => { app2.photo = null; }], ['a panel', () => { app2.overlayOpen = true; }, () => { app2.overlayOpen = false; }],
     ['the start screen', () => { app2.menuOpen = true; }, () => { app2.menuOpen = false; }], ['a benchmark', () => { app2.benchmark = { active: true }; }, () => { app2.benchmark = null; }],
     ['the free camera', () => { rig2.mode = 'fly'; }, () => { rig2.mode = 'hero'; }], ['screenshot mode', () => { app2.shotMode = true; }, () => { app2.shotMode = false; }]];
   const bad = [];
   for (const [name, on, off] of states) { on(); step(); if (!hidden()) bad.push(name); off(); step(); if (!shown()) bad.push(name + ' (after)'); }
   check('hidden in photo mode, under a panel or the start screen, in a benchmark, in the free camera and in screenshot mode', bad.length === 0, bad.join(', '));
-  app2.shotMode = true; app2.params = { cast: 'wind.1', hud: true }; p2._shotDone = true; step();
+  app2.shotMode = true; app2.params = { cast: 'sword.1', hud: true }; p2._shotDone = true; step();
   check('... but shown in a screenshot of a cast with the read-out on (?cast=..&hud=1)', shown());
   app2.shotMode = false; app2.params = {}; step();
   // held: the rings follow the charge
@@ -419,32 +409,21 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
   // what a frame of charging costs the page: a few writes, no layout read
   const w0 = dom.counts.writes, r0 = dom.counts.reads; step(1);
   const wCharging = dom.counts.writes - w0, rCharging = dom.counts.reads - r0;
-  step(80);
-  check('full: the reticle says so, the button glows', bar.reticle.classList.contains('full') && touch.abButtons[2].classList.contains('full') && bar.aimTxt.textContent.startsWith('Tornado · '), bar.aimTxt.textContent);
+  step(140);
+  check('full: the reticle says so, the button glows', bar.reticle.classList.contains('full') && touch.abButtons[2].classList.contains('full') && bar.aimTxt.textContent.startsWith(SW.abilities[2].name + ' · '), bar.aimTxt.textContent);
   dom.fire(touch.abButtons[2], 'pointerup', { pointerId: 11 });
   step(1);
   const cast = casts.at(-1);
-  check('lifted: cast at full charge, the rings empty, the cool-down shown', cast?.key === 'wind.tornado' && cast.s.charge === 1 && +bar.ring.getAttribute('stroke-dashoffset') > RING * 0.99 && touch.abButtons[2].classList.contains('cooling') && /^scaleY\((1|0\.9\d*)\)$/.test(bar.shades[2].style.transform), bar.shades[2].style.transform);
-  step(Math.ceil(1 / DT));
+  check('lifted: cast at full charge, the rings empty, the cool-down shown', cast?.key === 'sword.cleave' && cast.s.charge === 1 && +bar.ring.getAttribute('stroke-dashoffset') > RING * 0.99 && touch.abButtons[2].classList.contains('cooling') && /^scaleY\((1|0\.9\d*)\)$/.test(bar.shades[2].style.transform), bar.shades[2].style.transform);
+  step(Math.ceil(SW.abilities[2].cooldown / DT) + 2);
   check('... and gone when it is ready', !touch.abButtons[2].classList.contains('cooling') && bar.shades[2].style.transform === 'scaleY(0)');
   step(15);
   const w1 = dom.counts.writes, r1 = dom.counts.reads; step(10);
   const wIdle = dom.counts.writes - w1, rIdle = dom.counts.reads - r1;
   check('a frame costs the page no layout read; nothing written when nothing changes, a few things while charging', rCharging === 0 && rIdle === 0 && wIdle === 0 && wCharging > 0 && wCharging <= 8, `${wCharging} writes a charging frame, ${wIdle} in 10 idle frames`);
-  // the power changed from the phone: everything on screen follows
-  dom.fire(pw, 'pointerdown', { pointerId: 12, clientX: 728, clientY: 358 }); dom.fire(pw, 'pointerup', { pointerId: 12, clientX: 728, clientY: 358 });
-  step(1);
-  check('the power button: the next power on the bar and the buttons', p2.power === 1 && bar.powerName.textContent === 'Fire' && touch.abButtons[0].querySelector('span').textContent === 'Fireball' && pw.querySelector('span').textContent === POWERS[1].glyph && bar.powerButtons[1].classList.contains('cur') && !bar.powerButtons[0].classList.contains('cur'));
-  dom.fire(bar.powerButtons[3], 'pointerdown');
-  step(1);
-  check("a click on the bar's sword: the sword", p2.power === 3 && bar.cellNames[2].textContent === 'Cleave');
-  // a cool-down shown is the chosen power's: the sword's domain cast, then the wind chosen
-  dom.fire(touch.abButtons[3], 'pointerdown', { pointerId: 13, clientX: 640, clientY: 330 }); dom.fire(touch.abButtons[3], 'pointerup', { pointerId: 13, clientX: 640, clientY: 330 });
-  step(1);
-  const cooled = casts.at(-1)?.key === 'sword.domain' && /^scaleY\((1|0\.9\d*)\)$/.test(bar.shades[3].style.transform);
-  dom.fire(bar.powerButtons[0], 'pointerdown');
-  step(1);
-  check("the bar's and the buttons' cool-downs are the chosen power's: the sword's domain cools, the wind's cyclone is ready", cooled && p2.power === 0 && bar.shades[3].style.transform === 'scaleY(0)' && !touch.abButtons[3].classList.contains('cooling'), `${bar.shades[3].style.transform}`);
+  // R and the old power keys change nothing: the sword stays
+  tin.virtualTap('KeyR'); step(1); tin.virtualTap('PowerNext'); step(1); tin.virtualTap('Power2'); step(1);
+  check('R, the next power and a power by number: the sword stays', p2.power === POWERS.indexOf(SW));
 }
 
 // ================================================================== the aim on Haven

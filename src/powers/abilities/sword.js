@@ -9,7 +9,7 @@
 //           tree diced, the grass cut, swords of light left standing in the ground, fading.
 //   cleave  Heaven-Splitting Cleave: a colossal sword rises behind the flier and falls along the
 //           view's heading: a line of light runs along the ground and a canyon opens behind it,
-//           through hills and sea; the clouds cut along the whole line, a line of light in the sky.
+//           through hills and sea; the clouds cut along the whole line (no light left in the sky).
 //   domain  Sword Domain: a dome of sword light round the flier: the ground carved in a lattice,
 //           everything inside cut to the root, the trees diced, the clouds above cut into blocks.
 //
@@ -460,8 +460,9 @@ class Cleave extends SwordAbility {
     // (carried 30 km past both ends of the canyon: across the whole sky; running from the start at 6 km/s)
     { const ca = this.point(-30000), cb = this.point(this.L + 30000);
       ctx.sky?.cut?.({ a: ca, b: cb, n: norm(cross(ca, cb)), halfWidth: Math.max(120, s.width), speed: 6000, life: 600 }); }
-    // the line of light: along the ground as it runs, then left in the sky over the line, fading
-    ctx.fx?.skyLine?.({ a: this.point(-0.05 * this.L, 2500 + 0.04 * this.L), b: this.point(1.05 * this.L, 2500 + 0.04 * this.L), width: s.skyLine, colour: this.colour, glow: 4, life: 90, fadeEnd: 30 });
+    // (no line of light is left in the sky over the cut: the owner, 2026-12-02, "there's a giant light
+    // left behind after a cut I don't like that, it should just displace the clouds". The clouds are
+    // cut along the line above; the line along the ground goes with the sword.)
     ctx.water?.part?.({ a: this.a, b: this.b, halfWidth: s.width / 2, life: 10 });
     ctx.lights?.flash?.({ colour: [1, 0.96, 0.88], power: 2 + 3 * s.charge, life: 0.5, at: this.a, reach: this.L });
     ctx.fx?.flash?.({ colour: [1, 0.97, 0.92], power: 0.6 + 0.8 * s.charge, life: 0.45 });

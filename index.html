@@ -125,7 +125,7 @@
     #tupdown { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: 64px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
     #touch button { min-width: 46px; height: 38px; padding: 0 6px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.28);
       background: rgba(0, 0, 0, 0.42); color: #e6e2d6; font: 600 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.04em; touch-action: none; }
-    #tupdown button { width: 50px; height: 46px; font-size: 15px; }
+    #tupdown button { width: 46px; height: 42px; font-size: 14px; background: rgba(0, 0, 0, 0.32); }
     #touch button.on { background: rgba(255, 255, 255, 0.3); }
     #touch button.lit { background: rgba(217, 199, 163, 0.55); color: #1b150c; border-color: #d9c7a3; }
     #touch button.go { border-color: #d9c7a3; color: #f3e6c8; }
@@ -164,35 +164,27 @@
     #powerbar .ab .shade { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); transform-origin: bottom; transform: scaleY(0); }
     #powerbar .ab.held { border-color: var(--pc); }
     #powerbar .ab.full { box-shadow: 0 0 9px var(--pc); }
-    /* (the phone: a power button 56 px and four ability buttons 50 px on an arc of 94 px round it, left of the
-       up/down column and over the screen's foot; the arc's places are in touch.js) */
+    /* (the phone: the sword's first move a 64 px button, its other three 50 px on an arc of 84 px round it,
+       left of the up/down column and over the screen's foot; the places are in touch.js) */
     #tpowers { position: absolute; right: calc(max(10px, env(safe-area-inset-right)) + 100px); bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-      width: 0; height: 0; pointer-events: none; --pc: #9ef2d1; }
+      width: 0; height: 0; pointer-events: none; --pc: #f5e6b8; }
     #tpowers button { position: absolute; pointer-events: auto; touch-action: none; padding: 0; min-width: 0; border-radius: 50%; }
-    #tpowers .pw { left: -28px; top: -28px; width: 56px; height: 56px; border: 2px solid var(--pc); font-size: 25px; line-height: 1; }
-    #tpowers .ab { left: -25px; top: -25px; width: 50px; height: 50px; border: 1px solid rgba(255, 255, 255, 0.3); }
-    #tpowers .ab svg { position: absolute; left: -2px; top: -2px; width: 54px; height: 54px; overflow: visible; pointer-events: none; }
+    #tpowers .ab { left: -25px; top: -25px; width: 50px; height: 50px; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.32); }
+    #tpowers .ab.main { left: -32px; top: -32px; width: 64px; height: 64px; border: 2px solid var(--pc); background: rgba(0, 0, 0, 0.38); }
+    #tpowers .ab svg { position: absolute; left: -11px; top: -11px; width: 72px; height: 72px; overflow: visible; pointer-events: none; }
+    #tpowers .ab.main svg { left: -6px; top: -6px; }
     #tpowers .ab circle.charge { fill: none; stroke: var(--pc); stroke-width: 3; stroke-linecap: round; }
     #tpowers .ab circle.cool { fill: none; stroke: rgba(0, 0, 0, 0.58); }
-    #tpowers .ab span { position: relative; display: block; padding: 0 2px; font: 600 10px/1.05 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; letter-spacing: 0;
+    #tpowers .ab span { position: relative; display: block; padding: 0 2px; font: 600 10px/1.05 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; letter-spacing: 0.02em;
       color: #f0ebe0; text-shadow: 0 0 2px #000; white-space: normal; }
+    #tpowers .ab.main span { font-size: 12px; }
     #tpowers .ab span.long { font-size: 9px; }
     #tpowers .ab.cooling span { opacity: 0.55; }
-    #tpowers .ab.on { border-color: var(--pc); }
+    #tpowers .ab.on { border-color: var(--pc); background: rgba(0, 0, 0, 0.5); }
     #tpowers .ab.full { box-shadow: 0 0 12px var(--pc); }
-    #tpowers.picking .ab { visibility: hidden; }
-    #tpowers .wheel .chip { position: absolute; left: -27px; top: -27px; width: 54px; height: 54px; border-radius: 50%; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.62); border: 2px solid var(--wc); color: #f0ebe0; pointer-events: none; }
-    #tpowers .wheel .chip b { font-size: 20px; line-height: 1.1; }
-    #tpowers .wheel .chip span { font: 600 9px system-ui, sans-serif; }
-    #tpowers .wheel .chip.cur { box-shadow: 0 0 8px var(--wc); }
-    #tpowers .wheel .chip.on { background: var(--wc); color: #1b150c; }
-    #tpowers .pt { left: -24px; top: -23px; width: 48px; height: 46px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.3); display: flex; flex-direction: column;
-      align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); color: #f0ebe0; }
-    #tpowers .pt b { font-size: 18px; line-height: 1.1; }
-    #tpowers .pt span { font: 600 9px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-    #tpowers .pt.cur { border: 2px solid var(--wc); background: rgba(0, 0, 0, 0.6); box-shadow: 0 0 10px var(--wc); }
-    #tpowers.picking .tabs { visibility: hidden; }
+    /* (the one button at the top: the menu, three lines) */
+    #tbuttons button.menu { width: 42px; min-width: 42px; height: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: rgba(0, 0, 0, 0.32); }
+    #tbuttons button.menu i { display: block; width: 18px; height: 2px; border-radius: 1px; background: #f0ebe0; }
   </style>
 </head>
 <body>

@@ -6,7 +6,33 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### The big benchmark of build 9d85940 (2026-12-01 evening; read this first)
+### The sword alone, a simple screen, Haven from further up (2026-12-02; read this first)
+
+**The owner (after PR 55): "It runs better but keep optimizing it get rid of the other powers and
+focus on the sword dao give me a better ui overall it looks cluttered rn make it simple and easy to
+play focused on the sword dao and also refine how the environment reacts to cutting ... better
+control of where im cutting and where I cut should be what gets cut even for trees stumps left
+behind or clouds and there's a giant light left behind after a cut I dont like that it should just
+displace the clouds but they should fill back up better and spend a bunch of agents working how
+things look from further up that still needs alot of work"** (and asked whether another AI could
+help: told it could judge pictures, not trade code by paste).
+
+Done here (commit b6dbc50): the player has the sword alone (`PLAYABLE`; the other three stay built
+for the tests); the phone's screen is one menu button, up and down and the sword's four moves round
+the right thumb (hover and the character moved into the menu's "Flying"); the Cleave's line of
+light in the sky is gone; run G of the big benchmark casts the sword's four.
+
+**Helper sessions** (machines of their own, briefs in the repository, reports beside them):
+- the cut (`docs/briefs/sword-cut.md`, branch `ccr-aa39490a-sword-cut`): `session_01XG1DZ6TaiMGk8TTYGiyMG4`
+- the wood from above (`docs/briefs/from-above-3.md` A, `ccr-aa39490a-above-wood`): `session_01XG1DZ5SAMnvV21uPU1WitY`
+- the land and water from above (B, `ccr-aa39490a-above-land`): `session_01XG1DZ6pX3ikg7h4GiQv6d4`
+- the clouds from above (C, `ccr-aa39490a-above-clouds`): `session_01XG1DZ4fggLqvDEmqUZjbE2`
+
+**Next**: merge each as it reports (build check, Node checks, a look at its pictures), ask the others
+to merge this branch in; the speed work goes on here meanwhile; a link and the big benchmark when
+the first of them lands.
+
+### The big benchmark of build 9d85940 (2026-12-01 evening)
 
 `docs/benchmarks/2026-12-01-big-9d85940.txt` (the owner's phone, seven runs). **What it says**:
 - *Haven is the problem, not the powers*: as played Haven ran 11.1 fps (stops 9 to 15), the Moon 25,
@@ -42,6 +68,13 @@ changes behaviour.
   the powers' particles used it): `App.frame` hands them over after the powers' update and again
   after the grass is culled, which now happens before the picture is begun (the near camera's planes
   are worked out there instead of after the far pass; a behaviour change only in the order of work).
+- **Sent**: pull request 55, main 8d4032c, deployed 2026-12-02 00:32 UTC. Checked: build check, every
+  Node check, govsim, gl-count at the ship view before and after, the smoke test with the Mars
+  benchmark at `--dsf 0.5` (88 shaders within a phone's limits), the opening view with every saving
+  on and with none (`--dsf 0.6`). The owner was asked for the big benchmark again.
+- **Next**: its numbers: whether Haven as played is now near run C's 19 fps or better, what the
+  1.0 MP floor and the coarser march bought, whether the "unknown" 200 ms hitches went with the
+  uploads inside the picture; then the ground's shading and the near clouds' march by what it says.
 - The damage map's drawing budget is 1.5 ms again (0.6 under power-ground): at 1.0 the window's new
   plane came in late under a traveller crossing to it (damage-map-test 4c, one run in four). The
   marks that only cool, fade or rise again are still redrawn once a second.

@@ -20,7 +20,7 @@
 //   - a press during a GO trip ends the trip (the stick does the same): the player aims
 import { Shaker } from './shake.js';
 import * as THREE from 'three';
-import { POWERS, SLOT_KEYS, SLOT_LABELS, NEXT_POWER_KEY, size, chargeOf, TAP } from './powerDefs.js';
+import { POWERS, PLAYABLE, SLOT_KEYS, SLOT_LABELS, NEXT_POWER_KEY, size, chargeOf, TAP } from './powerDefs.js';
 import { Scars } from './scars.js';
 import { DamageMap } from './damageMap.js';
 import { PowerLights } from './lights.js';
@@ -78,7 +78,10 @@ export class Powers {
     this.clock = 0;
     this.frame = 0;
     this.ms = { abilities: 0, scars: 0, damage: 0, lights: 0, particles: 0, fx: 0, debris: 0, sky: 0, water: 0 };   // each part's own work, ms a frame (stats)
-    this.power = 0;                         // index in POWERS
+    // (the player's powers, as indices of POWERS: the choosing keys and the menu go round these alone;
+    // the tests put all four here to try the choosing)
+    this.play = POWERS.map((p, i) => i).filter((i) => PLAYABLE.includes(POWERS[i].id));
+    this.power = this.play[0] ?? 0;         // index in POWERS (the player's first power)
     this.slots = [0, 1, 2, 3].map(SLOT);
     this.cools = new Float64Array(POWERS.length * 4);   // s left of each ability's cool-down (power * 4 + slot)
     this.live = [];                         // abilities running
@@ -279,7 +282,7 @@ export class Powers {
     dt = Math.min(MAX_DT, Math.max(0, dt));
     const canCast = !app.shotMode && rig.mode === 'hero' && !app.photo && !app.benchmark?.active && !app.menuOpen && !app.overlayOpen && !app.switching;
     // (once a visit, the first time the powers can be used: where the other three powers are, and the gesture)
-    if (canCast && !this._hinted && !app.shotMode) { this._hinted = true; app.toast?.show?.(app.touch?.enabled ? 'Four powers: tap Wind, Fire, Gravity or Sword over the round buttons. Hold an ability to charge, drag to aim, lift to cast.' : 'Four powers: R changes power (Wind, Fire, Gravity, Sword). Hold left click, right click, C or V to charge, aim with the mouse, let go to cast.', 7000); }
+    if (canCast && !this._hinted && !app.shotMode) { this._hinted = true; app.toast?.show?.(app.touch?.enabled ? 'The sword: hold a sword button to charge, drag to aim, lift to strike.' : 'The sword: hold left click, right click, C or V to charge, aim with the mouse, let go to strike.', 6000); }
     this._step(dt, input, rig, canCast);
     if (this.shaker && this.shake.amount > 1e-4 && !app.shotMode) this.shaker.apply(rig, this.shake.amount, this.clock);
     this.bar?.update(this, rig);
@@ -297,8 +300,9 @@ export class Powers {
     }
     // choosing the power
     if (canCast) {
-      if (input.hit(NEXT_POWER_KEY) || input.hit('PowerNext')) this.setPower((this.power + (input.down('ShiftLeft') || input.down('ShiftRight') ? POWERS.length - 1 : 1)) % POWERS.length);
-      for (let i = 0; i < POWERS.length; i++) if (input.hit('Power' + (i + 1))) this.setPower(i);
+      const play = this.play;
+      if (play.length > 1 && (input.hit(NEXT_POWER_KEY) || input.hit('PowerNext'))) { const j = play.indexOf(this.power), n = play.length; this.setPower(play[((j < 0 ? 0 : j) + (input.down('ShiftLeft') || input.down('ShiftRight') ? n - 1 : 1)) % n]); }
+      for (let i = 0; i < play.length; i++) if (input.hit('Power' + (i + 1))) this.setPower(play[i]);
     }
     // the four slots: hold to charge, let go to cast (a held ability acts while held); every
     // ability's cool-down runs, the chosen power's or not
@@ -497,15 +501,15 @@ export class Powers {
   // the land mended (asked twice: it cannot be undone).
   menuSection() {
     const touch = !!this.app.touch?.enabled, cur = this.current;
-    const how = touch ? 'hold a button bottom right to charge, drag the same finger to aim, lift to cast; the round button: tap for the next power, hold to pick'
-      : `hold ${SLOT_LABELS.join(', ')} to charge, aim with the view, let go to cast; R: next power (Shift+R: back)`;
+    const how = touch ? 'hold a sword button bottom right to charge, drag the same finger to aim, lift to strike'
+      : `hold ${SLOT_LABELS.join(', ')} to charge, aim with the view, let go to strike${this.play.length > 1 ? '; R: next power (Shift+R: back)' : ''}`;
     const scars = this.scars.deforms.length + this.scars.marks.length;
     const asked = this._mendAsked && performance.now() - this._mendAsked < 6000;
     return {
-      title: 'Powers',
+      title: this.play.length > 1 ? 'Powers' : 'The sword',
       note: `${cur.name}: ${cur.abilities.map((a) => a.name).join(' · ')}\n${how}`,
       items: [
-        ...POWERS.map((p, i) => ({ label: `${p.glyph} ${p.name}`, sub: p.abilities.map((a) => a.name).join(', '), on: i === this.power, stay: true, act: () => this.setPower(i) })),
+        ...(this.play.length > 1 ? this.play.map((i) => { const p = POWERS[i]; return { label: `${p.glyph} ${p.name}`, sub: p.abilities.map((a) => a.name).join(', '), on: i === this.power, stay: true, act: () => this.setPower(i) }; }) : []),
         { label: asked ? 'Mend: sure?' : 'Mend the land', sub: asked ? 'tap again: every scar healed' : scars ? `${scars} scar${scars > 1 ? 's' : ''} on this world` : 'nothing to mend', stay: true,
           act: () => { if (!scars) return; if (asked) { this._mendAsked = 0; this.mend(); } else this._mendAsked = performance.now(); } },
       ],
