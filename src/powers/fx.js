@@ -716,7 +716,7 @@ void main() {
   // solid and bright, the line the blade meets the hill; 2 + f the surface itself, a faint band, brighter
   // near its start (f 0) than its end)
   float k;
-  if (vMk.z > 1.5) k = 0.2 * (1.0 - 0.75 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
+  if (vMk.z > 1.5) k = 0.16 * (1.0 - 0.7 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
   else if (vMk.z > 0.5) k = 1.8 * (1.0 - smoothstep(0.4, 1.0, abs(vMk.x)));
   else {
     k = 1.0 - smoothstep(0.3, 1.0, abs(vMk.x));
@@ -724,7 +724,8 @@ void main() {
     k *= 0.75 + 0.25 * uMkCol.w;
   }
 #ifdef MARK_FAINT
-  k *= 0.22;
+  // (seen through what hides it: an outline faintly; a band as it is, a blade under the canopy must still be read)
+  k *= vMk.z > 1.5 ? 1.0 : 0.22;
 #endif
   fragColor = vec4(fxClamp(vCol * k), 0.0);
 }`,
