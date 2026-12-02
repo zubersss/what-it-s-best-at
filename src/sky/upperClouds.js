@@ -46,8 +46,11 @@ export const UPPER_LOOK = Object.freeze({
   MID_CELL: 520,                  // m: a cloudlet of the mackerel sky (what counts as smaller than a pixel)
   MID_ALPHA: 0.92,                // the most a thick altostratus veil takes
   MID_SHADE: 0.72,                // its shaded side (two tones, as the heaps have)
-  MID_PATCH: 0.28,                // how much the field clumps into patches and lanes (0: an even screen)
-  MID_PATCH_K: 0.21,              // how large those patches are, against a cloudlet
+  // (0.28 and 0.21 until 2026-12-02: "hundreds of identical cream flecks tile the sky like
+  // wallpaper", the critic of the storm view. Patches now some eight cloudlets across with open
+  // blue between: the same two reads.)
+  MID_PATCH: 0.62,                // how much the field clumps into patches and lanes (0: an even screen)
+  MID_PATCH_K: 0.12,              // how large those patches are, against a cloudlet
   WINDOW: 0.8,                    // how much of the mid and high cloud in FRONT of a storm tower is taken away on the lines of sight that go on into it
   ANVIL_TORN: 0.6,                // how far the cirrus strokes move an anvil's edge (a torn fringe)
   HIGH_STRETCH: 7,                // how far the high noise is drawn out along its own wind
