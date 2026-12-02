@@ -18,7 +18,7 @@ import { makeTreeGeometries, VARIANTS, sharedCorners } from './treeGeometry.js';
 import { ATLAS_W, ATLAS_H, CROWN, CROWN_X0, CROWN_Y0, CROWN_BARE_GLSL } from './treeAtlasLayout.js';
 import { SNOW_GLSL, SNOW_UNIFORMS } from '../render/snowGlsl.js';
 import { EDGE0, EDGE1, TOP0, TOP1, SOLID0, SOLID1, SOLID_B0, SOLID_B1, solidLate, SOLID_CROSS_GLSL, farShare } from './farTreeForm.js';
-import { SPECIES, bloomOf, treeLook, canopyYear, canopyFar, standKindsYear } from './cover.js';
+import { SPECIES, bloomOf, treeLook, canopyYear, canopyFar, standKindsYear, standLook } from './cover.js';
 import { treeSeason } from './season.js';
 import { DAMAGE_UNIFORMS, DAMAGE_GLSL } from '../powers/damageMap.js';
 import { GUST_UNIFORMS, GUST_GLSL } from '../powers/gusts.js';
@@ -816,7 +816,7 @@ ${TREE_VERT}
         this.litterMost = Math.max(...t.shared.uLitterYear.value.map((v) => v.w));
         t.shared.uCanopyAlt.value.set(cy.alt0, 1 / cy.step, cy.perDeg, cy.lat);
         if (t.shared.uCanopyFar) canopyFar(this.world, whole, lat, lon, t.shared.uCanopyFar.value);
-        if (t.shared.uStandKinds) standKindsYear(this.world, lat, t.shared.uStandKinds.value, t.shared.uStandLeaf?.value, t.shared.uStandBlossom?.value, t.shared.uStandBloom?.value, whole);
+        if (t.shared.uStandKinds) { const leaf = [], bloom = [0, 0, 0, 0]; standKindsYear(this.world, lat, t.shared.uStandKinds.value, leaf, t.shared.uStandBlossom?.value, bloom, whole); if (t.shared.uStandLook) standLook(leaf, bloom, t.shared.uStandLook.value); }
       }
     }
     if (!show) return;

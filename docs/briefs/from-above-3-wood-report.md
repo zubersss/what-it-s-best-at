@@ -1,0 +1,80 @@
+# Report: the wood from above, third round (part A of `from-above-3.md`)
+
+Written as the work goes, by the session on `ccr-aa39490a-above-wood`. Pictures in
+`docs/shots/from-above/` (`*_w0`: build b6dbc50 as it was; `_a1`, `_a2`, `_a3`: after each step).
+Nothing here is a frame rate.
+
+## What was wrong (the critic, `from-above-3-wood-critic.md`, and the numbers)
+
+Twelve views of the north wood (100 m to 3 km, toward the Sun and away, a low Sun, the phone's
+density, the floor) and the south wood at dawn. The critic's five gaps, worst first: (1) from
+1 km up a green felt with yellow coins; (2) firs as radial streaks and a bristle-brush of spikes;
+(3) no dark between crowns, no shadows; (4) one flat tone a kind; (5) no stands or groves, blossom
+a pepper of dots.
+
+Found behind them:
+
+- **The glades were the peaks of eight plane waves cut at one level**: every glade an ellipse of
+  one size, a wave's length from the next. Their colour was the grass's own (161 / 161 / 49 in
+  the 1 km phone picture) beside an open meadow of 207 / 179 / 125.
+- **The canopy beyond the drawn trees knew nothing of the stands.** The trees stand in stands
+  (a sketch from above, `wood-sketch.mjs`, shows fir stands, aspen stands and cherry groves), but
+  from 1 km up only (450 / d)^2 of them are drawn and the rest is the ground's raised canopy,
+  whose broadleaf patches came from the 64 m detail tile: a fine even grain, the felt. The stands'
+  noise was Perlin's with a permutation table, which no shader could ask.
+- **The far olive made firs and aspens one colour.** `farGreen` moves every leaf 70 % of the way
+  to one olive of its brightness from 300 m out: a fir's painted teal and an aspen's lime came out
+  the same from 1 km. And the canopy's evergreen was the generic pine leaf (0.045, 0.085, 0.03),
+  lighter and warmer than the firs and spruces that lead its stands (0.03, 0.06 to 0.065, 0.03 to 0.04).
+- **Firs kept their upright pictures until 38 degrees** (`SOLID0`): from 300 m looking 30 degrees
+  down every fir in the picture was a finely cut spire on edge, the bristle-brush.
+- **Near the eye from the air the floor between the crowns was lit**: the dark between crowns
+  (`farGapShade`) began at 120 to 150 m, where the near shadow map ends; inside, only the map's
+  own tree shadows darkened it, and from 100 m up with the Sun 59 degrees high it had few.
+- **Blossom**: the trees in flower stand in groves, but beyond 450 m a thinning share is drawn and
+  the canopy under them had no flowers: pink dots.
+
+## What changed
+
+- `life/stand.js` (new): the stands' noise as gradient noise with Perlin's gradients and fade,
+  its lattice hashed by `(34 x + 1) x mod 289` (whole numbers under 2^24: exact in a shader's
+  floats as in JavaScript), the same spread as before (sd 0.285 against 0.287); the groves'
+  and drifts' noises by it; the GLSL text of all of it. `life/treeBlock.js` asks it **in forest
+  proper only** for the stands and groves: which kind leads where inside a closed wood, and where
+  its groves of blossom are, have moved; open country (and so the opening place, parkland) is as
+  it was to the last tree (`wood-stands-test`: "open country as it was: 0 changed, 0 gone").
+- The ground's canopy (`terrain/terrainMaterial.js`): at the vertices, the share of the wood's
+  trees that drop their leaves by its stand, and the share in flower by its groves (the fourth
+  slot of `vFlowerFields`: a vec4 where a vec3 already took a whole row, so no new varying row);
+  the kinds by height (`uStandKinds`), the flowering kinds' weight (`uStandBlossom`), the evergreen
+  leaf by height (`uStandLeaf`), the petals of the day (`uStandBloom`), from `life/cover.js`
+  `standKindsYear`. The canopy's patches are then the trees' own kinds by the trees' own stands,
+  its evergreen the wood's firs and spruces, its groves pink in flower.
+- `life/glade.js`: the place warped by three waves some 500 m long (110 m), the level moved by two
+  waves some 1 km long (some stretches several large glades, some none), the rim broken by three
+  waves 44 to 71 m long. 5.3 in a hundred of a forest's trees stand back (was 3.6; the test's range
+  2 to 9). The glade's colour paler and warmer (the meadow's), its rim away from the Sun in the
+  crowns' shadow (the rule asked again a shadow's length toward the Sun; glade pixels only).
+- `life/farTreeForm.js`: `farGreen` keeps each leaf's hue against the standard leaf's (`FAR_OWN`):
+  the standard green goes to the olive exactly as before, a fir's teal stays cooler, an aspen's
+  lime warmer. Shared by the far forest and the canopy. Firs and palms become their solid make
+  from 24 to 41 degrees (`SOLID0`, `SOLID1`; were 38 and 59).
+- The dark between crowns reaches the floor near the eye too, from the air only (`uAloft`; on foot
+  nothing changes): the darker of it and the near shadow map, never both.
+
+## Pictures and numbers
+
+(see the sections below as they are filled)
+
+## Checks
+
+- `wood-stands-test` (all pass; each new check fails under its `--break`): the glades as the
+  shader's own text (now run by `glslRun`, the warp line being past the old hand translation)
+  against the trees' rule; the stands as the shader works them out against the JS (largest
+  difference 0.0002); the canopy's leaf-dropping share against the trees' own in 60 m squares
+  (off by 0.024 on average; `--break canopy` 0.156); the groves (7.2 in a hundred of the trees
+  flower where the canopy calls a grove, 0.14 where it calls none; `--break groves` 1.6 against 1.0).
+- `tree-solid-test`, `trees-motion-test`, `far-tree-form-test`, `season-test`, `from-air-test`,
+  `far-ground-test`, `far-trees-test`, `grass-place-test`, `roof-test`: pass.
+- `npm run smoke -- --no-bench`: passes (every shader within a phone's limits; the ground 15 of 16
+  textures as before).

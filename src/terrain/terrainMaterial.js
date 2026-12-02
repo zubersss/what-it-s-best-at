@@ -490,13 +490,18 @@ ${PAINT_LEAF}
 ${FAR_GREEN_GLSL}
 ${SNOW_GLSL}
 ${FROM_AIR_GLSL}
-uniform vec3 uStandLeaf[8];
-uniform vec4 uStandBloom;       // the forest's flowering kinds today: rgb their petals' colour, w how far in flower (life/cover.js standKindsYear)     // the wood's evergreen leaf by height as uCanopyYear (life/cover.js standKindsYear): where the stands are asked (stand >= 0)
+// The wood's evergreen leaf and its flowers today, packed into one vector (life/cover.js
+// standLook: the ground's fragment stage keeps eight of a phone's 224 vectors to spare): in each
+// of x, y, z the leaf of the low wood and of the high (thousandths) as low x 128 + high, and the
+// petals' colour as the fraction; w how far the flowering kinds are in flower.
+uniform vec4 uStandLook;
+vec3 standLeaf(float t) { vec3 a = floor(uStandLook.xyz), lo = floor((a + 0.5) / 128.0); return mix(lo, a - 128.0 * lo, t) * 0.001; }
+vec3 standPetal() { return fract(uStandLook.xyz); }     // the wood's evergreen leaf by height as uCanopyYear (life/cover.js standKindsYear): where the stands are asked (stand >= 0)
 vec3 farCanopyColour(vec3 tint, vec3 c1, vec3 c2, float height, float absLat, float dist, float fwC, float stand, float bloomShare) {
   vec3 leaf = vec3(0.045, 0.085, 0.03) * 0.61;
   // (where the stands are asked, the evergreens' own leaf: the firs and spruces a wood's
   // conifer stands are, darker and cooler than the generic pine leaf; by height as below)
-  if (stand >= 0.0) { float xe = clamp((height + uCanopyAlt.z * (absLat - uCanopyAlt.w) - uCanopyAlt.x) * uCanopyAlt.y, 0.0, 6.999); int ie = int(xe); leaf = mix(uStandLeaf[ie], uStandLeaf[ie + 1], xe - float(ie)) * 0.61; }
+  if (stand >= 0.0) leaf = standLeaf(clamp((height + uCanopyAlt.z * (absLat - uCanopyAlt.w) - uCanopyAlt.x) * uCanopyAlt.y / 7.0, 0.0, 1.0)) * 0.61;
   if (uPaint.x > 0.0) leaf = paintLeaf(leaf);
   vec3 leaves = farGreen(leaf * (1.12 * 0.76), dist) * (0.85 + 0.5 * (c2.b + 0.5 * c1.b));
   // [seasons] In patches, the trees that drop their leaves among those that keep them: as
@@ -505,7 +510,7 @@ vec3 farCanopyColour(vec3 tint, vec3 c1, vec3 c2, float height, float absLat, fl
   // which trees stand in it; the rule that the trees themselves ask does (uCanopyYear).
   float x = clamp((height + uCanopyAlt.z * (absLat - uCanopyAlt.w) - uCanopyAlt.x) * uCanopyAlt.y, 0.0, 6.999);
   int i = int(x); vec4 yr = mix(uCanopyYear[i], uCanopyYear[i + 1], x - float(i));
-  if (yr.a > 2.0 && bloomShare * uStandBloom.w <= 0.004) return leaves;
+  if (yr.a > 2.0 && bloomShare * uStandLook.w <= 0.004) return leaves;
   vec3 theirs = yr.rgb * 0.61;
   if (uPaint.x > 0.0) theirs = paintLeaf(theirs);
   // (each patch its own tone, and some redder than the mean, as each tree is)
@@ -526,10 +531,10 @@ vec3 farCanopyColour(vec3 tint, vec3 c1, vec3 c2, float height, float absLat, fl
   vec3 wood = mix(leaves, theirs, 0.85 * mix(smoothstep(level, level + 0.14, c2.r + 0.5 * c1.g), share, smoothstep(0.3, 0.8, fwC)));
   // (and the trees in flower in their groves: the petals' colour on the crowns of their share,
   // by another of the patch noise's mixes; where a patch is under a pixel, their mean)
-  float bs = bloomShare * uStandBloom.w;
+  float bs = bloomShare * uStandLook.w;
   if (bs > 0.004) {
     float pb = clamp(1.0 - bs, 0.004, 0.996), lb = 0.28 * 4.91 * (pow(pb, 0.14) - pow(1.0 - pb, 0.14)) - 0.07;
-    vec3 petal = uStandBloom.rgb * 0.61 * (0.85 + 0.4 * (c1.b + 0.5));
+    vec3 petal = standPetal() * 0.61 * (0.85 + 0.4 * (c1.b + 0.5));
     wood = mix(wood, petal, mix(smoothstep(lb, lb + 0.14, c1.g + 0.5 * c2.b), bs, smoothstep(0.3, 0.8, fwC)));
   }
   return wood;
@@ -1568,7 +1573,7 @@ export function makeTerrainShared(world, textures) {
     // reads to write itself with (nothing in the ground's shaders reads them any more)
     ...CLOUD_SHADE_UNIFORMS, ...CLOUD_WET_UNIFORMS,
     tCloudNoise: { value: null }, uCloudHeap: { value: new THREE.Vector4(0, 0, 0, 0) }, uCloudVol: { value: new THREE.Vector4() }, uCloudSteer: SKY_UNIFORMS.uCloudSteer,
-    uRoughness: { value: 0.5 }, uFarRoughness: { value: 0.5 }, uDetailStrength: { value: 0.5 }, uGloss: { value: new THREE.Vector2(0, 0.3) }, uSea: { value: new THREE.Vector4(0, 0, 0.1, 0.05) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uWave: { value: new THREE.Vector3(0.3, 1, 0) }, uShell: { value: new THREE.Vector3(200, 300, 0) }, uLitter: { value: 0 }, uCanopyYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 9)) }, uCanopyAlt: { value: new THREE.Vector4(0, 0, 0, 45) }, uLitterYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCanopyFar: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uStandKinds: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uStandLeaf: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0.045, 0.085, 0.03)) }, uStandBlossom: { value: new Float32Array(8) }, uStandBloom: { value: new THREE.Vector4(0, 0, 0, 0) }, uLeafTree: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafTreeCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafDrift: { value: new THREE.Vector4() }, uGrassYear: { value: new THREE.Vector4() }, uKindShut: { value: new Float32Array(KINDS.length) }, tClouds: { value: textures.white }, uCloud: { value: new THREE.Vector4(0, 1, 0, 0) }, uSeaColor: { value: new THREE.Vector3(0.01, 0.03, 0.07) }, uGrassTone: { value: new THREE.Vector4(0, 0, 0, 0) }, uGrassWave: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uRoughness: { value: 0.5 }, uFarRoughness: { value: 0.5 }, uDetailStrength: { value: 0.5 }, uGloss: { value: new THREE.Vector2(0, 0.3) }, uSea: { value: new THREE.Vector4(0, 0, 0.1, 0.05) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uWave: { value: new THREE.Vector3(0.3, 1, 0) }, uShell: { value: new THREE.Vector3(200, 300, 0) }, uLitter: { value: 0 }, uCanopyYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 9)) }, uCanopyAlt: { value: new THREE.Vector4(0, 0, 0, 45) }, uLitterYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCanopyFar: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uStandKinds: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uStandBlossom: { value: new Float32Array(8) }, uStandLook: { value: new THREE.Vector4(45 * 128 + 45, 85 * 128 + 85, 30 * 128 + 30, 0) }, uLeafTree: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafTreeCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafDrift: { value: new THREE.Vector4() }, uGrassYear: { value: new THREE.Vector4() }, uKindShut: { value: new Float32Array(KINDS.length) }, tClouds: { value: textures.white }, uCloud: { value: new THREE.Vector4(0, 1, 0, 0) }, uSeaColor: { value: new THREE.Vector3(0.01, 0.03, 0.07) }, uGrassTone: { value: new THREE.Vector4(0, 0, 0, 0) }, uGrassWave: { value: new THREE.Vector4(0, 0, 0, 0) },
     tRingColour: { value: textures.white }, uRingColour: { value: new THREE.Vector4(0, 0, 1, 0) },
     tAlbedo: { value: textures.white }, uAlbedoMap: { value: new THREE.Vector4(1, 1, 1, 0) }, uAlbedoChroma: { value: 1 }, uAlbedoShift: { value: 0 }, uAlbedoSteep: { value: 1 }, uAlbedoFade: { value: new THREE.Vector2(2, 3) },
     uAlbedoRange: { value: new THREE.Vector2() }, uRockHue: { value: new THREE.Vector2() }, uCoverContrast: { value: 1 }, uBedrockSlope: { value: 0 },
