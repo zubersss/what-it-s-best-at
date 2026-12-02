@@ -50,7 +50,13 @@ each kind's hue kept far off, firs solid cones from 24 degrees) merged; the chec
 cured (the Sun beams' small picture read in four looks: `docs/shots/post/sun_checker_before_after.png`).
 What the helpers left: the glades still flat tan shapes from 1 km, no warm light at a low Sun on the wood,
 crowns that do not clump, the rock's planes in the phone's lens at 1 km, a band at the horizon, the anvil a
-flat plate, decks the march's wool at dawn (their reports, "What is left"). **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+flat plate, decks the march's wool at dawn (their reports, "What is left").
+
+**Sent: pull request 59 (main adff03c, deployed 09:02 UTC).** Asked of the owner: the big benchmark (it
+has not come since build 9d85940; everything since is measured only by counts and the page's own work
+here) and how cutting and the view from above look now. **Next**: the benchmark's numbers when they
+come; meanwhile the items each report left, one at a time, starting with what is seen most (the glades
+from 1 km, the wood's light at a low Sun). **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
 as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
 the shapes, felled trees and the damage map's readers).
 
