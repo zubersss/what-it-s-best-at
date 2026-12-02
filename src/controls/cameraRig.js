@@ -178,8 +178,8 @@ export class CameraRig {
     }
     this._prevHeading = this.heading;
 
-    // Zoom (hold key); wheel changes the telephoto strength.
-    if (input.wheel) this.teleFov = Math.max(1.5, Math.min(30, this.teleFov * Math.pow(1.15, input.wheel)));
+    // Zoom (hold key); wheel changes the telephoto strength (not while it sets a blade's height: Powers, input.bladeHeld).
+    if (input.wheel && !input.bladeHeld) this.teleFov = Math.max(1.5, Math.min(30, this.teleFov * Math.pow(1.15, input.wheel)));
     const target = zoomHeld ? this.teleFov : this.baseFov;
     const k = 1 - Math.exp(-dt * 9);
     this.fov = Math.exp(Math.log(this.fov) + (Math.log(target) - Math.log(this.fov)) * k);

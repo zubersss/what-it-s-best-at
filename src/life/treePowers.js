@@ -228,6 +228,9 @@ export function shapeOf(s) {
     const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
     const arc = Math.acos(Math.min(1, Math.max(-1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]))), half = s.r / R;
     const mid = unit([A[0] + B[0], A[1] + B[1], A[2] + B[2]]);
+    // (square: true, the sword's strips: nothing beyond the two ends, and nothing in one of no length)
+    const sq = !!s.square;
+    if (sq && !(arc * R >= 0.5)) return { at: [mid[0] * R, mid[1] * R, mid[2] * R], r: 0, test: () => -1 };
     return {
       at: [mid[0] * R, mid[1] * R, mid[2] * R], r: R * arc / 2 + s.r + R * (1 - Math.cos(arc / 2)) + 50,
       test(x, y, z) {
@@ -240,6 +243,7 @@ export function shapeOf(s) {
         let along = Math.atan2(-sa, ca);
         let d;
         if (along >= 0 && along <= arc) d = Math.abs(Math.asin(Math.max(-1, Math.min(1, across)))) * R;
+        else if (sq) return -1;
         else {
           const e = along < 0 ? A : B; d = Math.acos(Math.min(1, Math.max(-1, px * e[0] + py * e[1] + pz * e[2]))) * R;
         }

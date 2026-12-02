@@ -144,8 +144,9 @@ export class TouchControls {
       });
       b.addEventListener('pointermove', (e) => {
         if (e.pointerId !== id) return;
-        // (the same units as a look-drag: touch.js's look pointer, x 1.6)
-        input.dx += (e.clientX - lx) * 1.6; input.dy += (e.clientY - ly) * 1.6;
+        // (the same units as a look-drag: touch.js's look pointer, x 1.6; up and down is the blade's
+        // height, not the view's pitch, while a blade that is raised or lowered charges: input.bladeHeld)
+        input.dx += (e.clientX - lx) * 1.6; if (!input.bladeHeld) input.dy += (e.clientY - ly) * 1.6;
         lx = e.clientX; ly = e.clientY;
         input.aimX = clamp((e.clientX - x0) / 80); input.aimY = clamp((y0 - e.clientY) / 80);
       });
