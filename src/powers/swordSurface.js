@@ -53,8 +53,10 @@ export function qiSurface(cast, s) {
   const from = cast.from.slice();
   const parts = [];
   if (cast.hit) {
-    const up = cast.up.slice(), P0 = add(cast.at, up, QI_CUT_H);
-    const f = level(cast.dir, up, cast.heading), n = up, d = dot(n, P0), across = norm(cross(f, n));
+    // (the band's middle line runs from the aim point along the view's own way over the ground: on the
+    // screen straight up from the reticle; its height the one set while charging, s.cutH)
+    const up = cast.up.slice(), P0 = add(cast.at, up, s.cutH ?? QI_CUT_H);
+    const f = level(cast.view || cast.dir, up, cast.heading), n = up, d = dot(n, P0), across = norm(cross(f, n));
     const over = dot(n, from) - d, lead = len(sub(P0, from));
     if (over > QI_DIVE_MIN && lead > 20) {
       // the dive: the plane through the hand and P0, level across the throw (its normal on the upper side)

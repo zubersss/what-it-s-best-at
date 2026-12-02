@@ -1345,7 +1345,10 @@ export class PowerFx {
     const big = Math.max(r, reach, width, length);
     const q = (x) => Math.round(x / Math.max(1e-3, big * 0.02));
     const ol = m.outline && m.outline.length > 1 ? m.outline : null;
-    const key = (ol ? `ol${ol.length}:${q(ol[0][0])}:${q(ol[0][1])}:${q(ol[0][2])}:${q(ol[ol.length - 1][0])}:${q(ol[ol.length - 1][1])}:${q(ol[ol.length - 1][2])}:${q(ol[1][3] - Math.hypot(ol[1][0], ol[1][1], ol[1][2]))}:` : '') + `${kind}:${q(at[0])}:${q(at[1])}:${q(at[2])}:${q(r)}:${q(reach)}:${q(width)}:${q(length)}:${Math.round(half * 50)}:${Math.round(dir[0] * 50)}:${Math.round(dir[1] * 50)}:${Math.round(dir[2] * 50)}`;
+    // (a surface's outline: built again when its start under the reticle has moved 0.3 m (or 0.2 % of the
+    // way there), its width or its height by a hundredth: steady while the aim holds still, never a step)
+    const qa = (x) => Math.round(x / Math.max(0.3, 0.002 * Math.hypot(at[0] - this.cam[0], at[1] - this.cam[1], at[2] - this.cam[2])));
+    const key = ol ? `ol${ol.length}:${qa(at[0])}:${qa(at[1])}:${qa(at[2])}:${Math.round(Math.log(width) * 100)}:${Math.round(Math.log(s.cutH || 1) * 100)}:${Math.round(dir[0] * 500)}:${Math.round(dir[1] * 500)}:${Math.round(dir[2] * 500)}` : `${kind}:${q(at[0])}:${q(at[1])}:${q(at[2])}:${q(r)}:${q(reach)}:${q(width)}:${q(length)}:${Math.round(half * 50)}:${Math.round(dir[0] * 50)}:${Math.round(dir[1] * 50)}:${Math.round(dir[2] * 50)}`;
     const col = m.colour || [1, 1, 1];
     this.markU.uMkCol.value.set(col[0] * 2.2, col[1] * 2.2, col[2] * 2.2, 0.5 + 0.5 * Math.sin(this.clock * 6));
     if (key !== this.markKey) {
