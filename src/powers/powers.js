@@ -334,7 +334,7 @@ export class Powers {
       const z = size(def, s.charge);
       markerSize(def, z, m.size);
       // (the sword's qi: the ribbon it will cut, worked out as the ability will: swordSurface.js)
-      m.outline = this.current.id === 'sword' && def.id === 'qi' ? qiOutline(qiSurface(c, z), 150) : null;
+      m.outline = this.current.id === 'sword' && def.id === 'qi' ? qiOutline(qiSurface(c, z), 250) : null;
       this.fx.marker(m);
       if (hero) {
         // (one object, filled each frame while an ability charges; null otherwise)
@@ -473,7 +473,7 @@ export class Powers {
     const start = def.marker === 'cone' || def.marker === 'strip', src = start ? c.from : c.at, dir = start ? c.dir : c.heading;
     for (let i = 0; i < 3; i++) { m.at[i] = src[i]; m.from[i] = c.from[i]; m.up[i] = c.up[i]; m.dir[i] = dir[i]; }
     markerSize(def, z, m.size);
-    m.outline = pid === 'sword' && def.id === 'qi' ? qiOutline(qiSurface(c, z), 150) : null;
+    m.outline = pid === 'sword' && def.id === 'qi' ? qiOutline(qiSurface(c, z), 250) : null;
     this.power = was;
     this.fx.marker(m);
   }

@@ -145,7 +145,7 @@ for (const id of ['qi', 'myriad', 'cleave', 'domain']) {
       check(M.length === D.length && M.every((m, i) => m.shape === 'capsule' && m.cutPlane && close(m.cutPlane.d, D[i].d) && angleOf(m.cutPlane.n, D[i].n) < 1e-6 && close(m.r, D[i].span)), `${tag}: each stretch marked with its own plane (the stumps' heights are the ground's cut)`);
       // the surface the marker shows is the surface cut: every point of its outline lies on a plane cut,
       // within that plane's swath (a point a metre outside it is not)
-      const ol = qiOutline(surf, 150);
+      const ol = qiOutline(surf, 250);
       let off = 0, outside = 0;
       for (const q of ol) {
         const u = norm(q.slice(0, 3)), lo = q[3];

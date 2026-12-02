@@ -84,9 +84,9 @@ export function cleaveSurface(cast, s, R, ground) {
 // The marker's outline of a surface: points [x, y, z, rMin, break?] (rMin: the surface's radius there,
 // the band is drawn at the higher of it and the ground; break: no band from this point to the next).
 // At most max points.
-export function qiOutline(surf, max = 150) {
+export function qiOutline(surf, max = 250) {
   const pts = [];
-  const per = Math.max(6, Math.floor((max - 8) / (2 * surf.parts.length) / 1.2));
+  const per = Math.max(6, Math.floor((max - 2 * (BAND + 3) - 8) / (2 * surf.parts.length) / 1.2));
   // (each part's two edges: the left from the start to the end, the right back; then the centre line)
   const edge = (p, side, back) => {
     const ac = norm(cross(norm(sub(p.b, p.a)), p.n)), L = len(sub(p.b, p.a));
@@ -112,5 +112,23 @@ export function qiOutline(surf, max = 150) {
     const n0 = Math.max(4, Math.floor(per / 2));
     for (let k = 0; k <= n0 && pts.length < max; k++) { const c = add(p.a, sub(p.b, p.a), k / n0); pts.push([c[0], c[1], c[2], planeRadius(c, p.n, p.d)]); }
   }
-  return pts.slice(0, max);
+  // the band itself, after a break: pairs across each part (left edge with its partner on the right,
+  // p[5]; p[6] how far along the whole ribbon, for its fading), begun by a pair of no width
+  const out = pts.slice(0, max - 2 - 2 * (BAND + 1));
+  if (out.length) out.push([...out[out.length - 1].slice(0, 4), 1]);
+  let total = 0; for (const p of surf.parts) total += len(sub(p.b, p.a));
+  let done = 0, first = true;
+  for (const p of surf.parts) {
+    const L = len(sub(p.b, p.a)), ac = norm(cross(norm(sub(p.b, p.a)), p.n)), nb = Math.max(2, Math.round(BAND * L / total));
+    for (let k = 0; k <= nb; k++) {
+      const x = k / nb, c = add(p.a, sub(p.b, p.a), x), half = p.dive ? Math.min(p.half, (QI_SPAN0 + QI_GROW * L * x) / 2) : p.half;
+      const l = add(c, ac, -half), r = add(c, ac, half), f = (done + L * x) / total;
+      const pt = [l[0], l[1], l[2], planeRadius(l, p.n, p.d), 0, [r[0], r[1], r[2], planeRadius(r, p.n, p.d)], f];
+      if (first) { out.push([...pt.slice(0, 6), f, 1]); first = false; }
+      out.push(pt);
+    }
+    done += L;
+  }
+  return out;
 }
+const BAND = 40;          // pairs across the band, the whole ribbon

@@ -25,7 +25,7 @@ import { uploadProxy, markUpload, flushUploads, setUploadRenderer } from '../fx/
 // How many of each can live at once (a new one past that ends the oldest of its kind).
 export const FX_MAX = Object.freeze({ crescent: 16, fireball: 24, flame: 4, tornado: 4, blackHole: 2, swords: 1024, giant: 2, dome: 2, ring: 8, meteor: 2, skyLine: 4 });
 const RING_SAMPLES = 48;          // the ground's height round a ring (a ring hugs hills and valleys)
-const MARK_POINTS = 160;          // the marker's outline, at most
+const MARK_POINTS = 256;          // the marker's outline (and a sword's band), at most
 const TAU = Math.PI * 2;
 
 // ---- GLSL shared by every shape (the functions here are run in Node by scripts/fx-test.mjs)
@@ -712,9 +712,17 @@ uniform vec4 uMkCol;
 in vec3 vMk;
 in vec3 vCol;
 void main() {
-  float k = 1.0 - smoothstep(0.3, 1.0, abs(vMk.x));
-  k *= 0.65 + 0.35 * sin(vMk.y * 60.0 - uFxClock * 4.0 + vMk.z);
-  k *= 0.75 + 0.25 * uMkCol.w;
+  // (z: 0 an outline, pulsing along; 1 an outline where the ground stands above the surface it shows:
+  // solid and bright, the line the blade meets the hill; 2 + f the surface itself, a faint band, brighter
+  // near its start (f 0) than its end)
+  float k;
+  if (vMk.z > 1.5) k = 0.2 * (1.0 - 0.75 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
+  else if (vMk.z > 0.5) k = 1.8 * (1.0 - smoothstep(0.4, 1.0, abs(vMk.x)));
+  else {
+    k = 1.0 - smoothstep(0.3, 1.0, abs(vMk.x));
+    k *= 0.65 + 0.35 * sin(vMk.y * 60.0 - uFxClock * 4.0);
+    k *= 0.75 + 0.25 * uMkCol.w;
+  }
 #ifdef MARK_FAINT
   k *= 0.22;
 #endif
@@ -1389,17 +1397,37 @@ export class PowerFx {
       const lift = 0.4 + 0.004 * dist;
       // (a point of a surface in the air, p[3] its radius there: drawn on the surface where it stands
       // over the ground, on the ground where the ground stands above it)
-      const rr = Math.max(this.R + h + lift, p[3] > 0 && p[3] < Infinity ? p[3] : 0);
-      g.push([d[0] * rr, d[1] * rr, d[2] * rr, dist, p[4] ? 1 : 0]);
+      const surf = p[3] > 0 && p[3] < Infinity, rr = Math.max(this.R + h + lift, surf ? p[3] : 0);
+      const q = [d[0] * rr, d[1] * rr, d[2] * rr, dist, p[4] ? 1 : 0, surf && this.R + h + lift > p[3] ? 1 : 0, surf];
+      // (a point of a band: its partner across the band, p[5], put on the surface or the ground the same way)
+      if (p[5]) {
+        const o5 = p[5], r5 = Math.hypot(o5[0], o5[1], o5[2]), d5 = [o5[0] / r5, o5[1] / r5, o5[2] / r5];
+        let h5 = this.hs ? this.hs.height(d5[0], d5[1], d5[2], wl) : r5 - this.R;
+        if (this.hs && this.hs.waterDepth > 0) h5 += this.hs.waterDepth;
+        const r55 = Math.max(this.R + h5 + lift, o5[3] > 0 && o5[3] < Infinity ? o5[3] : 0);
+        q.pair = [d5[0] * r55, d5[1] * r55, d5[2] * r55]; q.f = p[6] || 0; q.zero = !!p[7];
+      }
+      g.push(q);
     }
     for (let k = 0; k < n; k++) {
       const a = g[Math.max(0, k - 1)], b = g[Math.min(n - 1, k + 1)], p = g[k];
       const up = upAt(p), t = norm(sub(b, a)), across = norm(cross(up, t));
-      const w = p[4] ? 0 : Math.max(0.35, 0.0025 * p[3]);      // (none at a break: two such points in a row draw nothing between them)
+      if (p.pair) {
+        // (the band: this point and its partner are the strip's two sides; a zero pair begins it)
+        const e = p.zero ? p : p.pair;
+        for (let s = 0; s < 2; s++) {
+          const v = s ? e : p, o = (2 * k + s) * 3;
+          P[o] = v[0] - anchor[0]; P[o + 1] = v[1] - anchor[1]; P[o + 2] = v[2] - anchor[2];
+          M[o] = s ? 1 : -1; M[o + 1] = k / Math.max(1, n - 1); M[o + 2] = 2 + Math.min(0.99, p.f);
+        }
+        continue;
+      }
+      // (none at a break: two such points in a row draw nothing between them; a surface's outline wider)
+      const w = p[4] ? 0 : Math.max(0.35, (p[6] ? 0.0045 : 0.0025) * p[3]);
       for (let s = 0; s < 2; s++) {
         const sd = s ? 1 : -1, o = (2 * k + s) * 3;
         P[o] = p[0] + across[0] * w * sd - anchor[0]; P[o + 1] = p[1] + across[1] * w * sd - anchor[1]; P[o + 2] = p[2] + across[2] * w * sd - anchor[2];
-        M[o] = sd; M[o + 1] = k / Math.max(1, n - 1); M[o + 2] = 0;
+        M[o] = sd; M[o + 1] = k / Math.max(1, n - 1); M[o + 2] = p[5] ? 1 : 0;
       }
     }
     // (the strips between the points are the index filled once: only the draw range changes)
