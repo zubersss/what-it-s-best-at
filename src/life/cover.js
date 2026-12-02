@@ -321,8 +321,10 @@ export function canopyYear(world, day, lat, lon, year, litter = null, shares = n
 // ones stand in groves of their own), in their order, up to four: each its weight, negative for
 // a kind that drops its leaves. All nought where there is nothing to ask (a real world: its
 // regions' species; more than four kinds): the canopy then keeps its patches by the season's
-// share alone. out: 8 { x, y, z, w } (or 32 numbers).
-export function standKindsYear(world, lat, out) {
+// share alone. out: 8 { x, y, z, w } (or 32 numbers). leaf (optional): 8 { x, y, z } for the
+// mean leaf of the wood's evergreen kinds there, by their weights (the canopy's evergreen is its
+// firs and spruces, darker and cooler than the generic pine leaf it was: (0.045, 0.085, 0.03)).
+export function standKindsYear(world, lat, out, leaf = null) {
   const flora = world.life?.flora, ld = world.life?.trees?.line;
   const line = Math.max(200, ld ? ld.base - ld.perDeg * Math.max(0, Math.abs(lat) - (ld.from ?? 0)) : treeLine(lat)), step = line / 7;
   for (let i = 0; i < 8; i++) {
@@ -333,6 +335,12 @@ export function standKindsYear(world, lat, out) {
     }
     if (out.length === 32) for (let j = 0; j < 4; j++) out[i * 4 + j] = k[j];
     else out[i].set(k[0], k[1], k[2], k[3]);
+    if (leaf) {
+      const c = [0, 0, 0]; let all = 0;
+      if (flora) for (const e of floraFor(flora, CLASS.ENF, i * step / line, false)) { const sp = SPECIES[e[0]]; if (sp.blossom || sp.fall) continue; for (let q = 0; q < 3; q++) c[q] += e[1] * sp.leaf[q]; all += e[1]; }
+      const m = all > 0 ? c.map((v) => v / all) : [0.045, 0.085, 0.03];
+      if (leaf[i].set) leaf[i].set(m[0], m[1], m[2]); else leaf[i] = m;
+    }
   }
 }
 // ... and the same wood seen from so far that neither a tree nor a patch of trees is a pixel:

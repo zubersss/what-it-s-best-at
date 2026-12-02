@@ -481,8 +481,12 @@ ${PAINT_LEAF}
 ${FAR_GREEN_GLSL}
 ${SNOW_GLSL}
 ${FROM_AIR_GLSL}
+uniform vec3 uStandLeaf[8];     // the wood's evergreen leaf by height as uCanopyYear (life/cover.js standKindsYear): where the stands are asked (stand >= 0)
 vec3 farCanopyColour(vec3 tint, vec3 c1, vec3 c2, float height, float absLat, float dist, float fwC, float stand) {
   vec3 leaf = vec3(0.045, 0.085, 0.03) * 0.61;
+  // (where the stands are asked, the evergreens' own leaf: the firs and spruces a wood's
+  // conifer stands are, darker and cooler than the generic pine leaf; by height as below)
+  if (stand >= 0.0) { float xe = clamp((height + uCanopyAlt.z * (absLat - uCanopyAlt.w) - uCanopyAlt.x) * uCanopyAlt.y, 0.0, 6.999); int ie = int(xe); leaf = mix(uStandLeaf[ie], uStandLeaf[ie + 1], xe - float(ie)) * 0.61; }
   if (uPaint.x > 0.0) leaf = paintLeaf(leaf);
   vec3 leaves = farGreen(leaf * (1.12 * 0.76), dist) * (0.85 + 0.5 * (c2.b + 0.5 * c1.b));
   // [seasons] In patches, the trees that drop their leaves among those that keep them: as
@@ -1062,7 +1066,7 @@ void main() {
       // (and paler and warmer, as the open meadow beside the wood is seen from the air: the
       // grass's own colour alone was the most saturated thing in the picture, a mustard coin,
       // 161 / 161 / 49 against the meadow's 207 / 179 / 125 from 1 km up)
-      if (uCrownTones > 0.5) gladeC = mix(vec3(dot(gladeC, vec3(0.2126, 0.7152, 0.0722))), gladeC, 0.5) * vec3(1.12, 1.0, 0.86);
+      if (uCrownTones > 0.5) gladeC = mix(vec3(dot(gladeC, vec3(0.2126, 0.7152, 0.0722))), gladeC, 0.65) * vec3(1.1, 1.0, 0.88);
       albedo = mix(albedo, gladeC, 0.85 * glade);
       ao = mix(ao, ao / mix(1.0, 0.55, canopyShade), glade); canopyShade *= 1.0 - glade;
       // (and the rim on the side away from the Sun lies in the crowns' shadow: the glade's rule
@@ -1545,7 +1549,7 @@ export function makeTerrainShared(world, textures) {
     // reads to write itself with (nothing in the ground's shaders reads them any more)
     ...CLOUD_SHADE_UNIFORMS, ...CLOUD_WET_UNIFORMS,
     tCloudNoise: { value: null }, uCloudHeap: { value: new THREE.Vector4(0, 0, 0, 0) }, uCloudVol: { value: new THREE.Vector4() }, uCloudSteer: SKY_UNIFORMS.uCloudSteer,
-    uRoughness: { value: 0.5 }, uFarRoughness: { value: 0.5 }, uDetailStrength: { value: 0.5 }, uGloss: { value: new THREE.Vector2(0, 0.3) }, uSea: { value: new THREE.Vector4(0, 0, 0.1, 0.05) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uWave: { value: new THREE.Vector3(0.3, 1, 0) }, uShell: { value: new THREE.Vector3(200, 300, 0) }, uLitter: { value: 0 }, uCanopyYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 9)) }, uCanopyAlt: { value: new THREE.Vector4(0, 0, 0, 45) }, uLitterYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCanopyFar: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uStandKinds: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafTree: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafTreeCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafDrift: { value: new THREE.Vector4() }, uGrassYear: { value: new THREE.Vector4() }, uKindShut: { value: new Float32Array(KINDS.length) }, tClouds: { value: textures.white }, uCloud: { value: new THREE.Vector4(0, 1, 0, 0) }, uSeaColor: { value: new THREE.Vector3(0.01, 0.03, 0.07) }, uGrassTone: { value: new THREE.Vector4(0, 0, 0, 0) }, uGrassWave: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uRoughness: { value: 0.5 }, uFarRoughness: { value: 0.5 }, uDetailStrength: { value: 0.5 }, uGloss: { value: new THREE.Vector2(0, 0.3) }, uSea: { value: new THREE.Vector4(0, 0, 0.1, 0.05) }, uWind: { value: new THREE.Vector4(1, 0, 0, 5) }, uWave: { value: new THREE.Vector3(0.3, 1, 0) }, uShell: { value: new THREE.Vector3(200, 300, 0) }, uLitter: { value: 0 }, uCanopyYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 9)) }, uCanopyAlt: { value: new THREE.Vector4(0, 0, 0, 45) }, uLitterYear: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uCanopyFar: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 1, 1, 0)) }, uStandKinds: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uStandLeaf: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0.045, 0.085, 0.03)) }, uLeafTree: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafTreeCol: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLeafDrift: { value: new THREE.Vector4() }, uGrassYear: { value: new THREE.Vector4() }, uKindShut: { value: new Float32Array(KINDS.length) }, tClouds: { value: textures.white }, uCloud: { value: new THREE.Vector4(0, 1, 0, 0) }, uSeaColor: { value: new THREE.Vector3(0.01, 0.03, 0.07) }, uGrassTone: { value: new THREE.Vector4(0, 0, 0, 0) }, uGrassWave: { value: new THREE.Vector4(0, 0, 0, 0) },
     tRingColour: { value: textures.white }, uRingColour: { value: new THREE.Vector4(0, 0, 1, 0) },
     tAlbedo: { value: textures.white }, uAlbedoMap: { value: new THREE.Vector4(1, 1, 1, 0) }, uAlbedoChroma: { value: 1 }, uAlbedoShift: { value: 0 }, uAlbedoSteep: { value: 1 }, uAlbedoFade: { value: new THREE.Vector2(2, 3) },
     uAlbedoRange: { value: new THREE.Vector2() }, uRockHue: { value: new THREE.Vector2() }, uCoverContrast: { value: 1 }, uBedrockSlope: { value: 0 },

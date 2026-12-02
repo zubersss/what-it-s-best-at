@@ -816,7 +816,7 @@ ${TREE_VERT}
         this.litterMost = Math.max(...t.shared.uLitterYear.value.map((v) => v.w));
         t.shared.uCanopyAlt.value.set(cy.alt0, 1 / cy.step, cy.perDeg, cy.lat);
         if (t.shared.uCanopyFar) canopyFar(this.world, whole, lat, lon, t.shared.uCanopyFar.value);
-        if (t.shared.uStandKinds) standKindsYear(this.world, lat, t.shared.uStandKinds.value);
+        if (t.shared.uStandKinds) standKindsYear(this.world, lat, t.shared.uStandKinds.value, t.shared.uStandLeaf?.value);
       }
     }
     if (!show) return;
