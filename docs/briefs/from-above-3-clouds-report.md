@@ -43,6 +43,22 @@ Branch `ccr-aa39490a-above-clouds`, made from `ccr-aa39490a-qiw63x` at b6dbc50. 
 The small picture's target is still made for a quarter (`SMALL_MOST`), so any size can be tried in
 a page: `__app.sky.cloudVolume.small = 4`.
 
+## The cost, by the shader's own count (`scripts/heap-count.mjs`, the real game, 880 x 412 at dsf 1.25)
+
+| view | build | lines of sight | reads a line (mean, most) | steps a line | reads in all | sheets laid over the picture |
+|---|---|---|---|---|---|---|
+| air3k | b6dbc50 | 35 475 | 99.4, 251 | 32.3 | 3.53 M | 8 |
+| air3k | this branch (pre-merge build) | 15 738 | 92.5, 260 | 29.4 | **1.46 M (-59 %)** | 7 |
+| air1k | b6dbc50 | 35 475 | 101.3, 379 | 28.3 | 3.59 M | 8 |
+| air1k | this branch | 15 738 | 92.1, 494 | 24.0 | **1.45 M (-60 %)** | 7 |
+
+A count of work, true on any device, not a frame rate; the phone's benchmark is the judge (its
+cost test's rows for the near clouds, `sky-march`, and `cloud-steps`). One full-screen sheet fewer
+(the near slice from 300 to 900 m is the surface's now). What may cost more: the worst line of sight
+at air1k reads 494 times (379), the lines that graze the layer and now go on until they find their
+heap; neighbouring pixels are alike, so a GPU's groups should be even. `heap-count` asked for 8
+sheets where 7 are now laid: its tally follows `HULL.NEAR` now.
+
 ## The pictures (`docs/shots/above-clouds/`)
 
 | view | before (b6dbc50) | after |
