@@ -34,8 +34,8 @@ export const FOG_LOOK = Object.freeze({
   VEIL_IN: 4,        // m of mist over the eye at which that veil is all there
   SHADE: 0.4,        // the share of the Sun's light it keeps in the land's shadow (cooler there, never the sky's blue alone)
   EXT: 55,           // m of mist along the line of sight that takes 63 % of what is behind it (thin at its edge: the water and the far shore show through)
-  RAG: 0.55,         // how far the lumps thin and thicken its depth (its edge broken into tongues) ...
-  WISP: 16,          // ... and m of depth the finer wisps take from it
+  RAG: 0.85,         // how far the lumps thin and thicken its depth (its edge broken into tongues, and banks with the water showing between them: at 0.55 it was one white plate from the air, the critic said, 2026-12-02) ...
+  WISP: 22,          // ... and m of depth the finer wisps take from it
   TOP: 0.35,         // the share of its depth by which its top rises and falls (at most TOP_MAX m): not a plane
   TOP_MAX: 28,
   LAND_WL: 240,      // m: the wavelength the ground under it is asked at
