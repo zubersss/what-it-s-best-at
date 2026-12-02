@@ -84,7 +84,7 @@ export function treeBlock(hs, bi, bj, spacing = 7, nominal = BLOCK_DEG, salt = 4
     if (forest) dens *= 1 - gladeAt(d[0], d[1], d[2], R);
     if (dens <= 0.004 && cls !== 7 && cls !== 10 && cls !== 16 && cls !== 12) continue;        // (dry open classes still have trees along their rivers: asked below)
     const h = hs.height(d[0], d[1], d[2], 4);
-    if (hs.waterDepth > 0) continue;
+    if (hs.waterDepth > 0 || hs.dried > 0.5) continue;            // (in water, or in a river's bed a cut has run dry: bare, as it was)
     const near = hs.nearWater < 30 + 0.6 * Math.max(0, 60 - tall);                 // metres from a river's or a lake's edge
     if (near) dens = Math.max(dens, cls === 15 || cls === 17 ? 0 : 0.5);
     const slope = hs.baseSlope;

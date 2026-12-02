@@ -6,7 +6,37 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### Steady after many cuts, the world back sooner (2026-12-02, after pull request 56)
+### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
+
+**Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
+cut a wood down now.
+
+**Since** (05:30 UTC): the cut helper reported done (CUT-DONE, merged 885a729) and the clouds helper
+(ABOVE-DONE clouds, merged e51fbcd; its sheet-slide check fails until its fix, asked as SHEET-DONE). Three
+cold reviewers read the cut's code and the speed work: 20 findings, every one with a replay
+(`docs/briefs/sword-cut-review.md`, `scripts/review/sword-cut/`): a Qi cast from the air dug a pit past
+the aim point; every cut reached round past its ends (behind the player); on the phone the height set by
+the drag was dropped at let-go; a flooded canyon had a hole over a wide river; and more. The speed work's
+four were fixed here at once. The rest is with three sessions: A, the surfaces and controls (fresh,
+`session_01XG1DZ7ACEDsouebD4SdQ5i`, `ccr-aa39490a-cut-fix-a`); B, the cut in the clouds (the cut's
+builder); C, the ground and water (fresh, `session_01XG1DZ3drms2DzDsCUXFJRe`, `ccr-aa39490a-cut-fix-c`).
+Nothing of the cut ships again before their fixes are merged. The wood and land helpers work on.
+
+**Merged by 06:40 UTC** (all Node checks pass, the build check passes): part B (`0aa8292`: the clouds' cut
+keeps its life, makes room over 15 s, shuts with all its cloud, one rule near and far with no lip, the
+Cleave's boxes overlap at the joint), part A (`ccr-aa39490a-cut-fix-a`: square ends for the sword's
+records in the ground, the damage map and the trees' query; nothing cut behind the player or under a
+sky aim; the dive no longer digs past the aim point; the phone's drag sets the blade and no longer tilts
+the view; the wheel clamped and kept from the telephoto; stumps at every height; the marker on the
+water's surface; the trees' query limited round the line; `scripts/powers-sword-aim-test.mjs`), part C
+(`ccr-aa39490a-cut-fix-c` a4d258f: one source and one level for a run of water, no hole over a wide river,
+a cut to sea one stretch, the dry bed centred and sized to the river and kept bare (`hs.dried`), water
+spilling at the lowest lip, no flood behind a ridge, a coastal cut fills, a cut resolved again when finer
+water arrives, a shaved level not darkened; `scripts/sword-cut-ground-test.mjs`), and the clouds helper's
+sheet fix (`d8b2cf2`: a far deck's laid distance no longer slides with the eye; heap-hull-test passes).
+Asked of the clouds helper: whether the coarse checker round the Sun at 8 km is its march at a sixth. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
+the shapes, felled trees and the damage map's readers).
 
 **The owner: "When I cut a bunch of things down it all starts slowing down fix that back to 30 fps
 constant even when im using abilities and also render in stuff faster after cutting and the cutting
@@ -32,10 +62,13 @@ it), the powers about 9 (the damage map's tiles 1.5 to 3.6, the abilities, parti
   interval less the page's own work eased and 12 ms; at most 6 ms; none under the governor's step
   power-ground): a mark 12 km wide is drawn in 18 frames instead of 59 (`damage-map-test` 7b), so cut
   trees, grass and flowers go with the blade instead of over seconds.
-- What lies about is bounded: past 160 bodies at rest the oldest sink away (was 336), and one at rest
-  600 m from the traveller and 20 s old sinks away (`DEBRIS_LIMITS`; the governor's power-debris halves
-  the 160). A felled tree is drawn as its near mesh with its shadow wherever it lies.
-  `scripts/debris-test.mjs` section 14 (`--break keep`).
+- What lies about is bounded: past 160 bodies at rest the farthest from the traveller sink away first
+  (was: the oldest past 336), and one at rest 600 m from the traveller along the ground and 20 s old sinks
+  away (`DEBRIS_LIMITS`; a flier high over its felled wood keeps it; the governor's power-debris halves
+  what is thrown, never what lies about). A felled tree is drawn as its near mesh with its shadow wherever
+  it lies. `scripts/debris-test.mjs` section 14 (`--break keep`). (Its first form measured straight-line
+  distance and sank the oldest wherever they lay: the cold review's findings, fixed before it shipped
+  further.) The damage map takes no spare time on a frame that made a mark (the cast's own frame).
 
 **After** (the same twelve casts in the south wood, `lat=22.983&lon=129.507`, the measuring tree with and
 without these changes, one after the other on this machine; `$S/cast/wood-before.log`, `wood-after.log`):

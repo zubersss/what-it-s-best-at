@@ -716,7 +716,7 @@ void main() {
   // solid and bright, the line the blade meets the hill; 2 + f the surface itself, a faint band, brighter
   // near its start (f 0) than its end)
   float k;
-  if (vMk.z > 1.5) k = 0.2 * (1.0 - 0.75 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
+  if (vMk.z > 1.5) k = 0.011 * (1.0 - 0.7 * fract(vMk.z)) * (0.85 + 0.15 * uMkCol.w);
   else if (vMk.z > 0.5) k = 1.8 * (1.0 - smoothstep(0.4, 1.0, abs(vMk.x)));
   else {
     k = 1.0 - smoothstep(0.3, 1.0, abs(vMk.x));
@@ -724,7 +724,8 @@ void main() {
     k *= 0.75 + 0.25 * uMkCol.w;
   }
 #ifdef MARK_FAINT
-  k *= 0.22;
+  // (seen through what hides it: an outline faintly; a band as it is, a blade under the canopy must still be read)
+  k *= vMk.z > 1.5 ? 1.0 : 0.22;
 #endif
   fragColor = vec4(fxClamp(vCol * k), 0.0);
 }`,
@@ -887,6 +888,23 @@ const rgb = (c, k = 1) => [c[0] * k, c[1] * k, c[2] * k];
 // already run from white to red; a full orange tint would take its white-hot heart away)
 const tintOf = (c) => { if (!c) return [1, 1, 1]; const m = Math.max(c[0], c[1], c[2], 1e-6); return [0.5 + 0.5 * c[0] / m, 0.5 + 0.5 * c[1] / m, 0.5 + 0.5 * c[2] / m]; };
 
+// The top of what lies under a direction d (unit) for the marker, m over the datum: the ground, or the
+// water's surface where there is water (the height function already answers the surface there: its
+// depth is not added again; it once was, and over the sea the marker floated 600 m up).
+export function markerGround(hs, d, wl) { return hs ? hs.height(d[0], d[1], d[2], wl) : 0; }
+// A marker's point p ([x, y, z, rSurf]: rSurf the surface's radius there, or none) put where it is
+// drawn, dist m from the eye: { d (unit), r (radius drawn at), solid (the ground or the water stands
+// above the surface here, at full detail: what the cut takes), surf }. Drawn on the ground as the
+// patches there show it (the detail of a few pixels at that distance, at most wlMax), lifted by a few
+// pixels; whether the ground rises through the blade is asked at full detail, without the lift.
+export function markerPlace(hs, R, p, dist, wlMax) {
+  const r = Math.hypot(p[0], p[1], p[2]), d = [p[0] / r, p[1] / r, p[2] / r];
+  const surf = p[3] > 0 && p[3] < Infinity, wl = Math.max(1, Math.min(wlMax, 0.002 * dist));
+  const h = hs ? markerGround(hs, d, wl) : r - R, lift = 0.4 + 0.004 * dist;
+  const hTrue = !surf ? h : !hs ? h : wl > 1.5 ? markerGround(hs, d, 1) : h;
+  return { d, r: Math.max(R + h + lift, surf ? p[3] : 0), solid: surf && R + hTrue > p[3], surf };
+}
+
 export class PowerFx {
   // app: the App (optional: the sky's slot for strokes, the height function; found on window.__app otherwise)
   constructor(app = null) {
@@ -969,8 +987,9 @@ export class PowerFx {
       geo.setDrawRange(0, 0);
       this.markGeo = geo;
       const mu = { uMkRel: { value: new THREE.Vector3() }, uMkCol: { value: new THREE.Vector4() } };
-      this.markMesh = mesh(geo, material(MARKER, mu), 21, 'marker');
-      this.markFaint = mesh(geo, material(MARKER, mu, { depthTest: false, defines: { MARK_FAINT: 1 } }), 22, 'marker-faint');
+      // (both faces: a band seen from under it, or wound the other way, is still drawn)
+      this.markMesh = mesh(geo, material(MARKER, mu, { side: THREE.DoubleSide }), 21, 'marker');
+      this.markFaint = mesh(geo, material(MARKER, mu, { depthTest: false, side: THREE.DoubleSide, defines: { MARK_FAINT: 1 } }), 22, 'marker-faint');
       this.markU = mu;
       uploadProxy(geo);
       this.markKey = ''; this.markAnchor = [0, 0, 0];
@@ -1317,8 +1336,7 @@ export class PowerFx {
         const a = TAU * k / RING_SAMPLES, ca = Math.cos(a), sa = Math.sin(a);
         const p = [at[0] + (e[0] * ca + n[0] * sa) * h.radius, at[1] + (e[1] * ca + n[1] * sa) * h.radius, at[2] + (e[2] * ca + n[2] * sa) * h.radius];
         const r = Math.hypot(p[0], p[1], p[2]), d = [p[0] / r, p[1] / r, p[2] / r];
-        let g = this.hs.height(d[0], d[1], d[2], wl);
-        if (this.hs.waterDepth > 0) g += this.hs.waterDepth;
+        const g = markerGround(this.hs, d, wl);
         const G = [d[0] * (R + g), d[1] * (R + g), d[2] * (R + g)];
         h.heights[k] = dot(sub(G, at), up);
       }
@@ -1346,9 +1364,10 @@ export class PowerFx {
     const q = (x) => Math.round(x / Math.max(1e-3, big * 0.02));
     const ol = m.outline && m.outline.length > 1 ? m.outline : null;
     // (a surface's outline: built again when its start under the reticle has moved 0.3 m (or 0.2 % of the
-    // way there), its width or its height by a hundredth: steady while the aim holds still, never a step)
+    // way there), or its width or its height has changed: Powers steps them by a hundredth (Powers._shown),
+    // and casts the numbers last shown: steady while the aim holds still, never a step)
     const qa = (x) => Math.round(x / Math.max(0.3, 0.002 * Math.hypot(at[0] - this.cam[0], at[1] - this.cam[1], at[2] - this.cam[2])));
-    const key = ol ? `ol${ol.length}:${qa(at[0])}:${qa(at[1])}:${qa(at[2])}:${Math.round(Math.log(width) * 100)}:${Math.round(Math.log(s.cutH || 1) * 100)}:${Math.round(dir[0] * 500)}:${Math.round(dir[1] * 500)}:${Math.round(dir[2] * 500)}` : `${kind}:${q(at[0])}:${q(at[1])}:${q(at[2])}:${q(r)}:${q(reach)}:${q(width)}:${q(length)}:${Math.round(half * 50)}:${Math.round(dir[0] * 50)}:${Math.round(dir[1] * 50)}:${Math.round(dir[2] * 50)}`;
+    const key = ol ? `ol${ol.length}:${qa(at[0])}:${qa(at[1])}:${qa(at[2])}:${width}:${s.cutH || 1}:${Math.round(dir[0] * 500)}:${Math.round(dir[1] * 500)}:${Math.round(dir[2] * 500)}` : `${kind}:${q(at[0])}:${q(at[1])}:${q(at[2])}:${q(r)}:${q(reach)}:${q(width)}:${q(length)}:${Math.round(half * 50)}:${Math.round(dir[0] * 50)}:${Math.round(dir[1] * 50)}:${Math.round(dir[2] * 50)}`;
     const col = m.colour || [1, 1, 1];
     this.markU.uMkCol.value.set(col[0] * 2.2, col[1] * 2.2, col[2] * 2.2, 0.5 + 0.5 * Math.sin(this.clock * 6));
     if (key !== this.markKey) {
@@ -1383,8 +1402,7 @@ export class PowerFx {
   _groundPoint(p) {
     if (!this.hs) return v3(p);
     const r = Math.hypot(p[0], p[1], p[2]), d = [p[0] / r, p[1] / r, p[2] / r];
-    let g = this.hs.height(d[0], d[1], d[2], 2);
-    if (this.hs.waterDepth > 0) g += this.hs.waterDepth;
+    const g = markerGround(this.hs, d, 2);
     return [d[0] * (this.R + g), d[1] * (this.R + g), d[2] * (this.R + g)];
   }
   // the outline draped on the ground, as a band in the ground's plane a few pixels wide
@@ -1393,22 +1411,16 @@ export class PowerFx {
     this.markAnchor = v3(anchor);
     const g = [], cam = this.cam;
     for (let k = 0; k < n; k++) {
-      const p = pts[k], r = Math.hypot(p[0], p[1], p[2]), d = [p[0] / r, p[1] / r, p[2] / r];
-      let h = this.hs ? this.hs.height(d[0], d[1], d[2], wl) : r - this.R;
-      if (this.hs && this.hs.waterDepth > 0) h += this.hs.waterDepth;
-      const dist = Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]);
+      const p = pts[k], dist = Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]);
       const lift = 0.4 + 0.004 * dist;
       // (a point of a surface in the air, p[3] its radius there: drawn on the surface where it stands
-      // over the ground, on the ground where the ground stands above it)
-      const surf = p[3] > 0 && p[3] < Infinity, rr = Math.max(this.R + h + lift, surf ? p[3] : 0);
-      const q = [d[0] * rr, d[1] * rr, d[2] * rr, dist, p[4] ? 1 : 0, surf && this.R + h + lift > p[3] ? 1 : 0, surf];
+      // over the ground, on the ground where the ground stands above it; markerPlace)
+      const m = markerPlace(this.hs, this.R, p, dist, wl), rr = m.r;
+      const q = [m.d[0] * rr, m.d[1] * rr, m.d[2] * rr, dist, p[4] ? 1 : 0, m.solid ? 1 : 0, m.surf];
       // (a point of a band: its partner across the band, p[5], put on the surface or the ground the same way)
       if (p[5]) {
-        const o5 = p[5], r5 = Math.hypot(o5[0], o5[1], o5[2]), d5 = [o5[0] / r5, o5[1] / r5, o5[2] / r5];
-        let h5 = this.hs ? this.hs.height(d5[0], d5[1], d5[2], wl) : r5 - this.R;
-        if (this.hs && this.hs.waterDepth > 0) h5 += this.hs.waterDepth;
-        const r55 = Math.max(this.R + h5 + lift, o5[3] > 0 && o5[3] < Infinity ? o5[3] : 0);
-        q.pair = [d5[0] * r55, d5[1] * r55, d5[2] * r55]; q.f = p[6] || 0; q.zero = !!p[7];
+        const m5 = markerPlace(this.hs, this.R, p[5], dist, wl);
+        q.pair = [m5.d[0] * m5.r, m5.d[1] * m5.r, m5.d[2] * m5.r]; q.f = p[6] || 0; q.zero = !!p[7];
       }
       g.push(q);
     }
@@ -1417,9 +1429,10 @@ export class PowerFx {
       const up = upAt(p), t = norm(sub(b, a)), across = norm(cross(up, t));
       if (p.pair) {
         // (the band: this point and its partner are the strip's two sides; a zero pair begins it)
+        // (its partner on the first side: the outline's own winding, a band the other way round is culled)
         const e = p.zero ? p : p.pair;
         for (let s = 0; s < 2; s++) {
-          const v = s ? e : p, o = (2 * k + s) * 3;
+          const v = s ? p : e, o = (2 * k + s) * 3;
           P[o] = v[0] - anchor[0]; P[o + 1] = v[1] - anchor[1]; P[o + 2] = v[2] - anchor[2];
           M[o] = s ? 1 : -1; M[o + 1] = k / Math.max(1, n - 1); M[o + 2] = 2 + Math.min(0.99, p.f);
         }

@@ -22,8 +22,11 @@ import { CLOUD_RULE as C, SKY_V0, skyLowOfJS, skyLowShareJS, skyToLowJS, skyForm
 
 
 export const HULL = Object.freeze({
-  NEAR: 900,              // m from the eye: nearer than this the cloud is marched (one flies into it)
-  STEPS: 48, STEPS_THIN: 30,   // the most steps a line of sight takes to find its hulls; and under the governor's step 'cloud-steps'
+  NEAR: 300,              // m from the eye: nearer than this the cloud is marched (one flies into it). 900 until 2026-12-02: the base of a heap overhead from 1 km up was the soft grey slab of the march ("an airbrushed ceiling", the critic)
+  // (48 and 30 until 2026-12-02: from 1 km up, looking across the layer, a third of the lines that go
+  // well into a heap ran out of steps before reaching it, scripts/heap-sketch.mjs --alt 2513 --heading 200
+  // --pitch -8 --t 4.1 --check: 30 of 68 lines missed; at 128 none. The mean is 16.5 steps a line there.)
+  STEPS: 128, STEPS_THIN: 64,   // the most steps a line of sight takes to find its hulls; and under the governor's step 'cloud-steps'
   HITS: 3,                // the hulls it may meet (a wisp's rim, then the heap behind it)
   HALVINGS: 5,            // between the last clear step and the first in cloud
   // HOW LONG A STEP MAY BE from a place that is not cloud: as far as the noise would have to change
@@ -55,12 +58,16 @@ export const HULL = Object.freeze({
   // over more of the noise the deeper the heap (a top climbs no faster across the country than
   // a heap TOP_REF m deep does), and toward the top the body is cut TOP_SMOOTH of the way from
   // the coarse reading too. scripts/heap-sketch.mjs --alt 3500 --heading 250 --pitch -6 is the view.
-  TOP_REF: 1000, TOP_SMOOTH: 0.6,
+  // (TOP_REF was 1 000 m: the layer at the opening place is 4.6 km deep, so every top's rise was spread
+  // over 4.6 times the noise and stood at DOME_LO everywhere: flat plates of one height, "paper
+  // cut-outs" to the critic of 2026-12-02. The coarse reading alone already took the spires away;
+  // spread only for a layer deeper than 4 km: domes, sketch --sun 70,10 and --alt 3500 --heading 250.)
+  TOP_REF: 4000, TOP_SMOOTH: 0.6,
   // (the height that the tone and the underside go by: the height in the heap against the heap's
   // own top there, TOP_TONE at the top. By the height in the depth the cover allows, a heap whose
   // top stands low in it was shade all over: a lilac blot.)
   TOP_TONE: 0.9, TOP_MIN: 0.3,
-  LOOK: 220,              // m toward the Sun and away from it: the two looks that say which way the hull faces
+  LOOK: 450,              // m toward the Sun and away from it: the two looks that say which way the hull faces (220 until 2026-12-02: the shade came as lilac blotches inside the outline, bulge by bulge; at 450, the far shell's own length, it lies along the side of the heap turned from the Sun)
   FACE: 0.9,              // how much those two looks count in the tone ...
   HIGH: 0.5,              // ... and how much the height in the heap (tops catch the light, feet stand in shade)
   HIGH_MID: 0.42,         // the height in the heap at which that term is nought
@@ -553,7 +560,20 @@ vec4 hullSight(vec3 o, vec3 dir, vec3 oQ, vec3 dQ, vec3 sunQ, vec3 sun, float a,
 // first form took the first look whose sum passed a mark, and jumped three looks' lengths in
 // five metres of flight where a near veil thinned: a sheet that did that would pop over a
 // ridge). With nothing met, the slice's beginning, as the sheet was always laid.
+// THE SLAB'S EDGES ARE EASED BY THE DECK, NOT BY THE LOOK ALONE (2026-12-02). The laid distance is the
+// mean place of what the looks see; where a look stands on the slab's edge its share changes as fast as
+// the edge moves under the eye, and the mean swings toward it by the whole distance to the other looks.
+// The field's maps are 1.5 km a texel: a deck's thickness rose 5 m and its base 0.2 m for each metre of
+// flight, and a grazing look's share swung the laid distance by 100 m a metre (heap-hull-test, seeded
+// 1..8: four of eight over 0.2 of a look in 5 m). So the top's ramp is as wide as 0.65 of the deck is
+// deep (BENT_TOP), and the base's three margins wide, reaching two margins up INTO the deck and one
+// under it as before (BENT_BASE_W): wider below, the stand was laid where only rain was. And a deck's
+// share goes WITH its cover: through 1 - exp(-w) a cover of a tenth hid a look as wholly as a solid deck,
+// and the slab's depth fell from all of it to nothing over the first tenth of the cover (a cliff 5 m high
+// for each metre of flight); now the share is the deck's body times the look's own, and the slab is the
+// deck's whole depth wherever there is any (the body decides how much of it counts).
 export const BENT_LOOKS = 8, BENT_MARGIN = 25, BENT_RAIN = 0.2, BENT_K = 0.02, BENT_KR = 1 / 6000, BENT_EASE = 0.12;
+export const BENT_TOP = 0.65, BENT_BASE_W = 3;
 // (seen: if given, seen.a is set to how much of the line of sight the slice's sheets and rain take)
 export function sheetStandJS(maps, R, o, dir, a, b, rainOn, seen = null) {
   const len = b - a, half = 0.5 * len / BENT_LOOKS;
@@ -563,15 +583,15 @@ export function sheetStandJS(maps, R, o, dir, a, b, rainOn, seen = null) {
     const rr = Math.hypot(p[0], p[1], p[2]), up = [p[0] / rr, p[1] / rr, p[2] / rr], hh = rr - R;
     const A = readMap(maps.A, up), sheet = A[1], bs = A[2] * 255 * ENC.BASE_STEP;
     const margin = half * (Math.abs(dir[0] * up[0] + dir[1] * up[1] + dir[2] * up[2]) + BENT_EASE) + BENT_MARGIN;
-    const deep = A[3] * 255 * ENC.THICK_STEP * sstep(0, 0.1, sheet) * (C.SHEET_TOP + C.SHEET_LUMP);
+    const deep = A[3] * 255 * ENC.THICK_STEP * (C.SHEET_TOP + C.SHEET_LUMP);
     // (in the slab, its edges eased over the margin)
-    const inSlab = clamp((hh - (bs - margin)) / margin, 0, 1) * clamp((bs + deep + margin - hh) / margin, 0, 1);
-    const w = sstep(C.SHEET_BODY0, C.SHEET_BODY1, sheet) * 2 * half * BENT_K;
+    const mt = margin + BENT_TOP * deep, inSlab = clamp((hh - (bs - margin)) / (BENT_BASE_W * margin), 0, 1) * clamp((bs + deep + mt - hh) / mt, 0, 1);
+    const body = sstep(C.SHEET_BODY0, C.SHEET_BODY1, sheet), w = 2 * half * BENT_K;
     const wr = rainOn ? clamp((Math.pow(2, readMap(maps.B, up)[2] * 255 / ENC.RAIN_K) - 1) / BENT_RAIN, 0, 1) * clamp((bs - hh) / 100, 0, 1) * 2 * half * BENT_KR : 0;
     // (what the deck hides goes by how far into its slab the look stands, not by the deck's own
     // thickness times that: a deck is so solid that the least touch of its slab hid everything, and
     // the distance slid a look's length for a metre of the base's)
-    const solid = (1 - Math.exp(-w)) * inSlab, keep = (1 - solid) * Math.exp(-wr), c = through * (1 - keep);
+    const solid = body * (1 - Math.exp(-w)) * inSlab, keep = (1 - solid) * Math.exp(-wr), c = through * (1 - keep);
     // (a look that only just touches a deck's slab meets it at the look's far end, one well inside at its near end)
     sum += c; sumT += c * (tt + half * (1 - 2 * inSlab) * solid);
     through *= keep;
@@ -590,11 +610,12 @@ float sheetStand(vec3 o, vec3 dir, float a, float b, float R, bool rainOn) {
     vec3 up = pp / rr;
     vec4 A = wxRead(tWxA, up);
     float bs = wxBase(A), margin = hf * (abs(dot(dir, up)) + ${glf(BENT_EASE)}) + ${glf(BENT_MARGIN)};
-    float deep = wxThick(A) * smoothstep(0.0, 0.1, wxSheet(A)) * ${glf(C.SHEET_TOP + C.SHEET_LUMP)};
-    float inSlab = clamp((hh - (bs - margin)) / margin, 0.0, 1.0) * clamp((bs + deep + margin - hh) / margin, 0.0, 1.0);
-    float w = smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, wxSheet(A)) * 2.0 * hf * ${glf(BENT_K)};
+    float deep = wxThick(A) * ${glf(C.SHEET_TOP + C.SHEET_LUMP)};
+    float mt = margin + ${glf(BENT_TOP)} * deep;
+    float inSlab = clamp((hh - (bs - margin)) / (${glf(BENT_BASE_W)} * margin), 0.0, 1.0) * clamp((bs + deep + mt - hh) / mt, 0.0, 1.0);
+    float body = smoothstep(${glf(C.SHEET_BODY0)}, ${glf(C.SHEET_BODY1)}, wxSheet(A)), w = 2.0 * hf * ${glf(BENT_K)};
     float wr = rainOn ? clamp(wxRain(wxRead(tWxB, up)) / ${glf(BENT_RAIN)}, 0.0, 1.0) * clamp((bs - hh) / 100.0, 0.0, 1.0) * 2.0 * hf * ${glf(BENT_KR)} : 0.0;
-    float solid = (1.0 - exp(-w)) * inSlab, keep = (1.0 - solid) * exp(-wr), c = through * (1.0 - keep);
+    float solid = body * (1.0 - exp(-w)) * inSlab, keep = (1.0 - solid) * exp(-wr), c = through * (1.0 - keep);
     sum += c; sumT += c * (tt + hf * (1.0 - 2.0 * inSlab) * solid);
     through *= keep;
   }

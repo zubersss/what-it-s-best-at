@@ -20,7 +20,7 @@ export function sampleGrass(hs, frame, i, j, cell, turf, D, o) {
   // (wet: in water, or no higher than the sea's level, as the rocks ask: radar elevation has
   // the sea at exactly zero near land, with no depth to tell it by, and tufts and flowers
   // stood on the water off every low shore)
-  const h = hs.height(d[0], d[1], d[2], Math.max(2.5, cell * 0.5)), wet = hs.waterDepth > 0 || (frame.sea != null && h <= frame.sea + 0.3), slope = hs.baseSlope, cover = hs.coverAt ? hs.coverAt(d[0], d[1], d[2]) : -1;
+  const h = hs.height(d[0], d[1], d[2], Math.max(2.5, cell * 0.5)), wet = hs.waterDepth > 0 || hs.dried > 0.5 || (frame.sea != null && h <= frame.sea + 0.3), slope = hs.baseSlope, cover = hs.coverAt ? hs.coverAt(d[0], d[1], d[2]) : -1;
   let cls = cover < 0 ? 0 : cover & 255, closed = cover < 0 ? 0 : (cover >> 16) / 255;
   // (a glade in a closed wood is a small meadow: the grass and the flowers of the wood's edge
   // country, under the open sky. The trees' own rule says where the glades are, treeBlock.js.)

@@ -9,7 +9,7 @@
 //           below the crossing runs dry (the 'dry' record traced down its flow), above it the river runs
 //   node scripts/sword-water-test.mjs [--verbose] [--break river|dry|inland]
 import { ringsAt, havenSource, dirOf, haven } from './lib/havenWater.mjs';
-import { resolveDeform } from '../src/terrain/height/deform.js';
+import { resolveDeform, dryRecords } from '../src/terrain/height/deform.js';
 
 const verbose = process.argv.includes('--verbose');
 const BREAK = process.argv.includes('--break') ? process.argv[process.argv.indexOf('--break') + 1] : null;
@@ -31,7 +31,7 @@ function cutInto(hs, a, t, L, width, depth) {
   if (BREAK === 'river') rec.flood = null;
   hs.addDeform(rec);
   const dry = [];
-  for (const pts of BREAK === 'dry' ? [] : rec.dryPts || []) { const d = resolveDeform(hs, { kind: 'dry', pts, width: Math.max(20, 0.4 * width) }, haven); hs.addDeform(d); dry.push(d); }
+  for (const r of BREAK === 'dry' ? [] : dryRecords(rec)) { const d = resolveDeform(hs, r, haven); hs.addDeform(d); dry.push(d); }
   return { rec, dry, b };
 }
 // the water along the cut's middle, every `step` m: [m, ground's surface, water depth]
@@ -62,11 +62,13 @@ function along(hs, a, t, L, step = 25) { const out = []; for (let m = 0; m <= L;
 // ---- 2. inland: a cut 4 km long, 1 km deep, through the wood at 58.68 S 26.99 E (land 340 to 600 m up, no sea near)
 {
   const lat = -58.68, lon = 26.99, hs = havenSource(ringsAt(lat, lon));
-  // (a way from there that crosses no water at all, asked every 4 m: a stream crossed would fill it)
+  // (a way from there that crosses no water at all, asked every 4 m across the cut's whole width: a
+  // stream crossed, or one its side reaches, would fill it)
   const a = dirOf(lat, lon), L = 4000;
   let t = null;
-  for (let k = 0; k < 24 && !t; k++) { const c = heading(a, Math.cos(k * Math.PI / 12), Math.sin(k * Math.PI / 12)); if (along(hs, a, c, L, 4).every((p) => !(p[2] > 0))) t = c; }
-  check(!!t, 'inland: a way 4 km long that crosses no water');
+  const dryWay = (c) => [0, -30, 30, -58, 58].every((x) => { for (let m = 0; m <= L; m += 4) { const u = go(a, c, m), s = norm(cross(u, c)), q = ground(hs, go(u, s, x), 1); if (q.w > 0) return false; } return true; });
+  for (let k = 0; k < 24 && !t; k++) { const c = heading(a, Math.cos(k * Math.PI / 12), Math.sin(k * Math.PI / 12)); if (dryWay(c)) t = c; }
+  check(!!t, 'inland: a way 4 km long whose cut (120 m wide) meets no water');
   t = t || heading(a, 1, 0);
   const before = along(hs, a, t, L);
   const { rec } = cutInto(hs, a, t, L, 120, 1000);
@@ -101,6 +103,7 @@ function along(hs, a, t, L, step = 25) { const out = []; for (let m = 0; m <= L;
     };
     follow(1, downs); follow(-1, ups);
     const before = along(hs, a, t, L, 10);
+    const walls = []; { const sd = norm(cross(r.u, t)); for (let m = 0; m <= L; m += 10) { const c = go(a, t, m); walls.push([ground(hs, go(c, sd, 33), 1).h, ground(hs, go(c, sd, -33), 1).h]); } }
     const { rec, dry } = cutInto(hs, a, t, L, 60, 150);
     const after = along(hs, a, t, L, 10);
     // (it fills to where it spills: the level is the river's surface, or lower where the ground beside the
@@ -108,8 +111,10 @@ function along(hs, a, t, L, step = 25) { const out = []; for (let m = 0; m <= L;
     const L0 = rec.flood?.[0]?.[2] ?? NaN, inS = (m) => (rec.flood || []).some((q) => m > q[0] + 30 && m < q[1] - 30);
     const wet = after.filter((p) => p[2] > 0.5 && inS(p[0])), lvl = wet.length ? Math.max(...wet.map((p) => Math.abs(p[1] - L0))) : Infinity;
     check(L0 <= surf + 0.01 && wet.length >= 0.5 * after.length && lvl < 0.05, `river: the cut fills to where it spills (${wet.length} of ${after.length} places along it under water, within ${lvl.toFixed(2)} m of ${L0.toFixed(1)} m, the stream's surface ${surf.toFixed(1)} m; flood ${JSON.stringify(rec.flood?.map((s) => s.map((x) => Math.round(x))))})`);
-    // (the spill: somewhere along the stretch the ground beside the cut stands at the level)
-    const lip = before.filter((p) => inS(p[0]) || true).reduce((m, p) => Math.min(m, Math.abs(p[1] - L0)), Infinity);
+    // (the spill: somewhere along the stretch the ground the cut's walls stand on (just outside either
+    // lip) or the ground on its line stands at the level)
+    let lip = before.reduce((m, p) => Math.min(m, Math.abs(p[1] - L0)), Infinity);
+    for (let m = 0; m <= L; m += 10) for (const x of [33, -33]) lip = Math.min(lip, Math.abs(walls[m / 10][x > 0 ? 0 : 1] - L0));
     check(lip < 2, `river: ... the level is the lowest ground the cut's walls stand on (${lip.toFixed(2)} m from it)`);
     const downDry = downs.filter((u) => ground(hs, u, 4).w <= 0.01).length, upWet = ups.filter((u) => ground(hs, u, 4).w > 0).length;
     check(dry.length >= 1 && downs.length > 3 && downDry >= 0.8 * downs.length, `river: its bed below the crossing runs dry (${downDry} of ${downs.length} places 300 m to 1.5 km down it; ${dry.length} dry record(s) of ${dry.map((d) => d.pts.length)} points)`);

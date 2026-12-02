@@ -26,8 +26,10 @@ const HEADROOM = 48;                  // past DEBRIS_N - this, the oldest bodies
 const SINK_S = 2.5;                   // s a body takes to sink away
 // What lies about is kept within bounds (the owner, 2026-12-02: "when I cut a bunch of things down it
 // all starts slowing down"): a felled tree is drawn as its near mesh with its shadow wherever it lies.
-// Past restKeep bodies at rest (times the governor's share) the oldest at rest sink away; one at rest
-// restFar from the traveller and restFarS old sinks away when its turn to ask about its ground comes.
+// Past restKeep bodies at rest the farthest from the traveller sink away first (the oldest of equals);
+// one at rest restFar from the traveller along the ground (a flier high over its felled wood keeps it)
+// and restFarS old sinks away when its turn to ask about its ground comes. The governor's share halves
+// what is thrown, never what already lies about (a trial of its step put back sank half of it for good).
 // (in DEBRIS_LIMITS: restKeep, restFar, restFarS)
 // ground questions a frame (the rest use what they knew); an object so that a test can change it
 export const DEBRIS_LIMITS = { queries: 128, restKeep: 160, restFar: 600, restFarS: 20 };
@@ -663,8 +665,8 @@ export class Debris {
       const tick = this._tick = ((this._tick || 0) + 1) % WAKE_FRAMES;
       // (begun at a different body each frame: the ground's questions are shared out fairly)
       const start = this._start = ((this._start || 0) + 37) % DEBRIS_N;
-      let nRest = 0, nSink = 0;
-      const L = DEBRIS_LIMITS, far2 = L.restFar * L.restFar, C = this.cam, P = this.pos;
+      let nRest = 0;
+      const L = DEBRIS_LIMITS, C = this.cam, P = this.pos;
       for (let n = 0; n < DEBRIS_N; n++) {
         const i = (start + n) % DEBRIS_N, st = this.state[i];
         if (st === STATE.free || st === STATE.riding) continue;
@@ -673,17 +675,15 @@ export class Debris {
         if (st === STATE.resting) {
           nRest++;
           if ((i + tick) % WAKE_FRAMES === 0) {
-            const dx = P[i * 3] - C[0], dy = P[i * 3 + 1] - C[1], dz = P[i * 3 + 2] - C[2];
-            if (this.camKnown && this.age[i] > L.restFarS && dx * dx + dy * dy + dz * dz > far2) { this.state[i] = STATE.sinking; this.sinkT[i] = 0; nSink++; }
+            if (this.camKnown && this.age[i] > L.restFarS && this._groundFrom(i) > L.restFar) { this.state[i] = STATE.sinking; this.sinkT[i] = 0; nRest--; }
             else this._wake(i);
           }
           continue;
         }
-        if (st === STATE.sinking) { nSink++; this._sink(i, dt); continue; }
+        if (st === STATE.sinking) { this._sink(i, dt); continue; }
         this._step(i, dt);
       }
-      const keep = Math.max(32, Math.round(L.restKeep * this.share));
-      if (nRest > keep) this._sinkOldest(nRest - keep + nSink);
+      if (nRest > L.restKeep) this._sinkFarthest(nRest - L.restKeep);
     }
     this.queriesLast = this.queries;
     this._flush();
@@ -698,6 +698,24 @@ export class Debris {
       if (best < 0) return;
       this.state[best] = STATE.sinking; this.sinkT[best] = 0;
     }
+  }
+  // how far body i lies from the traveller along the ground (m): the angle between them times the body's
+  // distance from the world's middle (the traveller's height does not count)
+  _groundFrom(i) {
+    const P = this.pos, C = this.cam, px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2];
+    const lp = Math.hypot(px, py, pz), lc = Math.hypot(C[0], C[1], C[2]) || 1;
+    return Math.hypot(px / lp - C[0] / lc, py / lp - C[1] / lc, pz / lp - C[2] / lc) * lp;
+  }
+  // n more bodies at rest begin to sink, the farthest from the traveller along the ground first
+  _sinkFarthest(n) {
+    const L = this._farList || (this._farList = []);
+    L.length = 0;
+    for (let i = 0; i < DEBRIS_N; i++) if (this.state[i] === STATE.resting) L.push(i);
+    if (!L.length || n <= 0) return;
+    const d = this._farD || (this._farD = new Float64Array(DEBRIS_N));
+    for (const i of L) d[i] = this._groundFrom(i);
+    L.sort((a, b) => d[b] - d[a] || this.born[a] - this.born[b]);
+    for (let k = 0; k < Math.min(n, L.length); k++) { this.state[L[k]] = STATE.sinking; this.sinkT[L[k]] = 0; }
   }
   _sink(i, dt) {
     this.sinkT[i] += dt;

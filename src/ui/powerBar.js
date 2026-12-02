@@ -108,7 +108,7 @@ export class PowerBar {
       this.txtAt = p.clock;
       const def = s ? cur.abilities[k] : null;
       // (a band that widens while held: its width now, and the blade's height over the ground)
-      const z = p._marker?.size, band = s && def.spanGrow && z ? ` · ${Math.round(z.width)} m wide${z.cutH != null ? ' · ' + (z.cutH < 1 ? z.cutH.toFixed(2) : z.cutH.toFixed(1)) + ' m up' : ''}` : '';
+      const z = p._marker?.size, band = s && def.spanGrow && z ? ` · ${Math.round(z.width)} m wide${z.cutH != null && p._marker?.hit ? ' · ' + (z.cutH < 1 ? z.cutH.toFixed(2) : z.cutH.toFixed(1)) + ' m up' : ''}` : '';
       const t = !s ? '' : def.aim === 'self' ? `${def.name}` : `${def.name} · ${p.aim.hit ? (p.aim.water ? 'water ' : '') + fmtDist(p.aim.dist) : 'in the air'}${band}`;
       if (t !== this.txt) { this.txt = t; this.aimTxt.textContent = t; }
     }

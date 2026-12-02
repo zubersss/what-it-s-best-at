@@ -20,13 +20,14 @@
 //   - a press during a GO trip ends the trip (the stick does the same): the player aims
 import { Shaker } from './shake.js';
 import * as THREE from 'three';
-import { POWERS, PLAYABLE, SLOT_KEYS, SLOT_LABELS, NEXT_POWER_KEY, size, sizeHeld, chargeOf, TAP } from './powerDefs.js';
+import { POWERS, PLAYABLE, SLOT_KEYS, SLOT_LABELS, NEXT_POWER_KEY, size, sizeHeld, cutSteps, chargeOf, TAP } from './powerDefs.js';
 import { Scars } from './scars.js';
 import { DamageMap } from './damageMap.js';
 import { PowerLights } from './lights.js';
 import { setGusts, GUSTS } from './gusts.js';
 import { aimPick, aimReach, groundUnder } from './aim.js';
 import { qiSurface, qiOutline } from './swordSurface.js';
+import { resolveDeform, dryRecords } from '../terrain/height/deform.js';
 import { Particles } from '../fx/particles.js';
 import { PowerFx } from './fx.js';
 import { Debris } from './debris.js';
@@ -39,6 +40,7 @@ import { PowerBar, fmtDist } from '../ui/powerBar.js';
 const STEP = 0.05;            // screenshot casts are run in steps of this (s)
 const MAX_DT = 0.1;           // the clock's longest step
 export const BUFFER = 0.35;   // let go this close to the end of a cool-down: cast when it ends (s)
+const SHOWN_STEP = 0.01;      // a held band's width and blade's height are shown (and cast) in steps of this share
 const DEG = Math.PI / 180;
 
 // mulberry32: the powers' own seeded numbers (pictures repeat)
@@ -163,9 +165,11 @@ export class Powers {
       deform(rec) {
         const r = p.scars.deform(rec); app.terrain?.deform?.(r);
         // (a cut that took a river's water: the river's bed below it runs dry, a record of its own: height/deform.js)
-        for (const pts of r.dryPts || []) { const d = p.scars.deform({ kind: 'dry', pts, width: Math.max(20, 0.4 * (rec.width || rec.span || 50)) }); app.terrain?.deform?.(d); }
+        for (const dr of dryRecords(r)) { const d = p.scars.deform(dr); app.terrain?.deform?.(d); }
         return r;
       },
+      // (where water lets into a deformation, asked ahead on a quiet frame: deform then takes it as it is)
+      resolve(rec) { if (app.terrain?.hs && app.world) resolveDeform(app.terrain.hs, rec, app.world); return rec; },
       mark(rec) { return p.scars.mark(rec); },
       ignite(rec) { return p.scars.ignite({ wind: p.windDir(rec.at), ...rec }); },
       gust(g) { if (p.gustList.length < GUSTS) p.gustList.push(g); },
@@ -252,7 +256,7 @@ export class Powers {
   _start(slot, rig, charge, held = null) {
     const power = this.current, def = power.abilities[slot], st = this.slots[slot];
     // (an ability that widens or is lowered while held is cast as its marker showed it: Powers._sizeOf)
-    const cast = this._cast(rig, def, charge), s = held == null ? size(def, charge) : this._sizeOf(def, charge, held, st);
+    const cast = this._cast(rig, def, charge), s = held == null ? size(def, charge) : this._sizeOf(def, charge, held, st, true);
     const Make = this.abilities[`${power.id}.${def.id}`];
     const a = Make ? new Make(this.ctx, s, cast, def, power) : new Placeholder(this.ctx, s, cast, power);
     a.power = power.id; a.slot = slot; a.def = def;
@@ -265,7 +269,19 @@ export class Powers {
   }
 
   // The numbers of a held ability: its charge's, its span grown by the time held, its blade's height as set.
-  _sizeOf(def, charge, held, st) { return sizeHeld(def, charge, held, st?.cut || 0, st?.drag || 0); }
+  _sizeOf(def, charge, held, st, keep = false) {
+    const z = sizeHeld(def, charge, held, st?.cut || 0, st?.drag || 0);
+    // (a band that widens or a blade that is raised while held: shown in steps of a hundredth, and the
+    // cast takes the step last shown: the marker's outline is built again at each step, fx._mark)
+    if (st && (def.spanGrow || def.cutAt)) {
+      const sh = st.shown || (st.shown = { span: z.span, cutH: z.cutH });
+      if (!keep && def.spanGrow && Math.abs(Math.log(z.span / sh.span)) > SHOWN_STEP) sh.span = z.span;
+      if (!keep && def.cutAt && Math.abs(Math.log(z.cutH / sh.cutH)) > SHOWN_STEP) sh.cutH = z.cutH;
+      if (def.spanGrow) z.span = sh.span;
+      if (def.cutAt) z.cutH = sh.cutH;
+    }
+    return z;
+  }
 
   // A held ability's aim of the moment handed to the figure as well (its cast's pose, while it is
   // still this ability's): the arm and the chest follow the stream, not the aim it began with.
@@ -293,6 +309,9 @@ export class Powers {
     const canCast = !app.shotMode && rig.mode === 'hero' && !app.photo && !app.benchmark?.active && !app.menuOpen && !app.overlayOpen && !app.switching;
     // (once a visit, the first time the powers can be used: where the other three powers are, and the gesture)
     if (canCast && !this._hinted && !app.shotMode) { this._hinted = true; app.toast?.show?.(app.touch?.enabled ? 'The sword: hold a sword button to charge, drag to aim, lift to strike.' : 'The sword: hold left click, right click, C or V to charge, aim with the mouse, let go to strike.', 6000); }
+    // (a river a cut was later seen to cross, its water asked again when finer water came: Terrain._refineDeforms)
+    const dry = app.terrain?.dryOut;
+    if (dry && dry.length) { app.terrain.dryOut = []; for (const dr of dry) app.terrain.deform?.(this.scars.deform(dr)); }
     this._step(dt, input, rig, canCast);
     if (this.shaker && this.shake.amount > 1e-4 && !app.shotMode) this.shaker.apply(rig, this.shake.amount, this.clock);
     this.bar?.update(this, rig);
@@ -324,6 +343,9 @@ export class Powers {
       if (s.down && (last < 0 || s.at > this.slots[last].at)) last = k;
     }
     this.charging = last;
+    // (while a blade that is raised or lowered charges, the wheel and the finger's drag up and down on its
+    // button are the blade's: the rig leaves the telephoto be, the phone's button the view's pitch)
+    if (typeof input.endFrame === 'function') input.bladeHeld = last >= 0 && !!this.current.abilities[last].cutAt;
     // (the benchmark's row for the reticle: the pick of a held charge every frame, at this reach)
     if (this.benchAim > 0 && last < 0) this._pick(rig, this.benchAim);
     // the marker of the charge on the ground, and the character told what is charging
@@ -389,16 +411,19 @@ export class Powers {
     if (pressed && !s.down) {
       if (this.app.transfer) this.app.stopTransfer?.('You have control');
       if (this._again(k, def, rig)) { s.queued = -1; return; }
-      s.down = true; s.held = 0; s.charge = TAP; s.full = false; s.queued = -1; s.at = this.frame; s.fresh = true; s.cut = 0; s.drag = 0;
+      s.down = true; s.held = 0; s.charge = TAP; s.full = false; s.queued = -1; s.at = this.frame; s.fresh = true; s.cut = 0; s.drag = 0; s.shown = null;
     }
     if (s.down) {
-      // (the blade's height while charging: the wheel's steps, a finger's drag up or down)
-      if (def.cutAt) { s.cut += input.wheel || 0; s.drag = input.aimY || 0; }
+      // (the blade's height while charging: the wheel's steps, no further than its limits (a step back
+      // always moves it), a finger's drag up or down; both as they were on the last frame the button
+      // was down: the phone's let-go takes the drag back to nothing in the same moment)
+      if (def.cutAt && down) { s.cut = cutSteps(def.cutAt, s.cut + (input.wheel || 0)); s.drag = input.aimY || 0; }
       // (the charge fills only once the ability is ready, from the frame after the press: a tap,
-      // down and up within one frame, is the least charge itself)
+      // down and up within one frame, is the least charge itself; the let-go's frame adds nothing: the
+      // cast is what the marker last showed)
       if (cool <= 0) {
         if (def.hold && !s.live) s.live = this._start(k, rig, chargeOf(this.current, s.held));
-        if (s.fresh) s.fresh = false; else s.held += dt;
+        if (s.fresh) s.fresh = false; else if (down) s.held += dt;
       }
       s.charge = chargeOf(this.current, s.held);
       if (!s.full && s.charge >= 1) { s.full = true; this._buzz(8); }
@@ -407,11 +432,11 @@ export class Powers {
       if (!down || over) {
         if (s.live) { s.live.release(this._cast(rig, def, s.charge)); s.live = null; this._cool(k, def.cooldown); }
         else if (cool <= 0) this._start(k, rig, s.charge, s.held);
-        else if (cool <= this.buffer && !def.hold) s.queued = s.charge;          // (cast the moment it is ready)
+        else if (cool <= this.buffer && !def.hold) { s.queued = s.charge; s.queuedHeld = s.held; }          // (cast the moment it is ready, as held)
         s.down = false; s.held = 0; s.full = false;
       }
     }
-    if (s.queued >= 0 && this.coolOf(k) <= 0) { const c = s.queued; s.queued = -1; this._start(k, rig, c); }
+    if (s.queued >= 0 && this.coolOf(k) <= 0) { const c = s.queued; s.queued = -1; this._start(k, rig, c, s.queuedHeld ?? null); }
   }
 
   // The button of slot k pressed again: the newest live cast of this very ability (this power's,

@@ -94,7 +94,7 @@ export const FEATURE_STEPS = [
   // (coarser steps of the cloud march: 2.9 ms in the wood, 2.1 from the air; nothing at all
   // once the cloud volume is off: live only while the volume is drawn. On the tenth results
   // it read nothing and stood in the tail.)
-  { id: 'cloud-steps', buys: 6, label: 'coarser clouds near you', live: (app) => cloudVolume(app) && app.cloudVolume.enabled !== false, apply: (app, off) => { app.sky?.setSaving('cloud-steps', off); } },
+  { id: 'cloud-steps', buys: 3.5, label: 'coarser clouds near you', live: (app) => cloudVolume(app) && app.cloudVolume.enabled !== false, apply: (app, off) => { app.sky?.setSaving('cloud-steps', off); } },
   // THE TREES' AND LEAVES' (2.3 / 7.6 / 2.3 as a family: 7.6 in a wood, both takes alike). What
   // each buys alone could not be read on the thirteenth (the single numbers are inside the
   // noise there: 0.9, -0.7, -1.2); the family's 7.6 less the farther trees' shadows (3.9, below)
@@ -224,7 +224,7 @@ export const FEATURE_STEPS = [
   // each thins what the powers draw and never takes away what they did to the world)
   { id: 'power-particles', buys: 0.4, label: 'powers: half the particles a burst throws', live: (app) => (app.powers?.particles?.alive || 0) > 0, apply: (app, off) => { app.powers?.particles?.setShare?.(off ? 0.5 : 1); } },
   { id: 'power-shapes', buys: 0.3, label: 'powers: one layer of noise in the shapes, no heat shimmer', live: (app) => !!app.powers?.fx?.active, apply: (app, off) => { app.powers?.fx?.setDetail?.(off ? 0.5 : 1); } },
-  { id: 'power-debris', buys: 0.3, hold: true, label: 'powers: half the things thrown, and half as many left lying about', live: (app) => (app.powers?.debris?.count || 0) > 0, apply: (app, off) => { app.powers?.debris?.setShare?.(off ? 0.5 : 1); } },
+  { id: 'power-debris', buys: 0.3, hold: true, label: 'powers: half the things thrown', live: (app) => (app.powers?.debris?.count || 0) > 0, apply: (app, off) => { app.powers?.debris?.setShare?.(off ? 0.5 : 1); } },
   { id: 'power-ground', buys: 0.3, label: "powers: their marks on the ground drawn plainer", live: (app) => !!app.powers?.damage?.drawnAny, apply: (app, off) => { app.powers?.damage?.thin?.(off); } },
   { id: 'power-trees', buys: 0.3, hold: true, label: "powers: the far trees not bent by their winds, the thrown trees without shadows", live: (app) => (app.trees?.debris?.count ?? 0) > 0 || powersOnTrees(), apply: (app, off) => { app.trees?.setPowerSaving?.(off); } },
 ];

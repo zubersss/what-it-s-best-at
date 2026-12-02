@@ -116,6 +116,12 @@ export function cutHeld(c, steps, drag) {
   const h = c.normal * Math.pow(CUT_STEP, -steps) * Math.pow(CUT_DRAG, Math.max(-1, Math.min(1, drag || 0)));
   return Math.max(c.least, Math.min(c.most, h));
 }
+// The wheel's steps kept within the blade's limits (drag aside): past them a step changes nothing, and
+// the steps back from there were dead (six of them, from the bottom).
+export function cutSteps(c, steps) {
+  const lo = -Math.log(c.most / c.normal) / Math.log(CUT_STEP), hi = Math.log(c.normal / c.least) / Math.log(CUT_STEP);
+  return Math.max(Math.floor(lo), Math.min(Math.ceil(hi), steps));
+}
 // The numbers of an ability as held: size(def, charge), with the span grown by the time held and the
 // blade's height as set (the marker and the cast take the same: Powers._sizeOf).
 export function sizeHeld(def, charge, held, cutSteps = 0, drag = 0) {

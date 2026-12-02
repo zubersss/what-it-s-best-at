@@ -163,7 +163,7 @@ export function rockBlock(hs, L, li, bi, bj) {
     const cl = Math.cos(lat * RAD), sl = Math.sin(lat * RAD), co = Math.cos(lon * RAD), so = Math.sin(lon * RAD);
     e[0] = -so; e[1] = co; e[2] = 0; nn[0] = -sl * co; nn[1] = -sl * so; nn[2] = cl;
     const hc = hs.height(d[0], d[1], d[2], WLS);
-    if (hs.waterDepth > 0) continue;
+    if (hs.waterDepth > 0 || hs.dried > 0.5) continue;           // (nor in a river's bed a cut has run dry: deform.js)
     const near = hs.nearWater;
     const at = (ke, kn) => { const x = d[0] + (e[0] * ke + nn[0] * kn) * a, y = d[1] + (e[1] * ke + nn[1] * kn) * a, z = d[2] + (e[2] * ke + nn[2] * kn) * a, l = Math.sqrt(x * x + y * y + z * z); return hs.height(x / l, y / l, z / l, WLS); };
     const hE = at(1, 0), hW = at(-1, 0), hN = at(0, 1), hS = at(0, -1);

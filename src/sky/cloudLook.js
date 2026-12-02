@@ -3,7 +3,7 @@
 // volume's reach shows no step. No three, no DOM.
 export const CLOUD_LOOK = Object.freeze({
   SUN_LOOK: 280,            // m toward the Sun: the look that splits a heap into its two tones
-  SHADE: 0.42, LIT: 1.0,     // the two tones of a heap, with a clean line between them: the share of the Sun's light its shade side keeps ...
+  SHADE: 0.34, LIT: 1.0,     // the two tones of a heap, with a clean line between them: the share of the Sun's light its shade side keeps ... (0.42 until 2026-12-02: from above at noon the shade side, lit by the sky as well, was hardly paler than the lit one: "one flat cream", the critic)
   SHADE_TINT: [0.8, 0.8, 1.12],   // ... and the lilac that light is turned to on the way through the cloud (the sky's own light is added to both)
   UNDER: 0.72,              // a heap's flat underside is this much darker again than its shade side
   SHADE_COOL: 0.8,          // how much of the Sun's own colour a heap's shade side gives up for its grey before the lilac: under a low Sun the shade is the cool of the pair, not the Sun's orange dulled to brown (at noon the Sun is white and nothing changes)
@@ -32,7 +32,7 @@ export const CLOUD_LOOK = Object.freeze({
   // the tower as a mass with lumps: a broad reading of the cell's noise (STORM_BULGE_K times the noise's own scale: bulges some three kilometres across)
   // says how far in from the cell's hull the cloud begins, in its edge band (0 the hull .. 1 its heart)
   STORM_BULGE_K: 0.3, STORM_BULGE0: 0.25, STORM_BULGE: 1.0, STORM_BULGE_FINE: 0.15, STORM_BULGE_SOFT: 0.1,
-  STORM_BULGE_LOOK: 600, STORM_BULGE_TURN: 5.0,   // m toward the Sun the bulges are asked again for which side of one a place is on, and how far that moves the turn
+  STORM_BULGE_LOOK: 600, STORM_BULGE_TURN: 2.0,   // m toward the Sun the bulges are asked again for which side of one a place is on, and how far that moves the turn (5.0 until 2026-12-02: the lit side was spotted with slate patches that had nothing to do with the Sun, "camouflage" to the critic)
   STORM_TURN: 0.2,          // how soft the turn from the lit side to the shade is (CELL_TURN before): a clean line
   // THE LOW CLOUD IN A STORM'S SHADOW IS OFF (0) until it has been pictured at a low Sun: built last
   // by the storm helper and never pictured, it turned a front's whole overcast slate with a bright

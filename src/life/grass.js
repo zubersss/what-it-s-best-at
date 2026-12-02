@@ -963,6 +963,10 @@ export class Grass {
     const span = N * cell, h0 = this.anchorR - R, cam = this.shared.uGrassCam.value;
     if (!t.deformedSince(since, put(cam.x, cam.y, h0), 0.75 * span + 600)) return 0;
     const toWorker = !this.eager && !this.debugKinds && !!t.workers;
+    // (the blocks reached, with their distance from the traveller: handed to the workers nearest first,
+    // block by block. Every entry sorted by its own distance was 12 ms in one frame after a Domain)
+    const blocks = toWorker ? (this._askBlocks || (this._askBlocks = [])) : null;
+    if (blocks) blocks.length = 0;
     let marked = 0;
     for (let bj = 0; bj < m; bj++) for (let bi = 0; bi < m; bi++) {
       let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity, lo = Infinity, hi = -Infinity;
@@ -977,21 +981,30 @@ export class Grass {
       const cx = (i0 + i1) * 0.5 * cell - this.origin[0], cy = (j0 + j1) * 0.5 * cell - this.origin[1];
       const r = 0.5 * Math.hypot(i1 - i0 + 1, j1 - j0 + 1) * cell + 0.5 * (hi - lo) + cell + 2;
       if (!t.deformedSince(since, put(cx, cy, 0.5 * (lo + hi)), r)) continue;
+      // (a terrain worker works it out, off the page's frame: _askWorkers; on the page only for a
+      // picture, or where there are no workers)
+      if (blocks) { blocks.push((cx - cam.x) ** 2 + (cy - cam.y) ** 2, bj * m + bi); continue; }
       for (let b = bj * q; b < bj * q + q; b++) for (let a = bi * q; a < bi * q + q; a++) {
         const s = b * N + a;
         if (H[s * 2] === 0x7fffffff || G[s] === -1 || G[s] === ASKED) continue;
-        // (a terrain worker works it out, off the page's frame: _askWorkers; on the page only for a
-        // picture, or where there are no workers)
-        if (toWorker) { G[s] = ASKED; T.ask.push(s); } else G[s] = -1;
-        marked++;
+        G[s] = -1; marked++;
       }
     }
-    if (!marked) return 0;
-    if (toWorker) {
-      // (nearest the traveller first: the order the page's own fill keeps)
-      const ci = (cam.x + this.origin[0]) / cell, cj = (cam.y + this.origin[1]) / cell, d2 = (s) => { const x = H[s * 2] - ci, y = H[s * 2 + 1] - cj; return x * x + y * y; };
-      T.ask.sort((a, b) => d2(a) - d2(b));
-    } else T.key = '';          // (fill() looks at every entry again)
+    if (blocks) {
+      // (nearest the traveller first, as the page's own fill goes)
+      const order = this._askOrder || (this._askOrder = []);
+      order.length = 0;
+      for (let k = 0; k < blocks.length; k += 2) order.push(k);
+      order.sort((x, y) => blocks[x] - blocks[y]);
+      for (const k of order) {
+        const c = blocks[k + 1], bj = Math.floor(c / m), bi = c - bj * m;
+        for (let b = bj * q; b < bj * q + q; b++) for (let a = bi * q; a < bi * q + q; a++) {
+          const s = b * N + a;
+          if (H[s * 2] === 0x7fffffff || G[s] === -1 || G[s] === ASKED) continue;
+          G[s] = ASKED; T.ask.push(s); marked++;
+        }
+      }
+    } else if (marked) T.key = '';          // (fill() looks at every entry again)
     return marked;
   }
 
@@ -1011,7 +1024,7 @@ export class Grass {
       const idx = [], ij = [];
       for (const s of take) if (G[s] === ASKED) { idx.push(s); ij.push(H[s * 2], H[s * 2 + 1]); }
       if (!idx.length) continue;
-      const f = this._frameNow(), places = new Int32Array(ij), key = this._anchorKey, gen = this.gen, epoch = t.epoch;
+      const f = this._frameNow(), places = new Int32Array(ij), key = this._anchorKey, gen = this.gen, epoch = t.epoch, ser = t.deformSerial;
       const job = W.run({ type: 'grass', ij: places, cell: T.cell, turf: T === this.tables.near, A: f.A.slice(), e: f.e.slice(), n: f.n.slice(), ox: f.ox, oy: f.oy, sea: f.sea }, [places.buffer]);
       if (!job) { T.ask.unshift(...take); return; }
       this.asking++;
@@ -1021,10 +1034,15 @@ export class Grass {
         // (another world, or the anchor made afresh: the tables were reset, nothing of this is theirs)
         if (key !== this._anchorKey || epoch !== t.epoch || !r.data) { if (key === this._anchorKey) giveBack(); return; }
         const D = T.data, R = new Float32Array(r.data), F = new Uint8Array(r.flora);
+        // (a deformation made since the job was sent passed over these entries while they were asked
+        // (_restale leaves ASKED ones be): those it reaches are asked again, not written with the ground
+        // of before it. The cold review of 2026-12-02: grass floating over a second cut's floor)
+        const newer = t.deformSerial !== ser && typeof t.deformedSince === 'function';
         for (let m = 0; m < idx.length; m++) {
           const s = idx[m];
           if (G[s] !== ASKED || H[s * 2] !== ij[2 * m] || H[s * 2 + 1] !== ij[2 * m + 1]) continue;
           if (gen !== this.gen) { G[s] = -1; T.key = ''; continue; }
+          if (newer && t.deformedSince(ser, this._placeOf(ij[2 * m], ij[2 * m + 1], R[m * 4], T.cell), T.cell + 2)) { T.ask.push(s); continue; }
           D[s * 4] = R[m * 4]; D[s * 4 + 1] = R[m * 4 + 1]; D[s * 4 + 2] = R[m * 4 + 2]; D[s * 4 + 3] = R[m * 4 + 3];
           T.flora[s] = F[m]; G[s] = gen; T.sum.touch(s % N, (s / N) | 0); T.changed = true;
         }
@@ -1032,6 +1050,13 @@ export class Grass {
       }, () => { this.asking--; giveBack(); });
       if (!(W.idle > 0)) return;
     }
+  }
+
+  // Place (i, j) of a table of `cell` metres, h over the datum, in planet metres (a kept array).
+  _placeOf(i, j, h, cell) {
+    const A = this.anchor, e = this._e, n = this._n, at = this._defAt, x = i * cell - this.origin[0], y = j * cell - this.origin[1];
+    const dx = A.x + e[0] * x + n[0] * y, dy = A.y + e[1] * x + n[1] * y, dz = A.z + e[2] * x + n[2] * y, k = (this.terrain.hs.radius + h) / Math.hypot(dx, dy, dz);
+    at[0] = dx * k; at[1] = dy * k; at[2] = dz * k; return at;
   }
 
   // What the ground is like at place (i, j) (absolute cells of `cell` metres) into entry o of a table:
