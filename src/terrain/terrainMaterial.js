@@ -1036,8 +1036,8 @@ void main() {
     float downW = smoothstep(0.12, 0.7, dot(V, up));
     // (how closed the wood is here: the raised canopy's share, or by the trees' height where none is raised)
     float closedW = max(shellOut, smoothstep(6.0, 16.0, canopyTall) * flatW);
-    float gl = 0.0;
-    if (uCrownTones > 0.5 && downW > 0.0 && dist > 120.0 && dist < 6000.0) gl = gladeAt(up * uPlanetRadius);
+    float gl = 0.0, glDeep = 0.0;
+    if (uCrownTones > 0.5 && downW > 0.0 && dist > 120.0 && dist < 6000.0) { vec2 gb = gladeBoth(up * uPlanetRadius); gl = gb.x; glDeep = gb.y; }
     float kGap = uCrownTones * closedW * (1.0 - gl) * downW * smoothstep(120.0, 150.0, dist) * (1.0 - smoothstep(2000.0, 3500.0, dist));
     // (and nearer than that from the air, where the near shadow map draws the trees' own shadows:
     // there the darker of the two, never both. From 100 m over a wood the floor between the
@@ -1093,6 +1093,10 @@ void main() {
       if (uCrownTones > 0.5) gladeC = mix(vec3(dot(gladeC, vec3(0.2126, 0.7152, 0.0722))), gladeC, 0.65) * vec3(1.1, 1.0, 0.88);
       albedo = mix(albedo, gladeC, 0.85 * glade);
       ao = mix(ao, ao / mix(1.0, 0.55, canopyShade), glade); canopyShade *= 1.0 - glade;
+      // (the floor near the wall of crowns sees less sky, all round: a dark fringe some 15 to 25 m
+      // wide inside the rim, so that a glade is cut into the wood and not laid on it. Second
+      // critic, 2026-12-02: "flat tan stencils pasted onto the canopy, no rim shade")
+      ao *= mix(1.0, mix(0.55, 1.0, glDeep), glade);
       // (and the rim on the side away from the Sun lies in the crowns' shadow: the glade's rule
       // asked again a shadow's length toward the Sun, where the trees that cast it stand. A
       // glade was a flat ochre coin in the wood: docs/briefs/from-above-3-wood-critic.md, 1)

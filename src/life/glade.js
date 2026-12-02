@@ -30,9 +30,9 @@ export const GLADE_SHAPE = { warpM: 110, sizeAmp: 0.9, ragAmp: 1.1 };
 
 // few, many: the level of the eight waves' sum over which a glade opens, in most of a wood and
 // in its glade country (the sum runs -8 .. 8, about 2 at one deviation); edge: how wide the
-// thinning at a glade's rim, in the same measure; country0, country1: the three long waves'
+// thinning at a glade's rim, in the same measure; deep: how far in its rim's dark fringe reaches; country0, country1: the three long waves'
 // sum between which the glade country comes in.
-export const GLADE = { few: 4.0, many: 2.7, edge: 0.45, country0: -0.2, country1: 1.0 };
+export const GLADE = { few: 4.0, many: 2.7, edge: 0.45, deep: 2.4, country0: -0.2, country1: 1.0 };
 
 const ss01 = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
@@ -59,12 +59,15 @@ export function gladeAt(dx, dy, dz, R) {
 const f = (v) => { const s = String(v); return /[.e]/.test(s) ? s : s + '.0'; };
 const sum = (W) => W.map((w) => `sin(dot(p, vec3(${f(w[0])}, ${f(w[1])}, ${f(w[2])})) + ${f(w[3])})`).join(' + ');
 export const gladeGlsl = () => /* glsl */`
-float gladeAt(vec3 p) {
+// x: gladeAt; y: how far inside the glade, nought at its rim and 1 some 15 to 25 m in (the
+// floor near the wall of crowns sees less of the sky: the glade's rim drawn as a dark fringe)
+vec2 gladeBoth(vec3 p) {
   float c = ${sum(COUNTRY)};
   float size = ${sum(SIZE)};
   p += ${f(GLADE_SHAPE.warpM)} * vec3(${WARP.map((w) => sum([w])).join(', ')});
   float g = ${sum(WAVES)} + ${f(GLADE_SHAPE.ragAmp / RAG.length)} * (${sum(RAG)});
   float level = ${f(GLADE.few)} - ${f(GLADE.few - GLADE.many)} * smoothstep(${f(GLADE.country0)}, ${f(GLADE.country1)}, c) + ${f(GLADE_SHAPE.sizeAmp * 0.5)} * size;
-  return smoothstep(level, level + ${f(GLADE.edge)}, g);
+  return vec2(smoothstep(level, level + ${f(GLADE.edge)}, g), smoothstep(level, level + ${f(GLADE.deep)}, g));
 }
+float gladeAt(vec3 p) { return gladeBoth(p).x; }
 `;
