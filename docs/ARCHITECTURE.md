@@ -104,7 +104,7 @@ play, frame by frame. A material in no scene (a pass of its own) is made at its 
 | `src/terrain/cubeSphere.js` | Cube-face ↔ direction mapping. |
 | `src/terrain/chunkBuilder.js` | Builds one chunk: band-limited vertices, skirts, morph deltas, normal map, shadow bake. |
 | `src/terrain/shadowBake.js` | Sun-shadow ray-marching (chunk maps and point queries). |
-| `src/terrain/chunkWorker.js` / `workerPool.js` | Worker entry (jobs: chunk, shadow, points) and a queue-less pool. |
+| `src/terrain/chunkWorker.js` / `workerPool.js` | Worker entry (jobs: chunk, shadow, points, trees, rocks, air, grass, resolve: a power's deformation's water) and a pool that sends a job only to an idle worker (`run`), or, for a short job that must come back in a frame or two, behind the running job of the least busy one (`runQueued`; jobs counted per worker). A power's deformation goes into the ground once a worker has worked out its water (`Powers._putIn`, `Terrain.resolveAsync`), on the page after ten frames with no answer. |
 | `src/terrain/quadtree.js` | Node tree and distance-to-node. |
 | `src/terrain/chunkPool.js` | Fixed-size pool of chunk slots: four texture arrays with one layer per slot (vertices, morph heights, normal map with mips, baked shadow), filled with plain WebGL calls between frames, and the one instanced mesh that draws every visible chunk. |
 | `src/terrain/terrainMaterial.js` / `surfaceTextures.js` | Terrain GLSL; generated detail and strata textures. |

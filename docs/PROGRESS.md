@@ -36,6 +36,48 @@ shaders made since each cast, the heaviest frame after it by part, and the power
   a second after the effects end it comes back a step every 0.4 s. A device at full size with no late
   frames keeps its picture; never under the floor (`npm run govsim`, case "Reserve").
 
+Measured again in the wood (`cast-cpu`, the build with the row slicing and the reserve), the damage map
+still took 9 to 21 ms in single frames after a cut, split by part (`Powers.msLast`: drawn, handed over,
+tiles set up, tiles ordered). Each of those named the next cut:
+- **The ground's heights kept after a cut** (`damageMap._deformed`): the map's cache of the ground's
+  heights was cleared whole at every cut, and every tile drawn after it asked the ground again outside the
+  drawing's budget; now only the heights within the new deformation's reach (and two cells) go
+  (`damage-map-test` 6b).
+- **A tile's setup within the budget**: its setup stops at the budget too once it has asked the ground new
+  heights (kept, never asked twice), and goes on in the next frame; a fine tile still to be filled from the
+  wide one is filled when it is begun, never read blank while its drawing waits (`damage-map-test` 4c).
+- **The grass after a cut** (`Grass._restale`): its blocks are tested first on the anchor's plane against
+  the new deformations (a segment and its reach each) and only those near ask the deformation log (some
+  3 000 asks with their trigonometry in one frame before; `grass-damage-test` counts them, `--break nolog`).
+- **A deformation's cells** (`deform.js` `cover`): a wide band is covered by balls spaced by its reach (up
+  to four cells), each wide enough to cover between them, not one every half cell. Adding a band 1.7 km
+  wide 4.8 -> 1.5 ms, 5 km wide 10.6 -> 6.8 ms (the frame the Qi cuts each stretch).
+- **The Cleave's water in a worker**: its record goes to a terrain worker from the fourth frame of the rise
+  (`Terrain.resolveAsync`, job 'resolve'; the same rule on the same rings and list, its answer copied back
+  by `deform.js` `RESOLVED`); the strike uses that answer and works it out on the page only if it has not
+  come (5 to 16 ms off the strike's frame; `sword-cut-ground-test` 9, `--break worker`).
+- **Every deformation's water in a worker** (`Powers._putIn`, `_drain`): the other records worked their
+  water out on the page in the frame they were made, measured in Node on Haven's land
+  (`resolveDeform` a record): a Qi's stretch 1 to 14 ms, the Cleave's dry riverbed records up to 12 (at
+  the strike), a lattice 1 to 2. `ctx.deform` now puts a record on a short queue: the first in line is
+  asked of a worker and goes into the powers' record, the ground and the workers' lists the frame its
+  answer is in; ten frames with no answer and it is worked out on the page as before. In order, each
+  asked only once all before it are in (so the worker's list is the page's); a cut's dry records follow
+  it; a record already worked out (the Cleave's) goes in at once, as in screenshots. The damage map reads
+  the powers' record, so a record enters it only when it enters the ground (else the map would keep the
+  ground's heights from before it). `WorkerPool.runQueued`: the job waits behind the running one in the
+  least busy worker, since after a cut the terrain keeps all three building; jobs are counted per worker.
+  `powers-deform-queue-test` (`--break page|order`).
+**Behaviour change**: a deformation reaches the ground one to three frames later (ten at most) than
+before. Nothing else here changes what the player sees.
+
+Still seen in the browser (build 9e2abd5, before the queue; `cast-cpu`, the wood at 22.98 N 129.51 E):
+while the damage map has tiles to draw it takes its budget and the frame's spare, 4.7 ms a frame on
+average here, and single frames of 8 to 14 ms. Replayed in Node (`dm-frames`, the sword's marks on
+Haven's ground) a row costs 5 to 11 microseconds (0.36 ms at most) and frames keep to the budget but for
+one-offs (the first meeting with new code, collections); the browser's profile shows the software
+renderer's waits and the garbage collector in those frames. Not cut further before the phone says.
+
 ### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
 
 **Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
