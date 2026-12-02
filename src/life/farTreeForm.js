@@ -26,12 +26,16 @@
 
 // The solid make of a tree one flies among (60 to 240 m: life/treeGeometry.js, solidOf; drawn
 // by life/trees.js): it grows out of the crown's middle between these sines of the angle the
-// tree is looked down at (38 and 59 degrees), and the tree's pictures draw in as it grows.
+// tree is looked down at (24 and 41 degrees), and the tree's pictures draw in as it grows.
 // From the side a tree is its pictures, from above a thing with a top and sides. (First set
 // at 20 to 38 degrees: looked at from 30 degrees up a tree's pictures still show its side,
 // finely cut, and the solids were the poorer picture there; it is from steeper than 40 that
 // the pictures are cards on edge.)
-export const SOLID0 = 0.62, SOLID1 = 0.86;
+// (2026-12-02: from 24 degrees to 41, where they were 38 and 59. Looked at from the air the
+// spires' pictures, finely cut, were "a bristle-brush of upright teal spikes" at 300 m and "teal
+// smears leaning out from the frame's middle" at 100 m, docs/briefs/from-above-3-wood-critic.md,
+// 2: what reads from up there is the solid's tiered cone with a lit face and a shade face.)
+export const SOLID0 = 0.40, SOLID1 = 0.66;
 // ... those are a fir's and a palm's (their pictures show a spire or a fan of fronds finely cut
 // until one is nearly over them). A broad crown, a pine, a bush is its leafy domes from 25
 // degrees to 40: its rosette is a plate with its upright pictures across it from as low as that.
@@ -135,10 +139,17 @@ float farGreenW(float dist) { return smoothstep(300.0, 1300.0, dist); }
 // in the air layer by layer" begins with the wood's own tone: a rich mid green from afar,
 // the dark of a leaf only near by, where one is among the trees. Green leaves only.)
 const float FAR_LIFT = 3.0;
+const vec3 FAR_OWN = vec3(0.70, 1.25, 0.44);   // (the standard leaf's hue at unit brightness, painted: (0.045, 0.085, 0.03) x 0.61 through paintLeaf, over its dot with (0.3, 0.6, 0.1))
 const float FAR_ALOFT = 0.45;
 vec3 farGreen(vec3 leaf, float dist) {
   float green = 1.0 - smoothstep(0.0, 0.3, (leaf.r - leaf.g) / max(leaf.r, 1e-4));
-  vec3 c = mix(leaf, dot(leaf, vec3(0.3, 0.6, 0.1)) * vec3(0.72, 0.88, 0.38), 0.7 * farGreenW(dist) * green);
+  // (the olive by the leaf's own hue against the standard leaf's, FAR_OWN: the standard green
+  // goes over to the olive as it always did, a fir's teal stays cooler and an aspen's lime
+  // warmer. Gone over to one olive, the two were one colour from 1 km and a wood of fir and
+  // aspen stands one green felt from the air: docs/briefs/from-above-3-wood-critic.md, 1)
+  float lumL = dot(leaf, vec3(0.3, 0.6, 0.1));
+  vec3 kind = clamp(leaf / max(lumL, 1e-6) / FAR_OWN, vec3(0.6), vec3(1.7));
+  vec3 c = mix(leaf, lumL * vec3(0.72, 0.88, 0.38) * kind, 0.7 * farGreenW(dist) * green);
   // (and from up in the air, uAloft of the lighting text, part of it from much nearer: a wood
   // looked down on shows its crowns' tops, the most lit thing a tree has, and from 300 m up
   // the wood a kilometre off was a quarter as bright as the meadow beside it. FAR_ALOFT of

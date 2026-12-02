@@ -1048,7 +1048,12 @@ void main() {
       // (the meadow's own colour, as the open ground beside the wood wears it, farGrassColour's:
       // with the land's colour map in it, which under a wood is the wood's green, a glade was
       // a lime patch, the purest green in the picture)
-      albedo = mix(albedo, grassColour(uGrassTone.x, 0.62) * (uCrownTones > 0.5 ? vec3(0.82 + 0.36 * d0.b) : mapTint * (0.85 + 0.3 * d0.b)), 0.85 * glade);
+      vec3 gladeC = grassColour(uGrassTone.x, 0.62) * (uCrownTones > 0.5 ? vec3(0.82 + 0.36 * d0.b) : mapTint * (0.85 + 0.3 * d0.b));
+      // (and paler and warmer, as the open meadow beside the wood is seen from the air: the
+      // grass's own colour alone was the most saturated thing in the picture, a mustard coin,
+      // 161 / 161 / 49 against the meadow's 207 / 179 / 125 from 1 km up)
+      if (uCrownTones > 0.5) gladeC = mix(vec3(dot(gladeC, vec3(0.2126, 0.7152, 0.0722))), gladeC, 0.5) * vec3(1.12, 1.0, 0.86);
+      albedo = mix(albedo, gladeC, 0.85 * glade);
       ao = mix(ao, ao / mix(1.0, 0.55, canopyShade), glade); canopyShade *= 1.0 - glade;
       // (and the rim on the side away from the Sun lies in the crowns' shadow: the glade's rule
       // asked again a shadow's length toward the Sun, where the trees that cast it stand. A
