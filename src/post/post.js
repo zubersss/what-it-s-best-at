@@ -207,8 +207,14 @@ void main() {
   vec3 c = mix(scene, bloom, uBloom);
   // (a blinding flash: white light over everything, before the tone map)
   if (uFlashFx.r + uFlashFx.g + uFlashFx.b > 0.0) c += uFlashFx.rgb;
-  // (the Sun's beams, worked out on a small picture of their own: SHAFT_FRAG)
-  if (uShaft.z > 0.0) c += texture(tShaft, vUv).rgb;
+  // (the Sun's beams, worked out on a small picture of their own: SHAFT_FRAG. Read in four looks three
+  // quarters of its texel apart, each between texel middles: its pixels smoothed over their neighbours.
+  // Read once, every pixel of that small picture showed as a block of its own jitter on a smooth sky:
+  // a coarse checker round the Sun from 8 km up)
+  if (uShaft.z > 0.0) {
+    vec2 px = 0.75 / vec2(textureSize(tShaft, 0));
+    c += 0.25 * (texture(tShaft, vUv + px).rgb + texture(tShaft, vUv - px).rgb + texture(tShaft, vUv + vec2(px.x, -px.y)).rgb + texture(tShaft, vUv + vec2(-px.x, px.y)).rgb);
+  }
   c = agx(c);
   // The grade of a painted look (render/look.js): the darks lean one way and the lights
   // the other (blue shade under a warm Sun, violet under a red one), colours stronger,
