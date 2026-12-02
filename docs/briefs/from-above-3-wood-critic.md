@@ -29,3 +29,26 @@ code. Its five gaps, most damaging first (shortened):
 **Keep**: lime against teal as two kinds (push the values); the cut-out crowns at 300 m on the
 phone; the mixed stands beginning in 1 and 5; the floor setting keeping the full one's character;
 the warm haze at the far rim; the painted rock outcrops of 10.
+
+## Second look (round three, `_a3`, 2026-12-02)
+
+A second critic, again only the pictures and what the game is aiming at.
+
+View by view: 100 m looking 60 degrees down the same or a little worse (the broadleaf stand that
+was under the eye has moved: one blue-green, the firs radial streaks, the floor between them a flat
+ochre); 300 m better (a dark fir core and a lighter broadleaf ring as stands, a glade); 300 m at the
+phone's density better (firs as countable cones, a broadleaf band, a gold grove; all one size,
+evenly spaced); a low Sun mixed (stands clearer, no long coloured shadows or warm rims); the floor
+better (darker, crown clumps and glades, close to the full picture); 1 km better (the coins are now
+irregular clearings, lighter broadleaf patches); 1 km at the phone's density better but the
+clearings flat tan cut-outs with hard edges and no rim shade, a few of odd shapes; 3 km slightly
+better (more mottled; clearings a rash of small brown specks); the south wood at dawn far better
+(a clean coast, fir and broadleaf, pink flecks of blossom), though dawn looks like noon.
+
+The five gaps left, worst first:
+
+1. Glades have no rim in shade: flat tan stencils on the canopy (1 km, phone).
+2. No light and shade pair; the hour does not show (low Sun, dawn): the same cool teal-green.
+3. Crowns do not clump: an even grain of trees of one size; firs at 100 m radial streaks.
+4. Blossom and broadleaf groves from 1 km are flat yellow-olive smudges.
+5. Few layers of air; the far bare hills smeared; from 3 km the clearings brown specks.
