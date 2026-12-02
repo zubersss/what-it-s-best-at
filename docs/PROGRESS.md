@@ -6,6 +6,37 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
+### Steady after many cuts, the world back sooner (2026-12-02, after pull request 56)
+
+**The owner: "When I cut a bunch of things down it all starts slowing down fix that back to 30 fps
+constant even when im using abilities and also render in stuff faster after cutting and the cutting
+should be a bar that expands in width till I choose to stop no limit but more precision as well and it
+should cut even trunks down further if I want."** The band and its height are the cut helper's
+(`docs/briefs/sword-cut.md`; its commit fe0b6fa: the Qi's band widens for as long as it is held, no
+cap; its height 0.12 to 32 m by the wheel or a finger's drag on the held button; the reticle says
+"N m wide · h m up"). The speed is done here.
+
+Measured first (`scripts/cast-cpu.mjs`, sixteen casts at the opening place, then 21 frames with nothing
+cast; the page's own work, which is fair on any machine): 13 ms a frame before the first cast, 25 to 35
+after, and 24.8 ms in the steady frames. Of that the grass 9.5 ms (its ground tables worked out again
+where the ground changed, 300 entries a frame on the page, `Table.fill` and the height function under
+it), the powers about 9 (the damage map's tiles 1.5 to 3.6, the abilities, particles, fx, debris).
+
+**Changed** (behaviour changes):
+- The grass's tables are worked out again after a cut in the terrain workers (a job 'grass', the one
+  rule `life/grassSample.js` that the page uses too): the page asks none of them itself. The entries
+  wait marked (`ASKED`) and keep their old values until the answer; a worker answers 2 048 a job,
+  nearest first, when one is idle after the ground's patches. `scripts/grass-damage-test.mjs` runs the
+  worker's own job in a stand-in pool and fails if the page samples any (`--break worker`).
+- The damage map takes the frame's time to spare on top of its budget (`App.spareMs`: the frame's
+  interval less the page's own work eased and 12 ms; at most 6 ms; none under the governor's step
+  power-ground): a mark 12 km wide is drawn in 18 frames instead of 59 (`damage-map-test` 7b), so cut
+  trees, grass and flowers go with the blade instead of over seconds.
+- What lies about is bounded: past 160 bodies at rest the oldest sink away (was 336), and one at rest
+  600 m from the traveller and 20 s old sinks away (`DEBRIS_LIMITS`; the governor's power-debris halves
+  the 160). A felled tree is drawn as its near mesh with its shadow wherever it lies.
+  `scripts/debris-test.mjs` section 14 (`--break keep`).
+
 ### The sword alone, a simple screen, Haven from further up (2026-12-02; read this first)
 
 **The owner (after PR 55): "It runs better but keep optimizing it get rid of the other powers and
