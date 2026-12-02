@@ -34,7 +34,13 @@ a cut to sea one stretch, the dry bed centred and sized to the river and kept ba
 spilling at the lowest lip, no flood behind a ridge, a coastal cut fills, a cut resolved again when finer
 water arrives, a shaved level not darkened; `scripts/sword-cut-ground-test.mjs`), and the clouds helper's
 sheet fix (`d8b2cf2`: a far deck's laid distance no longer slides with the eye; heap-hull-test passes).
-Asked of the clouds helper: whether the coarse checker round the Sun at 8 km is its march at a sixth. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+Asked of the clouds helper: whether the coarse checker round the Sun at 8 km is its march at a sixth.
+It is not (CHECKER-DONE 1df6cd3, `docs/shots/above-clouds/checker_*.png`): it was there on b6dbc50, and it
+goes with the post pass's glow and Sun beams (`post/post.js` SHAFT_FRAG: twelve steps jittered by blue
+noise per pixel of a quarter-size picture, upsampled in blocks): next here.
+
+**Sent: pull request 58 (main 06e0677, deployed 07:01 UTC)**: all of the above. Asked of the owner as
+before: the big benchmark and how cutting feels. **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
 as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
 the shapes, felled trees and the damage map's readers).
 
