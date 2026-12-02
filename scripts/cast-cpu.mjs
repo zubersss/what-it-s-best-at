@@ -83,7 +83,9 @@ for (const spec of casts) {
   const pws = (pw) => (pw ? Object.entries(pw).filter((e) => e[1] >= 0.5).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ') : '');
   console.log(`        shaders made since the cast: ${made}; the heaviest frame after it: ${worst ? `${worst.ms.toFixed(0)} ms (${worst.d.map((x) => `${x[0]} ${x[1].toFixed(0)}`).join(' · ')}; ${worst.up} patches up; the powers' parts in it: ${pws(worst.pw)})` : '-'}`);
   // (and the powers' parts frame by frame after the cast: where their own work spikes)
-  console.log(`        the powers a frame: ${post.map((r) => (r.pw ? Object.values(r.pw).reduce((x, y) => x + y, 0) : 0).toFixed(0)).join(' ')}; the most: ${pws(post.reduce((b, r) => (r.pw && (!b || Object.values(r.pw).reduce((x, y) => x + y, 0) > Object.values(b).reduce((x, y) => x + y, 0)) ? r.pw : b), null))}`);
+  // (a frame's sum: the top parts alone; 'damage: rows' and the like are shares of 'damage')
+  const sumPw = (pw) => Object.entries(pw).reduce((x, [k, v]) => x + (k.includes(':') ? 0 : v), 0);
+  console.log(`        the powers a frame: ${post.map((r) => (r.pw ? sumPw(r.pw) : 0).toFixed(0)).join(' ')}; the most: ${pws(post.reduce((b, r) => (r.pw && (!b || sumPw(r.pw) > sumPw(b)) ? r.pw : b), null))}`);
 }
 // --steady <frames>: after the casts, the profiler over so many frames with nothing new cast (what the
 // effects in flight and the marks left cost a frame, without the hitch of a cast)
