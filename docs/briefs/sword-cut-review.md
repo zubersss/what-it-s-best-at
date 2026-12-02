@@ -2,11 +2,27 @@
 
 Three reviewers read the cut's code (b6dbc50..885a729) cold, without a browser, each finding backed by
 a replay in Node that imports the game's own modules. Their replays are in `scripts/review/sword-cut/`
-(run each from the repository's root; they print what goes wrong). Fix each on the branch
-`ccr-aa39490a-sword-cut` (merge `ccr-aa39490a-qiw63x` in first), and for each add a check to
-`scripts/powers-sword-test.mjs` or `scripts/powers-controls-test.mjs` (or the deform / damage-map
-tests) that fails before the fix and passes after (break it once to see it fail). Report in
-`docs/briefs/sword-cut-review-report.md`; say "REVIEW-DONE" in your last message.
+(run each from the repository's root; they print what goes wrong).
+
+Who fixes what (each on a branch of its own made from `ccr-aa39490a-qiw63x` at its head when it starts;
+merge that branch in again whenever the main session says it moved):
+- **A** (the surfaces and the controls): a fresh session, branch `ccr-aa39490a-cut-fix-a`, report
+  `docs/briefs/sword-cut-review-a-report.md`, last message "REVIEW-DONE A".
+- **B** (the cut in the clouds): the cut's own builder, on `ccr-aa39490a-sword-cut`, report
+  `docs/briefs/sword-cut-review-b-report.md`, "REVIEW-DONE B".
+- **C** (the ground and the water): a fresh session, branch `ccr-aa39490a-cut-fix-c`, report
+  `docs/briefs/sword-cut-review-c-report.md`, "REVIEW-DONE C".
+A and C both work in `terrain/height/deform.js`, in different parts of it (A: the ends of the plane and
+cut records, where a place is measured along and across a record; C: `resolveDeform`, the flood, dry
+and dug terms): keep each change local to its part, so the two merge cleanly.
+
+For each finding: first a check that fails on today's code (in `scripts/powers-sword-test.mjs`,
+`scripts/powers-controls-test.mjs`, `scripts/deform-test.mjs`, `scripts/sword-water-test.mjs`,
+`scripts/power-sky-test.mjs` or the damage-map test; the replay can become the check), then the fix,
+then break the fix once to see the check fail. Every Node check (`./scripts/all-node-checks.sh`) and
+the build check (`./scripts/build-check.sh`) pass before a push; `npm run smoke -- --dist --dsf 0.5
+--limit 7000` once at the end. One before/after picture where a finding is seen (`?cast=sword.<n>&...`,
+see `docs/briefs/sword-cut.md`), small (`--dsf 0.6`). Rules: `CLAUDE.md`, its lessons.
 
 The owner's words this rests on: "where I cut should be what gets cut", "the cutting should be a bar
 that expands in width till I choose to stop no limit but more precision as well and it should cut even
