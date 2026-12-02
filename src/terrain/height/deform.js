@@ -91,6 +91,8 @@ const lodW = (w, minWL) => (w * 2 <= minWL ? 0 : Math.min(1, w * 2 / minWL - 1))
 const dss = (a, b, x) => { if (x <= a || x >= b) return 0; const u = (x - a) / (b - a); return 6 * u * (1 - u) / (b - a); };   // d smoothstep / dx
 
 // A record as a worker gets it: plain numbers and arrays only (positions as arrays).
+// (what resolveDeform writes on a record: a terrain worker's answer copies these back, Terrain.resolveAsync)
+export const RESOLVED = ['flood', 'low', 'mean', 'dryPts', 'dryW', '_probe'];
 const FIELDS = ['kind', 'radius', 'depth', 'rim', 'width', 'floor', 'span', 'd', 'shave', 'spacing', 'angle', 'pond', 'low', 'mean', 'id'];
 const p3 = (p) => [num(p[0] ?? p.x), num(p[1] ?? p.y), num(p[2] ?? p.z)];
 export function plainDeform(rec) {
@@ -464,11 +466,13 @@ export function makeDeform(world) {
         for (let k = 0; k <= n; k++) ball(it, a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, a[2] + (b[2] - a[2]) * k / n, rad + S / 4 + 1, M, S, keys);
       }
     } else if (it.kind === CUT || it.kind === PLANE) {
-      // (balls along the arc, S / 2 apart, wide enough to cover between them)
-      const steps = Math.max(1, Math.ceil(it.len / (S / 2)));
+      // (balls along the arc, d apart and d / 2 wider than the reach, so that they cover between them:
+      // d is S / 2, or the reach itself for a wide record. At S / 2 a band 1.7 km wide was some forty balls
+      // each as wide as the band, the same cells over and over: 5 to 11 ms in the frame it was cut)
+      const d = Math.max(S / 2, Math.min(rad, 4 * S)), steps = Math.max(1, Math.ceil(it.len / d));
       for (let i = 0; i <= steps; i++) {
         const t = it.len * i / steps / R, c = Math.cos(t), s = Math.sin(t);
-        ball(it, (it.ax * c + it.tx * s) * R, (it.ay * c + it.ty * s) * R, (it.az * c + it.tz * s) * R, rad + S / 4 + 1, M, S, keys);
+        ball(it, (it.ax * c + it.tx * s) * R, (it.ay * c + it.ty * s) * R, (it.az * c + it.tz * s) * R, rad + it.len / steps / 2 + 1, M, S, keys);
       }
     } else ball(it, it.qx, it.qy, it.qz, rad + 1, M, S, keys);
   };

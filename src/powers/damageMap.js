@@ -248,6 +248,7 @@ export class DamageMap {
     this.spare = new Window(DAMAGE.WIDE, 0, WIN); this.stage = null;
     this.budget = BUDGET_MS;
     this.spareMs = 0;                // ms of the frame's own time to spare, as the app finds it (Powers hands it over)
+    this._asked = 0;                 // heights asked of the ground so far (_node), counted
     this.out = false;
     this.tex = null; this.glTex = null;
     this.cam = [0, 0, 0];             // (the traveller as last told: the wide window's fade in sample)
@@ -301,7 +302,8 @@ export class DamageMap {
     for (const d of dirt) { if (d.all) { this._allDirty(); if (this.stage) { this.spare.fill.fill(1); this.spare.nFill = NT; } } else this._dirtyBox(d.at, d.r); }
     const t0 = performance.now();
     let drawn = 0;
-    this.stats.filled = 0; this.stats.staged = 0;
+    const st = this.stats;
+    st.filled = 0; st.staged = 0; st.msSetup = 0; st.msOrder = 0; st.msFill = 0; st.msPrep = 0; st.msRows = 0; st.rowsMax = 0; st.msStage = 0; st.msWhole = 0;
     if (!running) {
       // (and the frame's own time to spare on top, app.js spareMs: after a cut a few thousand tiles are
       // dirty, and at the budget alone the trees cut stood for seconds; none under the governor's step,
@@ -309,18 +311,21 @@ export class DamageMap {
       // work is in this one)
       const budget = shotMode ? Infinity : this.budget + (this.budget === THIN_MS || dirt.length ? 0 : Math.min(SPARE_MAX, this.spareMs || 0));
       this.stats.budget = budget;
-      if (fine.nFill) this._fillPending(budget, t0);
-      if (fine.nDirty + this.wins[1].nDirty > 0) { this._prepare(clock); drawn = this._draw(cam, budget, t0); }
+      if (fine.nFill) { this._fillPending(budget, t0); st.msFill = performance.now() - t0; }
+      if (fine.nDirty + this.wins[1].nDirty > 0) { const tp = performance.now(); this._prepare(clock); st.msPrep = performance.now() - tp; drawn = this._draw(cam, budget, t0); }
       if (this.stage) {
         // (its own slice of the frame, however much the drawing took: it must end)
         const t1 = performance.now();
         this._stageFollow(cam);
         this.stats.staged = this._stageSome(shotMode ? Infinity : Math.max(STAGE_MS, budget - (t1 - t0)), t1);
         if (!this.spare.nFill && (!fine.nFull || this._farFromPlane(cam, REPLANE_HARD))) { this._commit(cam); this._follow(this.wins[1], cam); this._follow(fine, cam); }
+        st.msStage = performance.now() - t1;
       }
     }
-    const wide = this.wins[1];
+    const wide = this.wins[1], tu = performance.now();
+    this.stats.msDraw = tu - t0;
     this.stats.uploads = this._upload(shotMode);
+    this.stats.msUp = performance.now() - tu;
     // (the fine window back in use once it is all filled and the GPU has it)
     if (fine.off && !fine.nFill && !fine.up.includes(1)) fine.off = false;
     this.stats.drawn = drawn; this.stats.ms = performance.now() - t0;
@@ -648,15 +653,34 @@ export class DamageMap {
   // are asked again, and the marks over it drawn again (a cut plane's height over the ground).
   _deformed() {
     this._defSeen = this.scars.deformSerial;
-    for (const w of this.wins) { w.gmap.clear(); w.gn = 0; }
-    for (const d of this.scars.deforms) {
+    // (the ground's heights kept under the new deformations are asked again, and only those: cleared
+    // whole at every cut, every tile drawn after it asked the ground again, a height at some 0.05 to
+    // 0.4 ms on Haven, 25 a tile, outside the drawing's budget. A deformation gone (the pool's oldest
+    // springing back, the land mended) clears them all.)
+    const list = this.scars.deforms, fresh = this._fresh || (this._fresh = []);
+    fresh.length = 0;
+    let added = 0;
+    for (const d of list) {
       if ((d.id || 0) <= this._defId) continue;
-      this._defId = Math.max(this._defId, d.id || 0);
+      this._defId = Math.max(this._defId, d.id || 0); added++;
       if (!this.planeSet || !this.wins[0].A) continue;
-      if (d.a && d.b) {
-        const at = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, (d.a[2] + d.b[2]) / 2];
-        this._dirtyBox(at, Math.hypot(d.a[0] - at[0], d.a[1] - at[1], d.a[2] - at[2]) + (d.width || d.span || 0) + 50);
-      } else if (d.at) this._dirtyBox(d.at, (d.radius || 0) * 1.3 + 50);
+      let at, r;
+      if (d.a && d.b) { at = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, (d.a[2] + d.b[2]) / 2]; r = Math.hypot(d.a[0] - at[0], d.a[1] - at[1], d.a[2] - at[2]) + (d.width || d.span || 0) + 50; }
+      else if (d.at) { at = d.at; r = (d.radius || 0) * 1.3 + 50; }
+      else continue;
+      this._dirtyBox(at, r);
+      fresh.push(at[0] * this.E[0] + at[1] * this.E[1] + at[2] * this.E[2], at[0] * this.N[0] + at[1] * this.N[1] + at[2] * this.N[2], r + 100);
+    }
+    const gone = list.length < (this._defCount ?? 0) + added || list.length === 0;
+    this._defCount = list.length;
+    for (const w of this.wins) {
+      if (gone || !this.planeSet) { w.gmap.clear(); w.gn = 0; continue; }
+      if (!fresh.length) continue;
+      for (const [key, i] of w.gmap) {
+        const x = (Math.floor(key / 65536) - 32768) * w.cell, y = (key % 65536 - 32768) * w.cell;
+        for (let k = 0; k < fresh.length; k += 3) { const dx = x - fresh[k], dy = y - fresh[k + 1], rr = fresh[k + 2] + 2 * w.cell; if (dx * dx + dy * dy < rr * rr) { w.gmap.delete(key); break; } }
+        void i;
+      }
     }
   }
 
@@ -668,7 +692,7 @@ export class DamageMap {
     let i = w.gmap.get(key);
     if (i !== undefined) return i;
     if (w.gn >= GRID_CAP) { w.gmap.clear(); w.gn = 0; }
-    i = w.gn++; w.gmap.set(key, i);
+    i = w.gn++; w.gmap.set(key, i); this._asked++;
     const x = gx * w.cell, y = gy * w.cell, R = this.R;
     let h = 0, wet = 0;
     if (this.hs) {
@@ -927,12 +951,27 @@ export class DamageMap {
     // the traveller has not moved half a fine tile: sorting two thousand tiles every frame was a
     // millisecond of the budget)
     const key = this._marked, moved = Math.hypot(x - this._ordX, y - this._ordY) > 0.5 * this.wins[0].tsz;
-    if (key !== this._ordKey || moved) { this._order(x, y); this._ordKey = key; this._ordX = x; this._ordY = y; this._ordAt = 0; }
+    if (key !== this._ordKey || moved) { const to = performance.now(); this._order(x, y); this._ordKey = key; this._ordX = x; this._ordY = y; this._ordAt = 0; this.stats.msOrder = performance.now() - to; }
     let n = 0;
+    this._t0 = t0; this._budget = budget;
+    // (a tile begun in an earlier frame goes on first, unless a mark, the window or the plane changed
+    // under it: then it is drawn afresh in its turn)
+    const jb = this._job;
+    if (jb) {
+      this._job = null;
+      // (the window may have moved by whole tiles: its storage tile still stands for the same place unless
+      // it was one of those that came in)
+      const W = jb.w, x0 = W.cx - W.span / 2 + W.tx(jb.t) * TILE * W.step, y0 = W.cy - W.span / 2 + W.ty(jb.t) * TILE * W.step;
+      if (jb.serial === this.scars.markSerial && x0 === jb.x0 && y0 === jb.y0 && jb.E === this.E && W.dirty[jb.t]) {
+        if (!this._timedRows(jb, t0, budget)) { this._job = jb; return 0; }
+        jb.w.dirty[jb.t] = 0; jb.w.nDirty--; n++;
+        if (performance.now() - t0 > budget) return n;
+      }
+    }
     for (; this._ordAt < ord.length; this._ordAt++) {
       const k = ord[this._ordAt], w = this.wins[k >= NT ? 1 : 0], t = k % NT;
       if (!w.dirty[t]) continue;
-      this._drawTile(w, t);
+      if (!this._drawTile(w, t)) break;                 // (begun, not finished: it goes on next frame)
       w.dirty[t] = 0; w.nDirty--; n++;
       if (performance.now() - t0 > budget) { this._ordAt++; break; }
     }
@@ -964,7 +1003,10 @@ export class DamageMap {
 
   // Storage tile t of window w drawn from the marks (and no longer to be filled from the wide window).
   _drawTile(w, t) {
-    if (w.fill[t]) { w.fill[t] = 0; w.nFill--; }
+    // (a tile of the fine window still to be filled from the wide one is filled now: its drawing may be
+    // left for the next frame (its ground's heights, its rows), and until then it is read as the wide
+    // window had it, never blank)
+    if (w.fill[t]) { if (w === this.wins[0]) this._fillFromWide(t); w.fill[t] = 0; w.nFill--; }
     // (sx, sy: where its bytes are kept; the place it stands for is its window tile's)
     const sx = t % TW, sy = (t / TW) | 0, step = w.step, R = this.R;
     const x0 = w.cx - w.span / 2 + w.tx(t) * TILE * step, y0 = w.cy - w.span / 2 + w.ty(t) * TILE * step;
@@ -974,15 +1016,20 @@ export class DamageMap {
     for (let k = 0; k < this.nPrep && !near; k++) { const q = this.prep[k]; near = Math.abs(q.px - mxP) < q.pm + hx && Math.abs(q.py - myP) < q.pm + hx; }
     if (!near) {
       if (w.full[t]) { blankTile(w, t); w.full[t] = 0; w.nFull--; w.up[t] = 1; }
-      return;
+      return true;
     }
     // the tile's ground: its grid's nodes (GRIDC texels a cell)
     const g0x = Math.round(x0 / w.cell), g0y = Math.round(y0 / w.cell);
-    const gz = this._gz, gh = this._gh, gw = this._gw;
+    const gz = this._gz, gh = this._gh, gw = this._gw, ts = performance.now();
     for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+      const asked = this._asked;
       const ni = this._node(w, g0x + i, g0y + j), k = j * GN + i;
       gz[k] = w.gz[ni]; gh[k] = w.gh[ni]; gw[k] = w.gw[ni];
+      // (a height newly asked of the ground and the frame's budget spent: the tile is begun again next
+      // frame, the heights asked so far kept (_node), so none is asked twice)
+      if (this._asked !== asked && this._t0 != null && performance.now() - this._t0 > this._budget && j * GN + i < GN * GN - 1) { this.stats.msSetup += performance.now() - ts; return false; }
     }
+    this.stats.msSetup += performance.now() - ts;
     // the tile's ground as a cap round its middle; the marks that reach it
     const c = GN >> 1, cx = x0 + TILE * step / 2, cy = y0 + TILE * step / 2, cz = R + gz[c * GN + c];
     const cl = Math.hypot(cx, cy, cz), mx = cx / cl, my = cy / cl, mz = cz / cl;
@@ -1028,10 +1075,11 @@ export class DamageMap {
     if (!this.fast) { uniform = false; dirOnly = false; }
     if (!nc) {
       if (w.full[t]) { blankTile(w, t); w.full[t] = 0; w.nFull--; w.up[t] = 1; }
-      return;
+      return true;
     }
     const A = w.A, B = w.B, acc = this.acc, inv = 1 / GRIDC;
     let any = false, changed = false;
+    const tw = performance.now();
     if (uniform) {
       this._place(mx, my, mz, R + gh[c * GN + c], 0, 0, step, nc, acc);
       const one = texelBytes(acc, this._one), a0 = one[0], a1 = one[1], a2 = one[2], a3 = one[3], b0 = one[4], b1 = one[5], b2 = one[6], b3 = one[7];
@@ -1046,8 +1094,8 @@ export class DamageMap {
       any = !!(a0 | a1 | a2 | b2 | b3) || a3 !== 255;
       if (any !== (w.full[t] === 1)) { w.nFull += any ? 1 : -1; w.full[t] = any ? 1 : 0; }
       if (changed) w.up[t] = 1;
-      this.stats.uniform++;
-      return;
+      this.stats.uniform++; this.stats.msWhole += performance.now() - tw;
+      return true;
     }
     if (dirOnly) {
       this._place(mx, my, mz, R + gh[c * GN + c], 0, 0, step, nc, acc);
@@ -1078,12 +1126,36 @@ export class DamageMap {
       any = !!(a0 | a1 | a2 | b2 | b3) || a3 !== 255;
       if (any !== (w.full[t] === 1)) { w.nFull += any ? 1 : -1; w.full[t] = any ? 1 : 0; }
       if (changed) w.up[t] = 1;
-      this.stats.uniform++;
-      return;
+      this.stats.uniform++; this.stats.msWhole += performance.now() - tw;
+      return true;
     }
-    for (let j = 0; j < TILE; j++) {
+    // (texel by texel: rows at a time, the frame's budget asked after each row; a tile not finished
+    // goes on in the next frame, _draw. Begun whole, one tile under many marks was 6 to 12 ms in one
+    // frame, past a budget of 1.5: the hitch after every cut)
+    const jb = { w, t, nc, cand: this.cand.slice(0, nc), gz: gz.slice(0, GN * GN), gh: gh.slice(0, GN * GN), gw: gw.slice(0, GN * GN), x0, y0, step, tsx: sx, tsy: sy, j: 0, any: false, serial: this.scars.markSerial, cx: w.cx, cy: w.cy, E: this.E };
+    if (this._timedRows(jb, this._t0, this._budget)) return true;
+    this._job = jb;
+    return false;
+  }
+  // (_rows with its time kept in the statistics: Powers.msLast 'damage: rows', and the longest call)
+  _timedRows(jb, t0, budget) {
+    const tr = performance.now(), done = this._rows(jb, t0, budget), ms = performance.now() - tr, st = this.stats;
+    st.msRows = (st.msRows || 0) + ms; if (ms > (st.rowsMax || 0)) st.rowsMax = ms;
+    return done;
+  }
+
+  // Rows of a tile's texels from jb.j on, until the tile is whole (true) or the frame's budget is spent
+  // (false: the rest in a later frame). The tile's ground and its marks are its own, kept when it was begun.
+  _rows(jb, t0, budget) {
+    const { w, t, nc, gz, gh, gw, x0, y0, step } = jb, sx = jb.tsx, sy = jb.tsy, R = this.R, acc = this.acc, inv = 1 / GRIDC;
+    // (drawn into a tile of its own and copied into the window's layers when whole: between frames the
+    // CPU's copy is always the GPU's, a tile half drawn showing in neither)
+    const A = this._ta || (this._ta = new Uint8Array(TILE * TILE * 4)), B = this._tb || (this._tb = new Uint8Array(TILE * TILE * 4));
+    const keep = this.cand; this.cand = jb.cand;
+    let any = jb.any, j = jb.j;
+    for (; j < TILE; j++) {
       const fyc = (j + 0.5) * inv, gj = Math.min(GN - 2, Math.floor(fyc)), fy = fyc - gj, y = y0 + (j + 0.5) * step;
-      let o = ((sy * TILE + j) * WIN + sx * TILE) * 4;
+      let o = j * TILE * 4;
       for (let i = 0; i < TILE; i++, o += 4) {
         const fxc = (i + 0.5) * inv, gi = Math.min(GN - 2, Math.floor(fxc)), fx = fxc - gi, x = x0 + (i + 0.5) * step;
         const k00 = gj * GN + gi, k10 = k00 + 1, k01 = k00 + GN, k11 = k01 + 1;
@@ -1096,12 +1168,25 @@ export class DamageMap {
         const sl = Math.sqrt(sx * sx + sy * sy), rock = sl <= 0.85 ? 0 : sl >= 1.25 ? 1 : (sl - 0.85) / 0.4;
         const pz = R + z, pl = Math.sqrt(x * x + y * y + pz * pz);
         this._place(x / pl, y / pl, pz / pl, R + h, wet, rock, step, nc, acc);
-        if (writeTexel(A, B, o, acc)) changed = true;
+        writeTexel(A, B, o, acc);
         if (!any && (A[o] | A[o + 1] | A[o + 2] | B[o + 2] | B[o + 3] || A[o + 3] !== 255)) any = true;
       }
+      if (j + 1 < TILE && performance.now() - t0 > budget) { j++; break; }
+    }
+    this.cand = keep;
+    jb.any = any; jb.j = j;
+    if (j < TILE) return false;
+    // (whole: into the window's layers, row by row, and to the GPU if any byte changed)
+    const WA = w.A, WB = w.B;
+    let changed = false;
+    for (let r = 0; r < TILE; r++) {
+      const o0 = ((sy * TILE + r) * WIN + sx * TILE) * 4, s0 = r * TILE * 4;
+      if (!changed) for (let k = 0; k < TILE * 4; k++) if (WA[o0 + k] !== A[s0 + k] || WB[o0 + k] !== B[s0 + k]) { changed = true; break; }
+      WA.set(A.subarray(s0, s0 + TILE * 4), o0); WB.set(B.subarray(s0, s0 + TILE * 4), o0);
     }
     if (any !== (w.full[t] === 1)) { w.nFull += any ? 1 : -1; w.full[t] = any ? 1 : 0; }
     if (changed) w.up[t] = 1;
+    return true;
   }
 
   // ---- the GPU's copy ------------------------------------------------------------------------------

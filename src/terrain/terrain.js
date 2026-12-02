@@ -10,7 +10,7 @@ import { makeDetailTexture, makeStrataTexture } from './surfaceTextures.js';
 import { FACES, dirToFace } from './cubeSphere.js';
 import { RIVER_STRIDE } from './height/dem.js';
 import { TileRings, mosaicBox } from './tiles/tileRings.js';
-import { compileDeform, distanceTo, reachAt, reachUpTo, resolveDeform, refineDeform, plainDeform, floorOf } from './height/deform.js';
+import { compileDeform, distanceTo, reachAt, reachUpTo, resolveDeform, refineDeform, plainDeform, floorOf, RESOLVED } from './height/deform.js';
 
 const _focus = new THREE.Vector3(), _vel = new THREE.Vector3();
 const _rel = new THREE.Vector3(), _sphere = new THREE.Sphere(), _m = new THREE.Matrix4(), _p = new THREE.Matrix4();
@@ -593,6 +593,28 @@ export class Terrain {
     this.workers.tell(() => [msg]);
     this._deformChanged(gone ? [rec, gone] : [rec]);
     return rec;
+  }
+
+  // A deformation's water worked out in a worker (the Cleave asks it on its rise, a second before it
+  // strikes; the powers ask every other record before it goes in: Powers._putIn. Worked out on the page it
+  // was 1 to 16 ms in one frame). The job waits behind a running one if every worker is busy (runQueued: the
+  // terrain keeps them all building after a cut). True once asked (or resolved); the answer is written on
+  // the record when it comes, unless the record was resolved meanwhile (deform() resolves on the page
+  // whatever is not resolved by then).
+  resolveAsync(rec) {
+    if (!rec || (rec.flood !== undefined && rec.low !== undefined)) return true;
+    if (rec._asking) return true;
+    if (!this.workers) return false;
+    const msg = { type: 'resolve', rec: plainDeform(rec) }, epoch = this.epoch;
+    const job = this.workers.runQueued ? this.workers.runQueued(msg) : this.workers.run(msg);
+    if (!job) return false;
+    rec._asking = true;
+    job.then((r) => {
+      rec._asking = false;
+      if (epoch !== this.epoch || !r.res || (rec.flood !== undefined && rec.low !== undefined)) return;
+      for (const k of RESOLVED) if (r.res[k] !== undefined) rec[k] = r.res[k];
+    }, () => { rec._asking = false; });
+    return true;
   }
 
   // The whole list at once (a world's record handed back after a hand-over, or cleared): every

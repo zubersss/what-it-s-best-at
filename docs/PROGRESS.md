@@ -6,6 +6,93 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
+### Casting costs no frame rate (2026-12-02, after pull request 59)
+
+**The owner: "Refine the gameplay so when I use abilities the fps does not go down at all."**
+
+Measured first, the sword's four cast three times each in a wood (`scripts/cast-cpu.mjs`, now with the
+shaders made since each cast, the heaviest frame after it by part, and the powers' parts frame by frame;
+`scripts/cast-cost.mjs` for the layers drawn over the screen):
+- no shader is made by a cast (all made while loading): no compile hitch;
+- on screen the effects are light: the Cleave's giant sword covers the whole picture 1.6 layers deep for
+  two seconds, the Domain's dome one layer, Myriad's dust half the picture one layer: a millisecond or
+  two of a phone's frame;
+- the heaviest frame after every cast was the powers' own work, 12 to 33 ms in one frame, and the damage
+  map's share grew with every cut (2 to 6 ms a frame on average). Its budget (1.5 ms) was asked between
+  tiles, and one tile under several cuts took 6 to 12 ms (a Node bench of 30 sword marks).
+
+**Changed** (behaviour changes):
+- The damage map draws a tile row by row and asks its budget after each row; a tile not finished goes on
+  in the next frame (kept while its place is the same; drawn afresh if a mark, the window's place for it
+  or the plane changed), drawn into a tile of its own and copied in when whole, so the CPU's and the
+  GPU's copies agree between frames. `damage-map-test` 7c on a clock of its own: never past the budget by
+  more than a row, byte for byte the map drawn at once (`--break slice`).
+- Charging the Qi: the widening band is shown (and the marker built again, some 500 heights of the
+  ground) at most once in three frames, not every frame; the blade's height follows each step at once
+  (`powers-controls-test`).
+- **The powers' reserve** (`governor.setReserve`, `Powers.heavy`): while an ability acts, a charge is held,
+  the shapes or more than 1 500 particles are alive, the picture is drawn two steps smaller (some 23 %
+  fewer pixels) at once, not after late frames have shown the cost; no step up is taken on those frames;
+  a second after the effects end it comes back a step every 0.4 s. A device at full size with no late
+  frames keeps its picture; never under the floor (`npm run govsim`, case "Reserve").
+
+Measured again in the wood (`cast-cpu`, the build with the row slicing and the reserve), the damage map
+still took 9 to 21 ms in single frames after a cut, split by part (`Powers.msLast`: drawn, handed over,
+tiles set up, tiles ordered). Each of those named the next cut:
+- **The ground's heights kept after a cut** (`damageMap._deformed`): the map's cache of the ground's
+  heights was cleared whole at every cut, and every tile drawn after it asked the ground again outside the
+  drawing's budget; now only the heights within the new deformation's reach (and two cells) go
+  (`damage-map-test` 6b).
+- **A tile's setup within the budget**: its setup stops at the budget too once it has asked the ground new
+  heights (kept, never asked twice), and goes on in the next frame; a fine tile still to be filled from the
+  wide one is filled when it is begun, never read blank while its drawing waits (`damage-map-test` 4c).
+- **The grass after a cut** (`Grass._restale`): its blocks are tested first on the anchor's plane against
+  the new deformations (a segment and its reach each) and only those near ask the deformation log (some
+  3 000 asks with their trigonometry in one frame before; `grass-damage-test` counts them, `--break nolog`).
+- **A deformation's cells** (`deform.js` `cover`): a wide band is covered by balls spaced by its reach (up
+  to four cells), each wide enough to cover between them, not one every half cell. Adding a band 1.7 km
+  wide 4.8 -> 1.5 ms, 5 km wide 10.6 -> 6.8 ms (the frame the Qi cuts each stretch).
+- **The Cleave's water in a worker**: its record goes to a terrain worker from the fourth frame of the rise
+  (`Terrain.resolveAsync`, job 'resolve'; the same rule on the same rings and list, its answer copied back
+  by `deform.js` `RESOLVED`); the strike uses that answer and works it out on the page only if it has not
+  come (5 to 16 ms off the strike's frame; `sword-cut-ground-test` 9, `--break worker`).
+- **Every deformation's water in a worker** (`Powers._putIn`, `_drain`): the other records worked their
+  water out on the page in the frame they were made, measured in Node on Haven's land
+  (`resolveDeform` a record): a Qi's stretch 1 to 14 ms, the Cleave's dry riverbed records up to 12 (at
+  the strike), a lattice 1 to 2. `ctx.deform` now puts a record on a short queue: the first in line is
+  asked of a worker and goes into the powers' record, the ground and the workers' lists the frame its
+  answer is in; ten frames with no answer and it is worked out on the page as before. In order, each
+  asked only once all before it are in (so the worker's list is the page's); a cut's dry records follow
+  it; a record already worked out (the Cleave's) goes in at once, as in screenshots. The damage map reads
+  the powers' record, so a record enters it only when it enters the ground (else the map would keep the
+  ground's heights from before it). `WorkerPool.runQueued`: the job waits behind the running one in the
+  least busy worker, since after a cut the terrain keeps all three building; jobs are counted per worker.
+  `powers-deform-queue-test` (`--break page|order`).
+**Behaviour change**: a deformation reaches the ground one to three frames later (ten at most) than
+before. Nothing else here changes what the player sees.
+
+Still seen in the browser (build 9e2abd5, before the queue; `cast-cpu`, the wood at 22.98 N 129.51 E):
+while the damage map has tiles to draw it takes its budget and the frame's spare, 4.7 ms a frame on
+average here, and single frames of 8 to 14 ms. Replayed in Node (`dm-frames`, the sword's marks on
+Haven's ground) a row costs 5 to 11 microseconds (0.36 ms at most) and frames keep to the budget but for
+one-offs (the first meeting with new code, collections); the browser's profile shows the software
+renderer's waits and the garbage collector in those frames. Not cut further before the phone says.
+
+Measured again with the queue (builds fc63f55 and 3fc3984, the same wood and casts; the damage map's time now
+split into rows, the longest row call, tiles whole, filled, made ready, staged): no ability's own work shows
+in the frames after a cast any more (the Cleave's strike, the Qi's stretches); own work after the second
+round of casts 16 to 20 ms against 15 to 36 before them. What stays is single calls of the damage map's row
+drawing of 8 to 13 ms (and once a tile's setup of 11.5), where a row costs microseconds in Node and the
+browser's sampling profiler gives the row code 27 ms over a dozen frames: the page's thread is off the CPU
+in those calls (this machine's four cores are shared after a cut with three terrain workers rebuilding
+patches and the software renderer's threads). A phone has eight cores and its GPU draws. `cast-cpu`'s
+frame sums counted the damage map's shares twice: fixed (80a27e0).
+
+Known: `damage-map-test` 4c (a strip 28 km long flown along at 1 800 m/s until the map's plane is moved)
+draws within the real clock's budget, and fails when the machine is shared with a browser run (places
+600 m behind read blank for some frames after the move); alone it passes (three of three). A real
+traveller seldom flies that fast along a cut that long; to be given a clock of its own if it shows.
+
 ### Steady after many cuts, the world back sooner (2026-12-02, sent: pull request 57, main df9f93d, deployed 03:40 UTC)
 
 **Asked of the owner**: the big benchmark (its run G casts the sword at the five views) and how it feels to
@@ -50,7 +137,13 @@ each kind's hue kept far off, firs solid cones from 24 degrees) merged; the chec
 cured (the Sun beams' small picture read in four looks: `docs/shots/post/sun_checker_before_after.png`).
 What the helpers left: the glades still flat tan shapes from 1 km, no warm light at a low Sun on the wood,
 crowns that do not clump, the rock's planes in the phone's lens at 1 km, a band at the horizon, the anvil a
-flat plate, decks the march's wool at dawn (their reports, "What is left"). **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
+flat plate, decks the march's wool at dawn (their reports, "What is left").
+
+**Sent: pull request 59 (main adff03c, deployed 09:02 UTC).** Asked of the owner: the big benchmark (it
+has not come since build 9d85940; everything since is measured only by counts and the page's own work
+here) and how cutting and the view from above look now. **Next**: the benchmark's numbers when they
+come; meanwhile the items each report left, one at a time, starting with what is seen most (the glades
+from 1 km, the wood's light at a low Sun). **Next**: the three from-above helpers and the rest of the cut helper's brief, merged
 as they report; the phone's numbers when they come (the GPU side of a cut is not measured here: particles,
 the shapes, felled trees and the damage map's readers).
 

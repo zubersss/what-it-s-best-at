@@ -231,6 +231,9 @@ export const FEATURE_STEPS = [
 const STRIDE_MS = 2.5;          // a stride down takes steps until they are expected to buy this much
 
 const RES_STEP = 0.88;          // each resolution step keeps 88 % of the pixels (about 6 % per side)
+// The powers' reserve (setReserve): steps of the resolution put by while their effects are heavy, held
+// so long after they end, then given back one a step at a time
+export const RESERVE = Object.freeze({ STEPS: 2, HOLD: 1.0, BACK: 0.4 });
 // (Eighth phone results, build f300e6f: a frame at 1.00 MP took 40.5 ms in the cost test, at
 // 2.07 MP 44.3, at native 57.5: under two megapixels the picture's size is hardly what a
 // frame costs, and one million pixels on a 4.45 million pixel screen is a blur.)
@@ -528,7 +531,26 @@ export class Governor {
 
   _applyScale() {
     if (this.fixed != null) { this.scale = this.fixed; return; }
-    this.scale = Math.sqrt(Math.pow(RES_STEP, this.resLevel));
+    this.scale = Math.sqrt(Math.pow(RES_STEP, Math.min(Math.max(this.maxResLevel ?? Infinity, this.resLevel), this.resLevel + (this.reserve || 0))));
+  }
+
+  // The powers' reserve (the owner, 2026-12-02: "when I use abilities the fps does not go down at all"):
+  // while a cast's effects are heavy (Powers.heavy: an ability acting, a charge held, the shapes or many
+  // particles alive) the picture is drawn RESERVE.STEPS steps smaller (some 23 % fewer pixels) AT ONCE,
+  // not after late frames have shown the cost and a trial has been run on them; after they end it is
+  // held RESERVE.HOLD s and given back a step every RESERVE.BACK s. Not on a device that draws
+  // everything at full size without late frames (it has room). Meanwhile no step up is taken: frames
+  // made short by the reserve say nothing of what the device holds without it. Never under the floor.
+  // heavy: true while the powers' effects are heavy; dt: s since the last frame
+  setReserve(heavy, dt = 0) {
+    if (this.fixed != null) return;
+    const room = this.resLevel === 0 && this.featureLevel === 0 && this.lateEMA < 0.01;
+    const want = heavy && !room ? RESERVE.STEPS : 0, had = this.reserve || 0;
+    if (want > had) { this.reserve = want; this._reserveBack = RESERVE.HOLD; }
+    else if (want < had) { this._reserveBack -= dt; if (this._reserveBack <= 0) { this.reserve = had - 1; this._reserveBack = RESERVE.BACK; } }
+    else this._reserveBack = RESERVE.HOLD;
+    if ((this.reserve || 0) !== had) this._applyScale();
+    if (this.reserve > 0) this.cleanTime = 0;
   }
 
   // Called on every animation-frame callback. Returns false when this refresh should be

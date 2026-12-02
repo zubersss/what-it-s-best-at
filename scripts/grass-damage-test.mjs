@@ -1,6 +1,6 @@
 // What the powers have done, as the grass, the flowers, the pollen, the leaves and the rocks read
 // it (docs/briefs/powers.md, part F), without a browser (some seconds):
-//   node scripts/grass-damage-test.mjs [--break early|stubble|length|ragged|glow|press|still|restale|worker|rockgone|fargone|blow|gust]
+//   node scripts/grass-damage-test.mjs [--break early|stubble|length|ragged|glow|press|still|restale|worker|nolog|rockgone|fargone|blow|gust]
 // 1. The shaders' own text, as the game builds its materials: in every ring of blades, in the
 //    flowers and in the pollen the damage map is read at the foot after the picture's own test and
 //    before the four reads of the ground's table (a blade where nothing stands any more costs next
@@ -62,9 +62,11 @@ const hs = {
 const shared = { uGrassWave: { value: new THREE.Vector4() }, uGrassTone: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector4(0.6, 0.8, 0, 4) } };
 const terrain = {
   shared, hs, coverSerial: 1, ringSerial: 1, tiles: { busy: false }, workers: { idle: 0, run: () => null }, epoch: 1, radius: R,
-  deformSerial: 0, deformBusy: false,
+  deformSerial: 0, deformBusy: false, deformLost: 0, asks: 0,
   // (a deformation made after `serial` that reaches within r of c)
-  deformedSince(serial, c, r) { for (let k = serial; k < craters.length; k++) { const p = craters[k].at; if (Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < craters[k].r + r) return true; } return false; },
+  deformedSince(serial, c, r) { this.asks++; for (let k = serial; k < craters.length; k++) { const p = craters[k].at; if (Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < craters[k].r + r) return true; } return false; },
+  // (the log as Terrain keeps it: what the grass tests on its plane first)
+  get deformLog() { return brk === 'nolog' ? undefined : craters.map((c, k) => ({ serial: k + 1, it: { rec: { at: c.at }, rmax: c.r }, reach: 2 })); },
 };
 
 import { grassJob } from '../src/life/grassSample.js';
@@ -255,7 +257,7 @@ if (g) {
   let busyWhile = true, changedEarly = 0;
   for (let f = 0; f < 10; f++) { gr.update(rig, 1 / 30, renderer); busyWhile = busyWhile && gr.busy; for (let s = 0; s < T.n * T.n; s++) if (T.data[s * 4] !== snap[s * 4]) changedEarly++; }
   check(busyWhile && changedEarly === 0, `while the ground's patches are rebuilt the grass waits (busy all along, ${changedEarly} entries changed)`);
-  terrain.deformBusy = false; heightCalls = 0;
+  terrain.deformBusy = false; heightCalls = 0; terrain.asks = 0;
   // (the entries reached are worked out by a terrain worker: here a stand-in pool that runs the
   // worker's own job, life/grassSample.js grassJob, one job at a time, answered a frame later (the land's shadow's job is never answered here);
   // the page's own sample is counted: it must ask none of them)
@@ -266,6 +268,8 @@ if (g) {
   for (let f = 0; f < 60; f++) { gr.update(rig, 1 / 30, renderer); if (f === 0) busyAsked = gr.busy; while (jobs.length) { jobs.shift()(); await Promise.resolve(); await Promise.resolve(); } }
   for (let f = 0; f < 4; f++) gr.update(rig, 1 / 30, renderer);
   terrain.workers = { idle: 0, run: () => null };
+  const blocks = Object.values(gr.tables).reduce((x, T) => x + (T.n / T.sum.q) ** 2, 0);
+  check(terrain.asks > 0 && terrain.asks < 0.2 * blocks, `the deformation log asked only of the blocks near the crater on the plane (${terrain.asks} asks of ${blocks} blocks)`);
   check(busyAsked && pageSamples === 0 && gr.answered > 0, `the entries it reached are worked out off the page, in a worker (${gr.answered} answered, ${pageSamples} sampled by the page itself; busy while asked: ${busyAsked})`);
   const calls = heightCalls;
   let inside = 0, wrong = 0, moved = 0, outsideMoved = 0;
