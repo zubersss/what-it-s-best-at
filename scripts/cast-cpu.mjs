@@ -63,7 +63,8 @@ for (const spec of casts) {
   const pre = await rows(fc - before - 1, fc);
   if (cdp) { await cdp.send('Profiler.start'); }
   const r = await page.evaluate(([pid, n]) => {
-    const a = window.__app, t = performance.now(), c = a.powers?.benchCast?.(pid, (+n || 1) - 1, 1, 2);
+    const a = window.__app, progs = (a.renderer.info.programs || []).length, t = performance.now(), c = a.powers?.benchCast?.(pid, (+n || 1) - 1, 1, 2);
+    window.__progs0 = progs;
     return { name: c ? c.def.name : null, ms: performance.now() - t, f: a.frameCount };
   }, [pid, n]);
   await waitFrames(after + 1);
@@ -74,6 +75,12 @@ for (const spec of casts) {
   const mean = (v) => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0);
   console.log(`${spec} ${r.name || 'NONE'}: the cast itself ${r.ms.toFixed(1)} ms; own work a frame before ${mean(preMs).toFixed(1)} ms, after ${mean(postMs).toFixed(1)} ms (most ${Math.max(0, ...postMs).toFixed(0)}; frames: ${postMs.map((x) => x.toFixed(0)).join(' ')}); patches built ${post.length ? post[post.length - 1].built - (pre[0]?.built ?? 0) : '?'}; ${st.particles} particles, ${st.debris} thrown, ${st.felled} trees lying, ${st.deforms} deforms, ${st.marks} marks; ${st.calls} draw calls, ${(st.tris / 1e6).toFixed(2)}M triangles`);
   console.log(`        before: ${parts(pre)}\n        after:  ${parts(post)}${st.ms ? `\n        the powers' own parts (ms a frame): ${st.ms}` : ''}`);
+  // (the heaviest frame after the cast, by its own parts; and any shader made since the cast: on a phone
+  // each is a hitch of tens to hundreds of ms)
+  const made = await page.evaluate(() => (window.__app.renderer.info.programs || []).length - window.__progs0);
+  let worst = null;
+  for (let k = 1; k < post.length; k++) if (!worst || post[k].ms > worst.ms) worst = { ms: post[k].ms, d: names.map((nm, i) => [nm, post[k].tot[i] - post[k - 1].tot[i]]).filter((x) => x[1] >= 1).sort((x, y) => y[1] - x[1]).slice(0, 4), up: post[k].up };
+  console.log(`        shaders made since the cast: ${made}; the heaviest frame after it: ${worst ? `${worst.ms.toFixed(0)} ms (${worst.d.map((x) => `${x[0]} ${x[1].toFixed(0)}`).join(' · ')}; ${worst.up} patches up)` : '-'}`);
 }
 // --steady <frames>: after the casts, the profiler over so many frames with nothing new cast (what the
 // effects in flight and the marks left cost a frame, without the hitch of a cast)

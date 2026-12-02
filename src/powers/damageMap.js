@@ -929,10 +929,25 @@ export class DamageMap {
     const key = this._marked, moved = Math.hypot(x - this._ordX, y - this._ordY) > 0.5 * this.wins[0].tsz;
     if (key !== this._ordKey || moved) { this._order(x, y); this._ordKey = key; this._ordX = x; this._ordY = y; this._ordAt = 0; }
     let n = 0;
+    this._t0 = t0; this._budget = budget;
+    // (a tile begun in an earlier frame goes on first, unless a mark, the window or the plane changed
+    // under it: then it is drawn afresh in its turn)
+    const jb = this._job;
+    if (jb) {
+      this._job = null;
+      // (the window may have moved by whole tiles: its storage tile still stands for the same place unless
+      // it was one of those that came in)
+      const W = jb.w, x0 = W.cx - W.span / 2 + W.tx(jb.t) * TILE * W.step, y0 = W.cy - W.span / 2 + W.ty(jb.t) * TILE * W.step;
+      if (jb.serial === this.scars.markSerial && x0 === jb.x0 && y0 === jb.y0 && jb.E === this.E && W.dirty[jb.t]) {
+        if (!this._rows(jb, t0, budget)) { this._job = jb; return 0; }
+        jb.w.dirty[jb.t] = 0; jb.w.nDirty--; n++;
+        if (performance.now() - t0 > budget) return n;
+      }
+    }
     for (; this._ordAt < ord.length; this._ordAt++) {
       const k = ord[this._ordAt], w = this.wins[k >= NT ? 1 : 0], t = k % NT;
       if (!w.dirty[t]) continue;
-      this._drawTile(w, t);
+      if (!this._drawTile(w, t)) break;                 // (begun, not finished: it goes on next frame)
       w.dirty[t] = 0; w.nDirty--; n++;
       if (performance.now() - t0 > budget) { this._ordAt++; break; }
     }
@@ -974,7 +989,7 @@ export class DamageMap {
     for (let k = 0; k < this.nPrep && !near; k++) { const q = this.prep[k]; near = Math.abs(q.px - mxP) < q.pm + hx && Math.abs(q.py - myP) < q.pm + hx; }
     if (!near) {
       if (w.full[t]) { blankTile(w, t); w.full[t] = 0; w.nFull--; w.up[t] = 1; }
-      return;
+      return true;
     }
     // the tile's ground: its grid's nodes (GRIDC texels a cell)
     const g0x = Math.round(x0 / w.cell), g0y = Math.round(y0 / w.cell);
@@ -1028,7 +1043,7 @@ export class DamageMap {
     if (!this.fast) { uniform = false; dirOnly = false; }
     if (!nc) {
       if (w.full[t]) { blankTile(w, t); w.full[t] = 0; w.nFull--; w.up[t] = 1; }
-      return;
+      return true;
     }
     const A = w.A, B = w.B, acc = this.acc, inv = 1 / GRIDC;
     let any = false, changed = false;
@@ -1047,7 +1062,7 @@ export class DamageMap {
       if (any !== (w.full[t] === 1)) { w.nFull += any ? 1 : -1; w.full[t] = any ? 1 : 0; }
       if (changed) w.up[t] = 1;
       this.stats.uniform++;
-      return;
+      return true;
     }
     if (dirOnly) {
       this._place(mx, my, mz, R + gh[c * GN + c], 0, 0, step, nc, acc);
@@ -1079,11 +1094,29 @@ export class DamageMap {
       if (any !== (w.full[t] === 1)) { w.nFull += any ? 1 : -1; w.full[t] = any ? 1 : 0; }
       if (changed) w.up[t] = 1;
       this.stats.uniform++;
-      return;
+      return true;
     }
-    for (let j = 0; j < TILE; j++) {
+    // (texel by texel: rows at a time, the frame's budget asked after each row; a tile not finished
+    // goes on in the next frame, _draw. Begun whole, one tile under many marks was 6 to 12 ms in one
+    // frame, past a budget of 1.5: the hitch after every cut)
+    const jb = { w, t, nc, cand: this.cand.slice(0, nc), gz: gz.slice(0, GN * GN), gh: gh.slice(0, GN * GN), gw: gw.slice(0, GN * GN), x0, y0, step, tsx: sx, tsy: sy, j: 0, any: false, serial: this.scars.markSerial, cx: w.cx, cy: w.cy, E: this.E };
+    if (this._rows(jb, this._t0, this._budget)) return true;
+    this._job = jb;
+    return false;
+  }
+
+  // Rows of a tile's texels from jb.j on, until the tile is whole (true) or the frame's budget is spent
+  // (false: the rest in a later frame). The tile's ground and its marks are its own, kept when it was begun.
+  _rows(jb, t0, budget) {
+    const { w, t, nc, gz, gh, gw, x0, y0, step } = jb, sx = jb.tsx, sy = jb.tsy, R = this.R, acc = this.acc, inv = 1 / GRIDC;
+    // (drawn into a tile of its own and copied into the window's layers when whole: between frames the
+    // CPU's copy is always the GPU's, a tile half drawn showing in neither)
+    const A = this._ta || (this._ta = new Uint8Array(TILE * TILE * 4)), B = this._tb || (this._tb = new Uint8Array(TILE * TILE * 4));
+    const keep = this.cand; this.cand = jb.cand;
+    let any = jb.any, j = jb.j;
+    for (; j < TILE; j++) {
       const fyc = (j + 0.5) * inv, gj = Math.min(GN - 2, Math.floor(fyc)), fy = fyc - gj, y = y0 + (j + 0.5) * step;
-      let o = ((sy * TILE + j) * WIN + sx * TILE) * 4;
+      let o = j * TILE * 4;
       for (let i = 0; i < TILE; i++, o += 4) {
         const fxc = (i + 0.5) * inv, gi = Math.min(GN - 2, Math.floor(fxc)), fx = fxc - gi, x = x0 + (i + 0.5) * step;
         const k00 = gj * GN + gi, k10 = k00 + 1, k01 = k00 + GN, k11 = k01 + 1;
@@ -1096,12 +1129,25 @@ export class DamageMap {
         const sl = Math.sqrt(sx * sx + sy * sy), rock = sl <= 0.85 ? 0 : sl >= 1.25 ? 1 : (sl - 0.85) / 0.4;
         const pz = R + z, pl = Math.sqrt(x * x + y * y + pz * pz);
         this._place(x / pl, y / pl, pz / pl, R + h, wet, rock, step, nc, acc);
-        if (writeTexel(A, B, o, acc)) changed = true;
+        writeTexel(A, B, o, acc);
         if (!any && (A[o] | A[o + 1] | A[o + 2] | B[o + 2] | B[o + 3] || A[o + 3] !== 255)) any = true;
       }
+      if (j + 1 < TILE && performance.now() - t0 > budget) { j++; break; }
+    }
+    this.cand = keep;
+    jb.any = any; jb.j = j;
+    if (j < TILE) return false;
+    // (whole: into the window's layers, row by row, and to the GPU if any byte changed)
+    const WA = w.A, WB = w.B;
+    let changed = false;
+    for (let r = 0; r < TILE; r++) {
+      const o0 = ((sy * TILE + r) * WIN + sx * TILE) * 4, s0 = r * TILE * 4;
+      if (!changed) for (let k = 0; k < TILE * 4; k++) if (WA[o0 + k] !== A[s0 + k] || WB[o0 + k] !== B[s0 + k]) { changed = true; break; }
+      WA.set(A.subarray(s0, s0 + TILE * 4), o0); WB.set(B.subarray(s0, s0 + TILE * 4), o0);
     }
     if (any !== (w.full[t] === 1)) { w.nFull += any ? 1 : -1; w.full[t] = any ? 1 : 0; }
     if (changed) w.up[t] = 1;
+    return true;
   }
 
   // ---- the GPU's copy ------------------------------------------------------------------------------

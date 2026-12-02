@@ -1,5 +1,5 @@
 // The damage map and the powers' water (docs/briefs/powers.md, part D), without a browser (a minute):
-//   node scripts/damage-map-test.mjs [--break shape|fire|heal|ground|shift|reader|budget|upload|fill|stage|fast|limits|rings|part|canopy|spare]
+//   node scripts/damage-map-test.mjs [--break shape|fire|heal|ground|shift|reader|budget|upload|fill|stage|fast|limits|rings|part|canopy|spare|slice]
 // 1. Every shape and value of scars.js is drawn where it should be: disc, ring, a strip along a
 //    great circle, a cone, a lattice, a fire; burn, gone, heat (cooling), cut (a height and a
 //    plane), the lean and the press each way; nothing outside.
@@ -518,6 +518,39 @@ if (haven) {
   const heldOk = stepsDrawn === 0 && busySteps && !dm3.busy && dm3.drawnAny;
   check(worst < DAMAGE_DRAW.BUDGET_MS + 1 && frames > 20 && !dm2.busy && heldOk, '7. a frame\'s drawing stays within its budget; screenshot mode draws all at once', `${frames} frames to draw a mark 12 km wide, the middle one ${worst.toFixed(2)} ms (budget ${DAMAGE_DRAW.BUDGET_MS} ms); at once: busy after ${dm2.busy}; a cast's steps drew ${stepsDrawn} tiles, busy through them ${busySteps}, drawn once held ${!dm3.busy && dm3.drawnAny}`);
 }
+// 7c. a tile under many marks is drawn over several frames, never past the budget by more than a row
+// of texels, and ends the same, byte for byte, as the map drawn at once (a clock of our own that moves
+// 1 us for every texel and mark worked out: the same on any machine; a row of 32 texels under 24 marks
+// is then 0.77 ms)
+{
+  const marks = (sc) => {
+    let sd = 5; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (let k = 0; k < 24; k++) {
+      const x = (r() - 0.5) * 1200, y = (r() - 0.5) * 1200, a = r() * Math.PI;
+      if (k % 3 === 0) sc.mark({ shape: 'capsule', square: true, a: G(x, y), b: G(x + Math.cos(a) * 2500, y + Math.sin(a) * 2500), r: 150 + r() * 400, cut: 1, edge: 6 });
+      else if (k % 3 === 1) sc.mark({ shape: 'lattice', at: G(x, y), r: 120 + r() * 200, spacing: 18, width: 3, angle: a, gone: 1, edge: 3 });
+      else sc.mark({ shape: 'disc', at: G(x, y), r: 80 + r() * 250, gone: 1, burn: 0.3, edge: 8 });
+    }
+  };
+  const rig = rigAt(0, 0);
+  const sc1 = new Scars(); sc1.setWorld('test'); sc1.clock = 0; marks(sc1);
+  const whole = new DamageMap(null, sc1, flatHs); whole.setWorld(world, flatHs); shotAt(whole, rig, 0.1);
+  const sc2 = new Scars(); sc2.setWorld('test'); sc2.clock = 0; marks(sc2);
+  const dm = new DamageMap(null, sc2, flatHs); dm.setWorld(world, flatHs);
+  const now0 = performance.now.bind(performance); let fake = 0;
+  const place = dm._place;
+  dm._place = function (...a) { fake += 0.001 * Math.max(1, a[7]); return place.apply(this, a); };
+  if (brk === 'slice') { const rows = dm._rows; dm._rows = function (jb, t0, b) { return rows.call(this, jb, t0, Infinity); }; }
+  performance.now = () => fake;
+  let worst = 0, frames = 0, sliced = 0;
+  dm.update(rig, 0.1, false);
+  for (; frames < 50000 && dm.busy; frames++) { const f0 = fake; dm.update(rig, 0.1, false); worst = Math.max(worst, fake - f0); if (dm._job) sliced++; }
+  performance.now = now0;
+  const a = whole.pixels(), b = dm.pixels(); let diff = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+  check(worst < DAMAGE_DRAW.BUDGET_MS + 32 * 24 * 0.001 + 0.05 && sliced > 0 && diff === 0, '7c. a tile under many marks is drawn over frames, never past the budget by more than a row, and ends the same as drawn at once',
+    `${frames} frames, ${sliced} of them ending in a tile begun; the most a frame ${worst.toFixed(2)} ms of the clock's (budget ${DAMAGE_DRAW.BUDGET_MS}); ${diff} bytes differ from the map drawn at once`);
+}
+
 // 7b. with the frame's own time to spare (app.js spareMs) the same mark is drawn in fewer frames, each
 // within the budget and the spare taken (at most SPARE_MAX); none taken under the governor's step
 {
