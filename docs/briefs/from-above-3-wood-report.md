@@ -127,6 +127,9 @@ pixels cost more than the solid's opaque ones); in the ground's vertex shader th
 under 19 km); in its fragment shader a few lines of arithmetic (the canopy's level by the stand's
 share, the far olive by kind, the glade's rim), no texture read added (15 of 16 as before), no new
 varying row, the uniforms at 216 as before; no buffer written during the frame. Nothing here is a
-new kind of cost: the solids belong to the trees' governor steps, the canopy's to the ground's
-(`far-relief`, the crown tones), so no new governor step and no new cost-test row.
+new kind of cost: the solids belong to the trees' governor steps; the glade's rim and colour and the
+dark between crowns stand under `uCrownTones`, which the cost test's `crown-tones-off` row already
+switches (what it adds is measured there on the phone); the stands' noise is vertex work on the
+canopy's vertices alone. No new governor step and no new cost-test row; the next big benchmark's
+`crown-tones-off` row is the place to read whether the wood from the air costs more.
 
