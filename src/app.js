@@ -30,7 +30,7 @@ import { SkySystem } from './sky/skySystem.js';
 const SWIM_DEPTH = 1.25;        // metres of water a standing figure sinks into before it floats
 const SPARE_MARGIN = 12;       // ms of a frame kept from the own time to spare (see spareMs)
 import { StartScreen, ResultsScreen, BenchBanner, Toast } from './ui/screens.js';
-import { immersive, keepAwake } from './ui/device.js';
+import { immersive, keepAwake, stayFullscreen } from './ui/device.js';
 import { BUILD } from './core/build.js';
 import { Hud, HUD } from './debug/hud.js';
 import { Input } from './controls/input.js';
@@ -250,6 +250,7 @@ export class App {
     this.hud.setTimeRange(this.timeRange);
     this.input = new Input(this.canvas);
     this.touch = new TouchControls(this.canvas, this.input, { view: () => this.cycleBookmark(), target: () => this.openPicker(), go: () => this.toggleTransfer(), map: () => this.openMap(), menu: () => this.openMenu() });
+    stayFullscreen(() => !this.shotMode);         // a phone: full screen always, asked again at any tap that ends outside it
     if (params.touch) this.touch.enable();
     this.touch.setVisible(!this.menuOpen);
     this.targetMarker = new TargetMarker();
@@ -705,7 +706,6 @@ export class App {
         { label: 'Free camera', sub: 'leave the character', act: () => this.input.virtualTap('KeyF') },
         { label: 'Read-out', sub: 'one line / all / off', act: () => this.hud.toggle() },
         { label: `Mode: ${MODES[this.governor.mode].label}`, sub: `${MODES[this.governor.mode].fps} fps`, stay: true, act: () => this.toggleMode() },
-        { label: 'Full screen', sub: 'and keep the screen on', act: () => this.touch.fullscreen() },
       ] },
       // (what the maps are and whose: the streamed ones ask to be named where they are used)
       { title: 'Maps', note: 'Elevation of Earth: Terrain Tiles on AWS Open Data (SRTM, GMTED2010 and 3DEP courtesy of the U.S. Geological Survey; ETOPO1, NOAA; EU-DEM, Copernicus; and others). Pictures of Earth: NASA Global Imagery Browse Services (GIBS), Blue Marble. The other worlds: NASA, JPL and USGS missions.', items: [] },

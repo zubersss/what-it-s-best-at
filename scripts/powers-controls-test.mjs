@@ -388,6 +388,21 @@ const ONE = 0.85 * DT / 0.8;    // the most a frame adds to a charge (the shorte
     touch.setLit('KeyX', false); const unlit = !hb.classList.contains('lit');
     check('... a tap is the X key once (hover on or off), and it is lit while hover is on', tapped && !tin.down('KeyX') && lit && unlit);
   }
+  // full screen always (the owner, 2026-12-06): a touch that ends outside full screen asks for it again
+  {
+    const { stayFullscreen } = await import('../src/ui/device.js');
+    const doc = dom.document; let asked = 0, block = false;
+    doc.fullscreenElement = null;
+    doc.documentElement.requestFullscreen = async () => { asked++; };
+    stayFullscreen(() => !block);
+    const lift = (pointerType) => dom.fire(doc, 'pointerup', { pointerId: 30, pointerType, clientX: 300, clientY: 200 });
+    lift('touch'); const a1 = asked;
+    lift('mouse'); const a2 = asked;
+    doc.fullscreenElement = doc.documentElement; lift('touch'); const a3 = asked;
+    doc.fullscreenElement = null; block = true; lift('touch'); const a4 = asked;
+    block = false;
+    check('full screen always: a touch lifted outside it asks again; not a mouse, not when already in it, not in screenshot mode', a1 === 1 && a2 === 1 && a3 === 1 && a4 === 1, `asked ${a1} ${a2} ${a3} ${a4}`);
+  }
   check('the sword on the phone: four buttons, the first large, no power button and no wheel', !!tp && tp.querySelectorAll('button.ab').length === 4 && tp.querySelectorAll('button.ab.main').length === 1 && touch.abButtons[0].classList.contains('main') && tp.querySelectorAll('button.pw, .chip, button.pt').length === 0);
   // the places: clear of one another (64 px the first, 50 px the others), of the up/down column (50 px
   // wide, 10 px from the right edge) and of the screen's foot, at the phone's size (880 x 412), the

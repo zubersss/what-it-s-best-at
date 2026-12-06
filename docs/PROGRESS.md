@@ -6,7 +6,7 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### A HOVER button on the phone again (2026-12-06)
+### A HOVER button on the phone again; full screen always (2026-12-06)
 
 **The owner: "Can you add a hover button".** It was taken off the screen with the simple sword screen of
 2026-12-02 (hover went into the menu's 'Flying' section). It is back at the top of the right-hand column
@@ -14,6 +14,17 @@ changes behaviour.
 lights it, as it did before), and the menu's item stays. `powers-controls-test` checks it is there, that a
 tap is the X key once and that it is lit with hover on. Behaviour change: one button more on the phone's
 screen; nothing else. Still asked of the owner: the big benchmark (below).
+
+**Then: "Make it full screen always as well."** A page may ask for full screen only in a tap's handler,
+and the browser leaves it by itself (the back gesture, another app, the notifications pulled down). So
+every touch that ends while the page is not full screen asks for it again (`ui/device.js`,
+`stayFullscreen`: a touch's pointerup is a tap to the browser, its pointerdown is not; never in screenshot
+mode; not for a mouse). The menu's 'Full screen' item (a toggle, which could leave it) is gone. And the
+page has a manifest (`public/manifest.webmanifest`: full screen, landscape, an icon cut from the game's
+own sunrise picture): added to the phone's home screen from Chrome's menu, the game opens full screen with
+no browser bar from its first frame. `powers-controls-test` checks the rule (`asked 1 1 1 1`; with the
+touch-and-not-already test taken out it fails, `1 2 2 2`). Behaviour changes: full screen comes back at
+the next tap whenever it is lost; no 'Full screen' item in the menu.
 
 ### Casting costs no frame rate (2026-12-02, sent: pull request 60, main 89edf28, deployed 12:24 UTC)
 

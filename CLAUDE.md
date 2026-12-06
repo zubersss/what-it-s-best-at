@@ -364,8 +364,10 @@ off, lit while on), `GO` (shown with a target: the hands-off trip), `▲` jump (
 (hold to charge, drag to aim, lift to strike). At the top the menu button (three lines: the
 character and hover under 'Flying'; the map and targets under 'Where to'; the clock: faster,
 slower, stop, today, a date; the season here and four buttons to go to one; the journal,
-photo mode, sound; free camera, read-out, Smooth ↔ Sharp, full screen). The time slider is
-part of the full read-out.
+photo mode, sound; free camera, read-out, Smooth ↔ Sharp). The time slider is part of the
+full read-out. On a phone the page is full screen always: any tap that ends outside it asks
+for it again (`ui/device.js`); added to the home screen it opens full screen
+(`public/manifest.webmanifest`).
 
 Interactive sessions open on the start screen (Play, Big benchmark, the single benchmarks, Soak test, mode). A
 finished benchmark leaves its text in `window.__benchResult`.

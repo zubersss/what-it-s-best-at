@@ -2,7 +2,6 @@
 // Left part of the screen: a floating move stick. Rest of the screen: drag to look.
 // One menu button (the character, the map, targets and the rest are in the menu); HOVER, GO, up and down
 // in a column at the right edge; and the sword's four moves under the right thumb.
-import { immersive, keepAwake } from '../ui/device.js';
 
 export class TouchControls {
   // actions: { view(): void }  (bookmark cycling lives in the app)
@@ -101,8 +100,6 @@ export class TouchControls {
     b.classList.toggle('hidden', !show); b.classList.toggle('active', !!on);
   }
   setVisible(v) { this.suppressed = !v; if (this.enabled) this.root.classList.toggle('hidden', !v); }
-
-  fullscreen() { immersive(true); keepAwake(); }
 
   // --- the sword (docs/briefs/powers.md, section 1; the owner, 2026-12-02: "make it simple and easy to
   // play focused on the sword dao") -----------------------------------------------------------------
