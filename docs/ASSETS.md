@@ -162,6 +162,13 @@ references set the manner (finely cut foliage on a skeleton, crowns shaded as on
 far trees as silhouettes), not the drawings. Ours to use without condition.
 
 
+## The home-screen icon (`public/icon-192.png`, `public/icon-512.png`)
+
+A square cut from the game's own picture `docs/shots/haven/first_sunrise.png` (Haven at
+sunrise, drawn by this game), scaled with PIL. Ours to use without condition. Named by
+`public/manifest.webmanifest`, which opens the game full screen and in landscape when it is
+added to a phone's home screen.
+
 ## The character (`public/data/hero.bin`, from `assets-src/hero/`)
 
 The figure the traveller flies is the owner's own model: a sculpt of a robed, long-haired

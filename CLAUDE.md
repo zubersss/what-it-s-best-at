@@ -358,13 +358,16 @@ the menu's "Views" lists them all),
 `P` pause time.
 
 Touch: left part of the screen = move stick (push to the rim for super speed on foot /
-boost in flight), `▲` jump (tap) / take off (hold, or tap again in the air) / up, drag
-anywhere else = look, buttons `HERO`, `TARGET` (the list of targets with distances), `GO`
-(above `▲`, shown with a target: the hands-off trip), `HOVER`, `ZOOM` (hold), `MAP` (the
-solar system now: tap a body, then Set target or GO), `MENU` (the map and targets; the
-clock: faster, slower, stop, today, a date; the season here and four buttons to go to one; the journal, photo mode, sound; free camera,
-read-out, Smooth ↔ Sharp, full screen), `▲` up, `▼` down. The time slider is part of the
-full read-out.
+boost in flight), drag anywhere else = look. At the right edge a column: `HOVER` (tap: on /
+off, lit while on), `GO` (shown with a target: the hands-off trip), `▲` jump (tap) / take off
+(hold, or tap again in the air) / up, `▼` down. Under the right thumb the sword's four moves
+(hold to charge, drag to aim, lift to strike). At the top the menu button (three lines: the
+character and hover under 'Flying'; the map and targets under 'Where to'; the clock: faster,
+slower, stop, today, a date; the season here and four buttons to go to one; the journal,
+photo mode, sound; free camera, read-out, Smooth ↔ Sharp). The time slider is part of the
+full read-out. On a phone the page is full screen always: any tap that ends outside it asks
+for it again (`ui/device.js`); added to the home screen it opens full screen
+(`public/manifest.webmanifest`).
 
 Interactive sessions open on the start screen (Play, Big benchmark, the single benchmarks, Soak test, mode). A
 finished benchmark leaves its text in `window.__benchResult`.
