@@ -6,7 +6,7 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
-### A HOVER button on the phone again; full screen always (2026-12-06)
+### A HOVER button on the phone again; full screen always (2026-12-06, sent: pull request 61, main e990cb8, deployed 00:25 UTC)
 
 **The owner: "Can you add a hover button".** It was taken off the screen with the simple sword screen of
 2026-12-02 (hover went into the menu's 'Flying' section). It is back at the top of the right-hand column
