@@ -6,6 +6,15 @@ changes behaviour.
 
 ## Where things stand (read this first)
 
+### A HOVER button on the phone again (2026-12-06)
+
+**The owner: "Can you add a hover button".** It was taken off the screen with the simple sword screen of
+2026-12-02 (hover went into the menu's 'Flying' section). It is back at the top of the right-hand column
+(HOVER, GO, up, down): a tap switches hover on or off, the button is lit while it is on (`App.setHover`
+lights it, as it did before), and the menu's item stays. `powers-controls-test` checks it is there, that a
+tap is the X key once and that it is lit with hover on. Behaviour change: one button more on the phone's
+screen; nothing else. Still asked of the owner: the big benchmark (below).
+
 ### Casting costs no frame rate (2026-12-02, sent: pull request 60, main 89edf28, deployed 12:24 UTC)
 
 **Asked of the owner**: the big benchmark (its run G casts the sword at the five views: what a cast costs a

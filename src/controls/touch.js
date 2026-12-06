@@ -1,7 +1,7 @@
 // Touch controls for phones (the test device is a Samsung Galaxy S23 Ultra).
 // Left part of the screen: a floating move stick. Rest of the screen: drag to look.
-// One menu button (the character, hover, the map, targets and the rest are in the menu), up and down,
-// and the sword's four moves under the right thumb.
+// One menu button (the character, the map, targets and the rest are in the menu); HOVER, GO, up and down
+// in a column at the right edge; and the sword's four moves under the right thumb.
 import { immersive, keepAwake } from '../ui/device.js';
 
 export class TouchControls {
@@ -20,6 +20,7 @@ export class TouchControls {
         <button data-act="menu" class="menu" aria-label="menu"><i></i><i></i><i></i></button>
       </div>
       <div id="tupdown">
+        <button data-key="KeyX" class="hover" aria-label="hover">HOVER</button>
         <button data-act="go" class="go hidden">GO</button>
         <button data-key="Space" data-hold="1">&#9650;</button>
         <button data-key="KeyQ" data-hold="1">&#9660;</button>
